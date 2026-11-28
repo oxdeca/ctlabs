@@ -234,15 +234,24 @@ window.renderAuthGcpStatus = function(st) {
         if (st && st.signed_in) {
             const who = st.email ? `Signed in as <strong style="color:#10b981;">${esc(st.email)}</strong>` : '<strong style="color:#10b981;">Signed in</strong>';
             badge.innerHTML = `<i class="fas fa-check-circle" style="color:#10b981;"></i> ${who}`;
+        } else if (st && st.expired) {
+            badge.innerHTML = `<i class="fas fa-exclamation-triangle" style="color:#f59e0b;"></i> <span style="color:#f59e0b;">Session expired — please sign in again</span>`;
         } else {
             badge.innerHTML = '<i class="fas fa-exclamation-circle" style="color:#f59e0b;"></i> <span style="color:#94a3b8;">Not signed in</span>';
         }
     }
     if (signoutBtn) signoutBtn.style.display = (st && st.signed_in) ? 'inline-block' : 'none';
     if (navGcp) {
-        navGcp.innerHTML = (st && st.signed_in)
-            ? '<i class="fab fa-google w3-text-green"></i> GCP'
-            : '<i class="fab fa-google w3-text-gray"></i> GCP';
+        if (st && st.signed_in) {
+            navGcp.innerHTML = '<i class="fab fa-google w3-text-green"></i> GCP';
+            navGcp.title = st.email ? `GCP OAuth active (${st.email})` : 'GCP OAuth active';
+        } else if (st && st.expired) {
+            navGcp.innerHTML = '<i class="fab fa-google w3-text-amber"></i> GCP!';
+            navGcp.title = st.error || 'Google OAuth session expired — click to sign in again';
+        } else {
+            navGcp.innerHTML = '<i class="fab fa-google w3-text-gray"></i> GCP';
+            navGcp.title = 'GCP OAuth not signed in';
+        }
     }
 
     const cidEl = document.getElementById('auth-gcp-client-id');
@@ -259,14 +268,20 @@ window.renderAuthGcpStatus = function(st) {
     }
 };
 
-window.refreshAuthGcpStatus = async function() {
+window.refreshAuthGcpStatus = async function(verify = false) {
     try {
-        const res = await fetch('/controller/gcp/oauth/status');
+        const res = await fetch('/controller/gcp/oauth/status' + (verify ? '?verify=1' : ''));
         if (!res.ok) return;
         const st = await res.json();
         window.renderAuthGcpStatus(st);
     } catch (e) {}
 };
+
+document.addEventListener('DOMContentLoaded', () => {
+    if (document.getElementById('gcp-oauth-nav-indicator')) {
+        window.refreshAuthGcpStatus(true);
+    }
+});
 
 window.startAuthGcpLogin = async function() {
     const clientId     = (document.getElementById('auth-gcp-client-id')?.value || '').trim();

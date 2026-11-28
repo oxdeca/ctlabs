@@ -61,7 +61,8 @@ class ControllerController < BaseController
 
   get '/controller/gcp/oauth/status' do
     content_type :json
-    GcpAuth.oauth_status.to_json
+    verify = %w[1 true yes].include?(params[:verify].to_s.downcase)
+    GcpAuth.oauth_status(verify: verify).to_json
   end
 
   post '/controller/gcp/oauth/start' do

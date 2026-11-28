@@ -1956,6 +1956,7 @@ def add_adhoc_node(node_name, node_cfg, target_switch = nil, web_v_token = nil, 
           reload_expanded_config!
         rescue => e
           @log.write("Terraform provisioning failed: #{e.message}", "error")
+          @log.write("⚠️  Cloud VMs for this lab were NOT provisioned! Fix the error above (e.g. re-authenticate via Auth -> Google Cloud) and restart the lab.", "warn")
           #raise "Lab startup aborted due to Terraform failure: #{e.message}"
         end
       end

@@ -370,12 +370,32 @@ class GcpAuth
     data
   end
 
-  def self.oauth_status
+  def self.oauth_status(verify: false)
     store = oauth_store_read
     has_refresh = !store['refresh_token'].to_s.empty?
-    has_access  = !store['access_token'].to_s.empty? && store['expires_at'].to_i > Time.now.to_i
+    has_access  = !store['access_token'].to_s.empty? && store['expires_at'].to_i > Time.now.to_i + 60
+    error_msg   = nil
+    expired     = false
+
+    if verify && has_refresh && !has_access
+      begin
+        fetch_oauth_token
+        store = oauth_store_read
+        has_refresh = !store['refresh_token'].to_s.empty?
+        has_access  = !store['access_token'].to_s.empty? && store['expires_at'].to_i > Time.now.to_i
+      rescue => e
+        store = oauth_store_read
+        has_refresh = !store['refresh_token'].to_s.empty?
+        has_access  = false
+        expired     = true
+        error_msg   = e.message
+      end
+    end
+
     {
       signed_in:     has_refresh || has_access,
+      expired:       expired,
+      error:         error_msg,
       email:         store['email'].to_s,
       project:       store['project'].to_s,
       client_id:     store['client_id'].to_s,
@@ -512,7 +532,15 @@ class GcpAuth
     }
     form['client_secret'] = store['client_secret'] unless store['client_secret'].to_s.empty?
 
-    data = oauth_token_request(form)
+    begin
+      data = oauth_token_request(form)
+    rescue => e
+      if e.message =~ /invalid_rapt|invalid_grant|reauth|expired|revoked/i
+        oauth_logout
+        raise "Google OAuth session expired (#{e.message}). Please sign in again via Auth -> Google Cloud (OAuth)."
+      end
+      raise
+    end
     store['access_token'] = data['access_token']
     store['expires_at']   = Time.now.to_i + [data['expires_in'].to_i, 60].max
     oauth_store_write(store)
