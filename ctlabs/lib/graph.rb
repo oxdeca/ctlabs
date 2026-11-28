@@ -74,6 +74,63 @@ class Graph
     end
   end
 
+  # Shared edge-rendering helper for Connection Maps (with ports) and Topology
+  # Maps (node-level): draws host->natgw dashed pink edge, local tunnel router
+  # -> transit remote gateway dashed teal edge, and anchors non-transit remote
+  # cloud nodes behind the transit gateway.
+  def render_remote_cloud_edges(target_node: nil, include_ports: false)
+    lines = []
+    transit_remotes = @nodes.select do |n|
+      n.remote? && ((n.plane == 'transit') || (n.nics && n.nics.keys.any? { |k| k.start_with?('tun', 'wg') }))
+    end
+    transit_gw = transit_remotes.first
+
+    if transit_gw
+      tun_nic   = transit_gw.nics.keys.find { |k| k.start_with?('tun', 'wg') } || 'tun0'
+      local_tun = @nodes.find { |n| !n.remote? && n.nics && n.nics.key?(tun_nic) }
+      if local_tun
+        already_linked = @links.any? do |l|
+          l.any? { |ep| ep.start_with?("#{local_tun.name}:") } && l.any? { |ep| ep.start_with?("#{transit_gw.name}:") }
+        end
+        unless already_linked
+          lhs = local_tun.name.gsub(/[.-]/, '_')
+          rhs = transit_gw.name.gsub(/[.-]/, '_')
+          if include_ports
+            lines << "  #{lhs}:#{tun_nic}:s -- #{rhs}:#{tun_nic}:n [style=\"dashed\", color=\"#14b8a6\", penwidth=\"2.5\"]"
+          else
+            lines << "  #{lhs} -- #{rhs} [style=\"dashed\", color=\"#14b8a6\", penwidth=\"2.5\"]"
+          end
+        end
+      end
+    end
+
+    if target_node
+      t_name = target_node.name.gsub(/[.-]/, '_')
+      if include_ports
+        lines << "  ctlabs_host:eth0:s -- #{t_name}:n [color=\"#ec4899\", style=\"dashed\", penwidth=\"2.0\"]"
+      else
+        lines << "  ctlabs_host -- #{t_name} [color=\"#ec4899\", style=\"dashed\", penwidth=\"2.0\"]"
+      end
+    end
+
+    cloud_anchor = transit_gw || target_node
+    if cloud_anchor
+      a_name = cloud_anchor.name.gsub(/[.-]/, '_')
+      @nodes.select(&:remote?).each do |ext_node|
+        next if transit_remotes.include?(ext_node)
+        e_name = ext_node.name.gsub(/[.-]/, '_')
+        if include_ports
+          ext_port = ext_node.nics.keys.first || 'eth1'
+          lines << "  #{e_name}:#{ext_port}:s -- #{a_name}:n [color=\"#0ea5e9\", style=\"dashed\", penwidth=\"2.0\"]"
+        else
+          lines << "  #{e_name} -- #{a_name} [color=\"#0ea5e9\", style=\"dashed\", penwidth=\"2.0\"]"
+        end
+      end
+    end
+
+    lines.join("\n")
+  end
+
   def build_tooltip(node)
     tt = ["#{node.name.upcase}  [ #{node.type.capitalize} ]"]
     tt << "━━━━━━━━━━━━━━━━━━━━━━━━"
@@ -276,30 +333,7 @@ class Graph
               <tr><td port="eth0" bgcolor="#1e293b" align="text"><font color="#cbd5e1" point-size="12"> <%= server_ip %> </font></td></tr>
             </table> >]
           }
-        <%- target_node = dnat_target_node -%>
-        <%- transit_remotes = @nodes.select { |n| n.remote? && ((n.plane == 'transit') || (n.nics && n.nics.keys.any? { |k| k.start_with?('tun', 'wg') })) } -%>
-        <%- transit_gw = transit_remotes.first -%>
-        <%- if transit_gw
-              tun_nic = transit_gw.nics.keys.find { |k| k.start_with?('tun', 'wg') } || 'tun0'
-              local_tun = @nodes.find { |n| !n.remote? && n.nics && n.nics.key?(tun_nic) }
-              if local_tun
-                already_linked = @links.any? { |l| l.any? { |ep| ep.start_with?("#{local_tun.name}:") } && l.any? { |ep| ep.start_with?("#{transit_gw.name}:") } }
-                unless already_linked -%>
-          <%= local_tun.name.gsub(/[.-]/, "_") %>:<%= tun_nic %>:s -- <%= transit_gw.name.gsub(/[.-]/, "_") %>:<%= tun_nic %>:n [style="dashed", color="#14b8a6", penwidth="2.5"]
-        <%-     end
-              end
-            end -%>
-        <%- if target_node -%>
-          ctlabs_host:eth0:s -- <%= target_node.name.gsub(/[.-]/, "_") %>:n [color="#ec4899", style="dashed", penwidth="2.0"]
-        <%- end -%>
-        <%- cloud_anchor = transit_gw || target_node -%>
-        <%- if cloud_anchor -%>
-        <%-   @nodes.select { |n| n.remote? }.each do |ext_node|
-                next if transit_remotes.include?(ext_node)
-                ext_port = ext_node.nics.keys.first || 'eth1' -%>
-          <%= ext_node.name.gsub(/[.-]/, "_") %>:<%= ext_port %>:s -- <%= cloud_anchor.name.gsub(/[.-]/, "_") %>:n [color="#0ea5e9", style="dashed", penwidth="2.0"]
-        <%-   end -%>
-        <%- end -%>
+        <%= @graph.render_remote_cloud_edges(target_node: dnat_target_node, include_ports: true) %>
 
           fontsize  = "20"
           fontcolor = "#f8fafc"
@@ -441,30 +475,7 @@ class Graph
               <tr><td port="eth0" bgcolor="#1e293b" align="text"><font color="#cbd5e1" point-size="12"> <%= server_ip %> </font></td></tr>
             </table> >]
           }
-        <%- target_node = dnat_target_node -%>
-        <%- transit_remotes = @nodes.select { |n| n.remote? && ((n.plane == 'transit') || (n.nics && n.nics.keys.any? { |k| k.start_with?('tun', 'wg') })) } -%>
-        <%- transit_gw = transit_remotes.first -%>
-        <%- if transit_gw
-              tun_nic = transit_gw.nics.keys.find { |k| k.start_with?('tun', 'wg') } || 'tun0'
-              local_tun = @nodes.find { |n| !n.remote? && n.nics && n.nics.key?(tun_nic) }
-              if local_tun
-                already_linked = @links.any? { |l| l.any? { |ep| ep.start_with?("#{local_tun.name}:") } && l.any? { |ep| ep.start_with?("#{transit_gw.name}:") } }
-                unless already_linked -%>
-          <%= local_tun.name.gsub(/[.-]/, "_") %>:<%= tun_nic %>:s -- <%= transit_gw.name.gsub(/[.-]/, "_") %>:<%= tun_nic %>:n [style="dashed", color="#14b8a6", penwidth="2.5"]
-        <%-     end
-              end
-            end -%>
-        <%- if target_node -%>
-          ctlabs_host:eth0:s -- <%= target_node.name.gsub(/[.-]/, "_") %>:n [color="#ec4899", style="dashed", penwidth="2.0"]
-        <%- end -%>
-        <%- cloud_anchor = transit_gw || target_node -%>
-        <%- if cloud_anchor -%>
-        <%-   @nodes.select { |n| n.remote? }.each do |ext_node|
-                next if transit_remotes.include?(ext_node)
-                ext_port = ext_node.nics.keys.first || 'eth1' -%>
-          <%= ext_node.name.gsub(/[.-]/, "_") %>:<%= ext_port %>:s -- <%= cloud_anchor.name.gsub(/[.-]/, "_") %>:n [color="#0ea5e9", style="dashed", penwidth="2.0"]
-        <%-   end -%>
-        <%- end -%>
+        <%= @graph.render_remote_cloud_edges(target_node: dnat_target_node, include_ports: true) %>
 
           fontsize  = "20"
           fontcolor = "#f8fafc"
@@ -592,15 +603,7 @@ class Graph
             host_tt = "CTLABS_HOST  [ Hypervisor ]&#10;━━━━━━━━━━━━━━━━━━━━━━━━&#10;ℹ️ Host VM: " + host_name + "&#10;━━━━━━━━━━━━━━━━━━━━━━━━&#10;🌐 IPv4: " + server_ip
         -%>
         ctlabs_host [color="#ec4899", tooltip="<%= host_tt %>", label=< <table cellborder="0" border="0" cellspacing="0" cellpadding="4"><tr><td><b><font color="#ec4899" point-size="16">🏢 <%= host_name %></font></b></td></tr><tr><td><font color="#cbd5e1" point-size="12"><%= server_ip %></font></td></tr></table> >]
-        <%- target_node = dnat_target_node -%>
-        <%- if target_node -%>
-        ctlabs_host -- <%= target_node.name %> [color="#ec4899", style="dashed", penwidth="2.0"]
-        <%-   @nodes.select { |n| n.remote? }.each do |ext_node|
-                is_transit = (ext_node.plane == 'transit') || (ext_node.nics && ext_node.nics.keys.any? { |k| k.start_with?('tun', 'wg') })
-                next if is_transit -%>
-        <%= ext_node.name.gsub(/[.-]/, "_") %> -- <%= target_node.name %> [color="#0ea5e9", style="dashed", penwidth="2.0"]
-        <%-   end -%>
-        <%- end -%>
+        <%= @graph.render_remote_cloud_edges(target_node: dnat_target_node, include_ports: false) %>
 
           fontsize  = "20"
           fontcolor = "#f8fafc"
@@ -722,15 +725,7 @@ class Graph
             host_tt = "CTLABS_HOST  [ Hypervisor ]&#10;━━━━━━━━━━━━━━━━━━━━━━━━&#10;ℹ️ Host VM: " + host_name + "&#10;━━━━━━━━━━━━━━━━━━━━━━━━&#10;🌐 IPv4: " + server_ip
         -%>
         ctlabs_host [color="#ec4899", tooltip="<%= host_tt %>", label=< <table cellborder="0" border="0" cellspacing="0" cellpadding="4"><tr><td><b><font color="#ec4899" point-size="16">🏢 <%= host_name %></font></b></td></tr><tr><td><font color="#cbd5e1" point-size="12"><%= server_ip %></font></td></tr></table> >]
-        <%- target_node = dnat_target_node -%>
-        <%- if target_node -%>
-        ctlabs_host -- <%= target_node.name %> [color="#ec4899", style="dashed", penwidth="2.0"]
-        <%-   @nodes.select { |n| n.remote? }.each do |ext_node|
-                is_transit = (ext_node.plane == 'transit') || (ext_node.nics && ext_node.nics.keys.any? { |k| k.start_with?('tun', 'wg') })
-                next if is_transit -%>
-        <%= ext_node.name.gsub(/[.-]/, "_") %> -- <%= target_node.name %> [color="#0ea5e9", style="dashed", penwidth="2.0"]
-        <%-   end -%>
-        <%- end -%>
+        <%= @graph.render_remote_cloud_edges(target_node: dnat_target_node, include_ports: false) %>
 
           fontsize  = "20"
           fontcolor = "#f8fafc"
