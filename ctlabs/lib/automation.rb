@@ -1721,15 +1721,22 @@ module Automation
       end
     end
 
-    IO.popen("#{full_cmd} 2>&1") do |io|
-      File.open(log_path, 'a') do |f|
+    log_file = log_path ? File.open(log_path, 'a') : nil
+    begin
+      IO.popen("#{full_cmd} 2>&1") do |io|
         io.each_line do |line|
-          $stdout.print(line) # Mirror to backend CLI
+          $stdout.print(line)
           $stdout.flush
-          f.puts line
-          f.flush # Force write so the UI picks it up instantly
+          if log_file
+            log_file.puts line
+            log_file.flush
+          else
+            @log.info line.rstrip
+          end
         end
-      end if log_path
+      end
+    ensure
+      log_file&.close
     end
 
     # 5. Check Exit Status and Harvest IPs
