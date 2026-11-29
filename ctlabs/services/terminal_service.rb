@@ -859,7 +859,12 @@ class TerminalService
       user = uri.user || 'root'
       host = uri.host
       
-      cmd = ['ssh', '-o', 'StrictHostKeyChecking=no', '-o', 'SetEnv="TERM=xterm-256color LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8"']
+      cmd = [
+        'ssh', '-o', 'StrictHostKeyChecking=no',
+        '-o', 'SetEnv=TERM=xterm-256color',
+        '-o', 'SetEnv=LANG=en_US.UTF-8',
+        '-o', 'SetEnv=LC_ALL=en_US.UTF-8'
+      ]
       if Lab.running?
         safe_name = Lab.current_name.gsub('/', '_')
         priv_key_path = "/var/run/ctlabs/keys/#{safe_name}_id_ed25519"

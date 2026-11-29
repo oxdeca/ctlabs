@@ -62,7 +62,7 @@
           </div>
 
           <div class="w3-col m6 w3-margin-bottom">
-            <label id="lbl-provider">Placement</label>
+            <label id="lbl-provider">Provider</label>
             <select id="edit-provider" class="w3-select w3-small w3-round w3-hover-text-light-green" style="background-color: #0f172a; color: #e2e8f0; border: 1px solid #475569; height: 32px;" onchange="if(window.applyNodeConstraints) window.applyNodeConstraints();">
               <option value="local" selected>🐳 Local (Docker)</option>
               <option value="external">☁️ External (SSH)</option>
@@ -87,8 +87,8 @@
 
           <div class="w3-col m6 w3-margin-bottom std-field" id="div-profile">
             <label>Profile</label>
-            <input type="text" id="edit-kind" list="node-profiles-list" class="w3-input w3-small w3-round w3-hover-text-light-green" placeholder="e.g. linux, ovs, frr" style="background-color: #0f172a; color: #e2e8f0; border: 1px solid #475569; height: 32px;" oninput="if(window.refreshNicContainerMode) window.refreshNicContainerMode();" onchange="if(window.refreshNicContainerMode) window.refreshNicContainerMode();">
-            <datalist id="node-profiles-list"></datalist>
+            <input type="text" id="edit-kind" list="node-profiles-list" class="w3-input w3-small w3-round w3-hover-text-light-green" placeholder="e.g. linux, ovs, frr" style="background-color: #0f172a; color: #e2e8f0; border: 1px solid #475569; height: 32px;" oninput="if(window.refreshNicContainerMode) window.refreshNicContainerMode(); if(window.syncCloudVmYamlDraft) window.syncCloudVmYamlDraft();" onchange="if(window.refreshNicContainerMode) window.refreshNicContainerMode(); if(window.syncCloudVmYamlDraft) window.syncCloudVmYamlDraft();">
+            <datalist id="node-profiles-list" data-profiles="<%= ERB::Util.html_escape((info_hash[:images] || []).to_json) %>"></datalist>
             <script>window.rawProfilesData = <%= (info_hash[:images] || []).to_json %>;</script>
           </div>
 

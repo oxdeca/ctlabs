@@ -405,7 +405,7 @@ window.applyNodeConstraints = function() {
     window.rebuildConstrainedSelect(planeEl, rules.planes, window.PLANE_LABELS, rules.defaultPlane);
 
     const providerLabel = document.getElementById('lbl-provider');
-    if (providerLabel) providerLabel.innerText = (type === 'tunnel') ? 'VPN Protocol' : 'Placement';
+    if (providerLabel) providerLabel.innerText = (type === 'tunnel') ? 'VPN Protocol' : 'Provider';
 
     window.refreshProfileOptions(type, providerEl.value);
 
@@ -429,6 +429,14 @@ window.applyNodeConstraints = function() {
 
 // Backwards-compatible alias for the old call sites.
 window.updateNodeFormFields = function() { window.applyNodeConstraints(); };
+
+window.computePrimaryNic = function(type, provider, plane) {
+    if (provider && provider !== 'local') {
+        return (plane === 'transit' || ['router', 'tunnel', 'gateway'].includes(type)) ? 'tun0' : 'eth1';
+    }
+    if (type === 'controller' || plane === 'mgmt') return 'eth0';
+    return 'eth1';
+};
 
 window.updateDynamicLabels = function() {
     const typeEl = document.getElementById('edit-type');
@@ -478,13 +486,85 @@ window.updateDynamicLabels = function() {
     const pnm = document.getElementById('primary-nic-name');
     if (pnm) {
         const planeVal = planeEl ? planeEl.value : 'data';
-        pnm.innerText = (provider !== 'local') ? 'tun0'
-                      : (type === 'controller' || planeVal === 'mgmt') ? 'eth0'
-                      : 'eth1';
+        pnm.innerText = window.computePrimaryNic(type, provider, planeVal);
     }
 
+    if (window.syncCloudVmYamlDraft) window.syncCloudVmYamlDraft();
     if (window.refreshGatewayEditor) window.refreshGatewayEditor();
     if (window.populateNicSwitchOptions) window.populateNicSwitchOptions();
+};
+
+window.getRawProfilesData = function() {
+    const list = document.getElementById('node-profiles-list');
+    if (list && list.dataset && list.dataset.profiles) {
+        try {
+            window.rawProfilesData = JSON.parse(list.dataset.profiles);
+        } catch (e) {}
+    }
+    return window.rawProfilesData || [];
+};
+
+window.generateCloudVmYaml = function() {
+    const nodeName = (document.getElementById('edit-node-name')?.value || '').trim() || 'cloud-vm';
+    const type     = document.getElementById('edit-type')?.value || 'host';
+    const kind     = (document.getElementById('edit-kind')?.value || '').trim();
+    const plane    = document.getElementById('edit-plane')?.value || 'data';
+    const rawIp    = (document.getElementById('edit-primary-ip')?.value || '').trim();
+    const ipv4     = rawIp ? rawIp.split('/')[0].trim() : '';
+
+    const profs = window.getRawProfilesData();
+    const prof  = profs.find(p => p.type === type && p.kind === kind && p.gcp)
+               || profs.find(p => p.kind === kind && p.gcp);
+    const gcp   = (prof && prof.gcp) ? prof.gcp : {};
+
+    const domain   = gcp.domain  || 'gcp.ctlabs.internal';
+    const vmType   = gcp.type    || 'e2-micro';
+    const zone     = gcp.zone    || 'us-east1-c';
+    const image    = gcp.image   || 'debian-12-bookworm-v20260310';
+    const network  = gcp.network || 'net1-sub1';
+    const nat      = (gcp.nat !== undefined) ? gcp.nat : true;
+    const restart  = (gcp.restart !== undefined) ? gcp.restart : true;
+    const role     = (plane === 'transit' || type === 'router') ? 'gateway' : 'node';
+
+    const lines = [
+        `- name     : ${nodeName}`,
+        `  domain   : ${domain}`,
+        `  type     : ${vmType}`,
+        `  zone     : ${zone}`,
+        `  image    : ${image}`,
+        `  ssh_keys : |`,
+        `    \${ssh_keys}`,
+        `  network  : ${network}`
+    ];
+    if (ipv4) lines.push(`  ipv4     : ${ipv4}`);
+    lines.push(
+        `  nat      : ${nat}`,
+        `  restart  : ${restart}`,
+        `  spot     :`,
+        `    action : STOP`,
+        `    ttl    : 4`,
+        `  disks    :`,
+        `    boot   :`,
+        `  labels   :`,
+        `    ctlabs_created : true`,
+        `    ctlabs_role    : ${role}`
+    );
+    return lines.join('\n') + '\n';
+};
+
+window.syncCloudVmYamlDraft = function(force = false) {
+    if (window.currentEditNode && !force) return;
+    const provider = document.getElementById('edit-provider')?.value;
+    if (provider !== 'gcp') return;
+
+    const cloudEditor = document.getElementById('node-cloud-vm-editor');
+    if (!cloudEditor || (window.cloudVmManuallyEdited && !force)) return;
+
+    const yamlText = window.generateCloudVmYaml();
+    cloudEditor.value = yamlText;
+    if (window.cmEditors && window.cmEditors['node-cloud-vm-editor']) {
+        window.cmEditors['node-cloud-vm-editor'].setValue(yamlText);
+    }
 };
 
 window.toggleVpnFields = function() {
@@ -809,6 +889,26 @@ window.openAddNodeModal = function(labPath) {
 
     document.getElementById('edit-node-name').disabled = false;
     document.getElementById('node-editor-result').style.display = 'none';
+    window.cloudVmManuallyEdited = false;
+
+    const cloudEditor = document.getElementById('node-cloud-vm-editor');
+    if (cloudEditor) {
+        cloudEditor.value = '';
+        if (window.cmEditors && window.cmEditors['node-cloud-vm-editor']) {
+            window.cmEditors['node-cloud-vm-editor'].setValue('');
+        }
+    }
+
+    if (!window._cloudVmSyncWired) {
+        window._cloudVmSyncWired = true;
+        ['edit-node-name', 'edit-primary-ip'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.addEventListener('input', () => window.syncCloudVmYamlDraft());
+        });
+        if (cloudEditor) {
+            cloudEditor.addEventListener('input', () => { window.cloudVmManuallyEdited = true; });
+        }
+    }
 
     if (window.refreshNicContainerMode) window.refreshNicContainerMode();
     if (window.applyNodeConstraints) window.applyNodeConstraints();
@@ -843,11 +943,8 @@ window.saveNodeConfig = async function() {
     let gwField    = document.getElementById('edit-gw').value.trim();
     let finalTerm  = document.getElementById('edit-term').value.trim();
 
-    // Primary NIC name (mirrors Lab.primary_nic_for): tun0 remote/cloud,
-    // eth0 controller/mgmt, eth1 otherwise.
-    let primaryNicJs = 'eth1';
-    if (typeField === 'controller' || planeField === 'mgmt') primaryNicJs = 'eth0';
-    if (providerField !== 'local') primaryNicJs = 'tun0';
+    // Primary NIC name (mirrors Lab.primary_nic_for & updateDynamicLabels).
+    let primaryNicJs = window.computePrimaryNic(typeField, providerField, planeField);
 
     if (providerField !== 'local' && !finalTerm && eth0Field) {
         const ipOnly = eth0Field.split('/')[0];
@@ -954,6 +1051,9 @@ window.saveNodeConfig = async function() {
 
         // --- CLOUD VM PAYLOAD ---
         if (isCloudProvider) {
+            if (isAdding && !window.cloudVmManuallyEdited && window.syncCloudVmYamlDraft) {
+                window.syncCloudVmYamlDraft();
+            }
             const cloudEditor = document.getElementById('node-cloud-vm-editor');
             const cloudYaml = window.cmEditors && window.cmEditors['node-cloud-vm-editor'] ? window.cmEditors['node-cloud-vm-editor'].getValue() : (cloudEditor ? cloudEditor.value : '');
             console.log("[DIAGNOSTIC - FRONTEND] Cloud YAML Payload:\n", cloudYaml);

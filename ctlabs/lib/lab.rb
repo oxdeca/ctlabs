@@ -710,6 +710,7 @@ class Lab
                 provider: kv['provider'] || 'local',
                 caps: kv['caps'] || [],
                 env: kv['env'] || [],
+                gcp: kv['gcp'],
                 extras: extras_yaml
               }
             end
@@ -1610,18 +1611,14 @@ class Lab
     provider = node_cfg['provider'].to_s.downcase
     is_remote = ['rhost', 'external'].include?(node_cfg['type'].to_s) || ['gcp', 'aws', 'azure', 'external'].include?(provider)
     if is_remote
-      # The tunnel interface is whatever the lab actually declares: OpenVPN
-      # uses tun0, WireGuard uses wg0. Honour a declared one, otherwise a
-      # WireGuard cloud gateway is treated as tun0 and the editor auto-wires a
-      # NIC that never exists. tun0 is checked first to keep every existing
-      # (OpenVPN) lab byte-identical; tun0 remains the fallback when a remote
-      # node declares neither (historical behaviour).
       nics = node_cfg['nics']
       if nics.is_a?(Hash)
         return 'tun0' unless nics['tun0'].to_s.strip.empty?
         return 'wg0'  unless nics['wg0'].to_s.strip.empty?
+        return 'eth1' unless nics['eth1'].to_s.strip.empty?
       end
-      return 'tun0'
+      is_transit = (node_cfg['plane'].to_s == 'transit') || %w[router tunnel gateway].include?(node_cfg['type'].to_s)
+      return is_transit ? 'tun0' : 'eth1'
     end
     return 'eth0' if node_cfg['type'] == 'controller' || node_cfg['plane'] == 'mgmt'
     'eth1'
@@ -1743,14 +1740,21 @@ def add_adhoc_node(node_name, node_cfg, target_switch = nil, web_v_token = nil, 
     @nodes << node
 
     # --- TERRAFORM AUTO-PROVISIONING (BACKGROUNDED) ---
-    if is_remote && node_cfg['terraform'] && !node_cfg['terraform'].empty?
+    tf_node_cfg = (node_cfg['terraform'] && !node_cfg['terraform'].empty?) ? node_cfg['terraform'] : nil
+    if is_remote && !tf_node_cfg && node_cfg['provider'].to_s.downcase == 'gcp' && @cfg.is_a?(Hash) && @cfg['topology'].is_a?(Array) && @cfg['topology'][0].is_a?(Hash)
+      ctrl_raw, = Lab.find_node_in_raw_yaml(@cfg['topology'][0], 'ansible')
+      ctrl_raw ||= Lab.find_node_in_raw_yaml(@cfg['topology'][0], 'controller').first
+      tf_node_cfg = ctrl_raw&.dig('terraform') if ctrl_raw&.dig('terraform', 'work_dir').to_s.strip != ''
+    end
+
+    if is_remote && tf_node_cfg && !tf_node_cfg.empty?
       @log.info "Queueing auto-provisioning for Node #{node_name} via Terraform in the background..."
 
       ctrl = find_node('ansible') || @nodes.find { |n| n.type == 'controller' }
       if ctrl
         ctrl_name = ctrl.name
-        tf_dir = node_cfg['terraform']['work_dir'] || '.'
-        workspace = node_cfg['terraform']['workspace'] || 'default'
+        tf_dir = tf_node_cfg['work_dir'] || '.'
+        workspace = tf_node_cfg['workspace'] || 'default'
 
         # Detach the execution from the HTTP request thread!
         Thread.new do
@@ -1769,11 +1773,21 @@ def add_adhoc_node(node_name, node_cfg, target_switch = nil, web_v_token = nil, 
             v_env += "-e VAULT_SKIP_VERIFY=true "       if web_v_token &&  web_v_addr
 
             begin
-              gcp_env = GcpAuth.env_vars(node_cfg['terraform'], { addr: web_v_addr, token: web_v_token },
+              gcp_env = GcpAuth.env_vars(tf_node_cfg, { addr: web_v_addr, token: web_v_token },
                                          target_container: ctrl_name)
               gcp_env.each { |key, value| v_env += "-e #{key}='#{value}' " }
             rescue => e
               @log.write("[BG-TASK] Could not generate GCP credentials: #{e.message}", "error")
+            end
+
+            safe_rel = @relative_path.to_s.gsub('/', '_')
+            pub_file = [
+              "/var/run/ctlabs/keys/#{safe_rel}_id_ed25519.pub",
+              File.join(defined?(Controller::SSH_DATA) ? Controller::SSH_DATA : '/var/lib/ctlabs/controller/ssh', 'id_ed25519.pub')
+            ].find { |p| File.file?(p) && !File.read(p).strip.empty? }
+            if pub_file
+              pub_key = File.read(pub_file).strip
+              v_env += "-e TF_VAR_ssh_keys=#{Shellwords.escape("ansible:#{pub_key}")} "
             end
 
             `#{engine} exec #{v_env}#{ctrl_name} bash -c '#{tf_cmd}'`
@@ -1786,7 +1800,7 @@ def add_adhoc_node(node_name, node_cfg, target_switch = nil, web_v_token = nil, 
             #    the canonical state-based harvest from #run_terraform: the old
             #    `terraform output -json provisioned_vms` referenced an output
             #    the vm module never defines, so the write-back always failed.
-            tf_cfg       = node_cfg['terraform'] || {}
+            tf_cfg       = tf_node_cfg || {}
             tf_base_host = tf_cfg['root_dir'].to_s.strip.empty? ? Automation::TF_DIR : tf_cfg['root_dir'].to_s.strip
             tf_base_ctl  = if tf_cfg['root_dir_ctl'].to_s.strip != ''
                              tf_cfg['root_dir_ctl'].to_s.strip
@@ -1798,7 +1812,7 @@ def add_adhoc_node(node_name, node_cfg, target_switch = nil, web_v_token = nil, 
                              tf_base_host
                            end
 
-            harvest_terraform_ips(
+            updated = harvest_terraform_ips(
               tf_base_host: tf_base_host,
               tf_work_dir:  tf_dir,
               tf_base_ctl:  tf_base_ctl,
@@ -1806,6 +1820,11 @@ def add_adhoc_node(node_name, node_cfg, target_switch = nil, web_v_token = nil, 
               engine:       engine,
               exec_ctrl:    ctrl_name
             )
+            if updated
+              reload_expanded_config!
+              inventory
+              regenerate_diagrams!
+            end
           rescue => e
             @log.write("[BG-TASK] Terraform auto-provisioning failed: #{e.message}", "error")
           end
@@ -2376,6 +2395,23 @@ def add_adhoc_node(node_name, node_cfg, target_switch = nil, web_v_token = nil, 
       system("#{engine} exec #{ctrl.name} chown -R #{login_user}:#{login_user} #{key_home}/.ssh >/dev/null 2>&1") unless key_home == '/root'
     end
     @log.info "Staged controller SSH key (id_ed25519_ctl) onto #{ctrl.name}"
+  end
+
+  # Re-render topo/mgmt_topo/con/mgmt_con DOT + SVG files into @pubdir.
+  def regenerate_diagrams!
+    return if @standalone
+    @graph ||= Graph.new(nodes: @nodes, links: @links, binding: binding, log: @log, pubdir: @pubdir)
+    {
+      'topo'      => @graph.get_topology,
+      'mgmt_topo' => @graph.get_mgmt_topo,
+      'con'       => @graph.get_cons,
+      'mgmt_con'  => @graph.get_mgmt_cons
+    }.each do |name, dot|
+      @graph.to_dot(dot, name)
+      @graph.to_svg(dot, name)
+    end
+  rescue => e
+    @log.write("Diagram regeneration warning: #{e.message}", 'warn')
   end
 
 end # end class Lab

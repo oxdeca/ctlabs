@@ -134,6 +134,39 @@ profiles:
       image: ctlabs/qemu/win
       user: ansible
       os: windows
+    gcp/d12:
+      provider: gcp
+      user: ansible
+      gcp:
+        domain: gcp.ctlabs.internal
+        type: e2-micro
+        zone: us-east1-c
+        image: debian-12-bookworm-v20260310
+        network: net1-sub1
+        nat: true
+        restart: true
+    gcp/d12-medium:
+      provider: gcp
+      user: ansible
+      gcp:
+        domain: gcp.ctlabs.internal
+        type: e2-medium
+        zone: us-east1-c
+        image: debian-12-bookworm-v20260310
+        network: net1-sub1
+        nat: true
+        restart: true
+    gcp/c9:
+      provider: gcp
+      user: ansible
+      gcp:
+        domain: gcp.ctlabs.internal
+        type: e2-micro
+        zone: us-east1-c
+        image: centos-stream-9-v20260310
+        network: net1-sub1
+        nat: true
+        restart: true
   router:
     frr:
       image: ctlabs/c9/frr

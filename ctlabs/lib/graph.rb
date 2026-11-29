@@ -120,7 +120,7 @@ class Graph
         next if transit_remotes.include?(ext_node)
         e_name = ext_node.name.gsub(/[.-]/, '_')
         if include_ports
-          ext_port = ext_node.nics.keys.first || 'eth1'
+          ext_port = ext_node.nics.keys.find { |k| k != 'eth0' } || 'eth1'
           lines << "  #{e_name}:#{ext_port}:s -- #{a_name}:n [color=\"#0ea5e9\", style=\"dashed\", penwidth=\"2.0\"]"
         else
           lines << "  #{e_name} -- #{a_name} [color=\"#0ea5e9\", style=\"dashed\", penwidth=\"2.0\"]"
@@ -504,7 +504,8 @@ class Graph
                 node_link = (node.dnat.nil? || !node.dnat.is_a?(Array)) ? "" : "https://" + server_ip + ":" + node.dnat[0][0].to_s
         -%>
         <%-     if node.type == 'host' || node.type == 'vhost' -%>
-        <%=       node.name.gsub(/[.-]/, "_") %> [color="#38bdf8", href="<%= node_link %>",target="_blank",tooltip="<%= @graph.build_tooltip(node) %>",label=< <table cellborder="0" border="0" cellspacing="0" cellpadding="4"><tr><td><b><font color="#38bdf8" point-size="16">💻 <%= node.fqdn || node.name %></font></b></td></tr><tr><td><font color="#cbd5e1" point-size="12"><%= node.nics['eth1'].to_s.empty? ? '&nbsp;' : node.nics['eth1'] %></font></td></tr></table> >]
+        <%-       host_ip = node.nics['eth1'] || node.nics['tun0'] || node.nics['wg0'] || node.ipv4 -%>
+        <%=       node.name.gsub(/[.-]/, "_") %> [color="#38bdf8", href="<%= node_link %>",target="_blank",tooltip="<%= @graph.build_tooltip(node) %>",label=< <table cellborder="0" border="0" cellspacing="0" cellpadding="4"><tr><td><b><font color="#38bdf8" point-size="16">💻 <%= node.fqdn || node.name %></font></b></td></tr><tr><td><font color="#cbd5e1" point-size="12"><%= host_ip.to_s.strip.empty? ? '&nbsp;' : host_ip %></font></td></tr></table> >]
         <%-     elsif node.remote? -%>
         <%-       is_transit = (node.plane == 'transit') || (node.nics && node.nics.keys.any? { |k| k.start_with?('tun', 'wg') }) -%>
         <%-       n_color = is_transit ? '#14b8a6' : '#0ea5e9' -%>
@@ -523,7 +524,7 @@ class Graph
                   next
                 end
         -%>
-        <%-     if node.type == 'router' -%>
+        <%-     if node.type == 'router' && !node.remote? -%>
         <%=       node.name.gsub(/[.-]/, "_") %> [color="#f59e0b", tooltip="<%= @graph.build_tooltip(node) %>", label=< <table cellborder="0" border="0" cellspacing="0" cellpadding="4"><tr><td><b><font color="#f59e0b" point-size="16">🔀 <%= node.name %></font></b></td></tr></table> >]
         <%-     end -%>
         <%-   end -%>
@@ -650,7 +651,7 @@ class Graph
         <%- @cfg['topology'].each do |vm| -%>
         <%-   nodes = init_nodes(vm['hv']) -%>
         <%-   nodes.each do |node| -%>
-        <%-     if node.type == 'router' -%>
+        <%-     if node.type == 'router' && !node.remote? -%>
         <%=       node.name.gsub(/[.-]/, "_") %> [color="#f59e0b", tooltip="<%= @graph.build_tooltip(node) %>", label=< <table cellborder="0" border="0" cellspacing="0" cellpadding="4"><tr><td><b><font color="#f59e0b" point-size="16">🔀 <%= node.name %></font></b></td></tr></table> >]
         <%-     end -%>
         <%-   end -%>

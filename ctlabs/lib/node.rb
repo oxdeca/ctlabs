@@ -466,16 +466,18 @@ class Node
     end
 
     # --- INDENTATION NORMALIZER ---
+    content = File.read(config_path)
+    # Match existing list indentation under vms: (0 spaces if to_yaml wrote "- name:", else 2 spaces)
+    vms_indent = content.match?(/^vms:\s*\n-\s*name\s*:/) ? '' : '  '
+
     lines = cloud_vm_yaml_payload.rstrip.lines
     first_line_indent = lines.first[/\A\s*/].length
     
     payload = lines.map do |line|
       unindented = line.sub(/\A\s{0,#{first_line_indent}}/, '')
-      "  #{unindented}"
+      "#{vms_indent}#{unindented}"
     end.join + "\n"
     # ------------------------------
-
-    content = File.read(config_path)
 
     regex = /^(\s*)-\s*name\s*:\s*#{Regexp.escape(node_name)}\b.*?(?=(^\s*-\s*name\s*:|^\S|\z))/m
 
@@ -507,10 +509,11 @@ class Node
     config_path = "/root/ctlabs-terraform/#{work_dir}/config.yml"
     return unless File.exist?(config_path)
 
-    tf_config = YAML.load_file(config_path) || {}
-    if tf_config['vms']
-      tf_config['vms'].reject! { |v| v['name'] == node_name }
-      File.write(config_path, tf_config.to_yaml)
+    content = File.read(config_path)
+    regex = /^(\s*)-\s*name\s*:\s*#{Regexp.escape(node_name)}\b.*?(?=(^\s*-\s*name\s*:|^\S|\z))/m
+    if content.match?(regex)
+      content.sub!(regex, '')
+      File.write(config_path, content)
     end
   end
 
