@@ -183,13 +183,23 @@ topology:
         # Remote host, provisioned by terraform. Single NIC on the GCP subnet.
         # 192.168.45.0/24 is just another data-plane subnet, reached by routed
         # L3 over the tunnel — NOT an L2 extension of the lab.
-        cloud1:
+        vm1:
           provider: gcp
+          profile : gcp/c9
           type    : host
           nics:
             eth1: 192.168.45.11/24
           terraform:
             work_dir: cloud02
+        vm2:
+          provider: gcp
+          profile : gcp/d12
+          type    : host
+          nics:
+            eth1: 192.168.45.12/24
+          terraform:
+            work_dir: cloud02
+
 
   links:
   - [ "ro0:eth1", "natgw:eth1" ]
