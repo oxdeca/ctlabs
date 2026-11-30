@@ -81,43 +81,71 @@ topology:
               # link uses. The server owns the public IP, so its `remote`
               # would only be meaningful in a server-to-server setup.
               openvpn:
-                hosts: [gcp-gw, ro1]
+                hosts: [gcp-gw, ro0, ro1]
                 gcp-gw:
-                  type     : server
-                  server_ip: "10.8.15.1"
-                  client_ip: "10.8.15.2"
+                  tunnels:
+                    - name     : data
+                      type     : server
+                      server_ip: 10.8.15.1
+                      client_ip: 10.8.15.2
+                      dev      : tun0
+                      port     : 1194
+                      key_name : data
+                    - name     : mgmt
+                      type     : server
+                      server_ip: 10.8.16.1
+                      client_ip: 10.8.16.2
+                      dev      : tun1
+                      port     : 1195
+                      key_name : mgmt
                 ro1:
                   type     : client
-                  server_ip: "10.8.15.1"
-                  client_ip: "10.8.15.2"
-                  # THE configurable endpoint: resolved from the gateway's
-                  # harvested public address. Swap the node/attr to move ends.
+                  server_ip: 10.8.15.1
+                  client_ip: 10.8.15.2
+                  dev      : tun0
+                  port     : 1194
+                  key_name : data
                   remote   : "${node:gcp-gw:nics.eth0}"
-              # --- BGP over the tunnel --------------------------------------
-              # The p2p addresses double as BGP neighbor addresses (no extra
-              # interface needed): 10.8.15.1 <-> 10.8.15.2.
+                ro0:
+                  type     : client
+                  server_ip: 10.8.16.1
+                  client_ip: 10.8.16.2
+                  dev      : tun0
+                  port     : 1195
+                  key_name : mgmt
+                  remote   : "${node:gcp-gw:nics.eth0}"
+
               frr:
-                hosts: [gcp-gw, ro1]
+                hosts: [gcp-gw, ro0, ro1]
                 daemons:
                   enabled: [bgpd]
                   profile: datacenter
                 gcp-gw:
                   router:
                     bgp:
-                      local_asn  : 65045
-                      local_ip   : 10.8.15.1
-                      remote_ip  : 10.8.15.2
-                      remote_asn : 65001
-                      # advertise the cloud subnet INTO the lab
+                      local_asn: 65045
+                      local_ip : 10.8.15.1
+                      neighbors:
+                        - remote_ip : 10.8.15.2
+                          remote_asn: 65001
+                        - remote_ip : 10.8.16.2
+                          remote_asn: 65002
                       nets: [192.168.45.0/24]
+                ro0:
+                  router:
+                    bgp:
+                      local_asn : 65002
+                      local_ip  : 10.8.16.2
+                      remote_ip : 10.8.16.1
+                      remote_asn: 65045
+                      nets: [192.168.99.0/24]
                 ro1:
                   router:
                     bgp:
-                      local_asn  : 65001
-                      local_ip   : 10.8.15.2
-                      remote_ip  : 10.8.15.1
-                      remote_asn : 65045
-                      # advertise the lab data subnet towards the cloud
+                      local_asn : 65001
+                      local_ip  : 10.8.15.2
+                      remote_ip : 10.8.15.1
+                      remote_asn: 65045
                       nets: [192.168.10.0/24]
           terraform:
             root_dir: /root/ctlabs-terraform
@@ -134,6 +162,7 @@ topology:
           nics:
             eth0: 192.168.99.1/24
             eth1: 192.168.15.2/29
+            tun0: 10.8.16.2
 
     edge:
       nodes:
@@ -147,9 +176,6 @@ topology:
 
     transit:
       nodes:
-        # The lab-side tunnel endpoint. Gains tun0 (see nics below) and the
-        # FRR/BGP config above. No new node type is introduced for the tunnel:
-        # the VPN is configured by the Ansible role, not by ctlabs.
         ro1:
           profile: frr
           type: router
@@ -157,18 +183,14 @@ topology:
           nics:
             eth1: 192.168.15.3/29
             eth2: 192.168.10.1/24
-            # lab-side tunnel address (the client end of the p2p /30)
             tun0: 10.8.15.2
-        # Remote gateway, provisioned by terraform. Reached over its public
-        # IP for the first play, then over the tunnel.
         gcp-gw:
           provider: gcp
           type    : router
           profile : frr
           nics:
-            # cloud-side tunnel address (server end). eth0/eth1 are written
-            # back by the terraform IP harvest, not declared here.
             tun0: 10.8.15.1
+            tun1: 10.8.16.1
 
     data:
       nodes:
