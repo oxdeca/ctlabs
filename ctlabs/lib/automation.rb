@@ -2297,7 +2297,13 @@ module Automation
           }
 
           resource "google_compute_route" "lab" {
-            for_each = { for r in (try(local.config.routes, null) != null ? local.config.routes : []) : r.name => r }
+            for_each = try({ for r in local.config.routes : r.name => {
+              name    = r.name
+              network = r.network
+              dest    = r.dest
+              prio    = r.prio
+              tags    = try(r.tags, null)
+            } }, {})
 
             project                = local.config.project.id
             name                   = each.value.name
@@ -2352,7 +2358,13 @@ module Automation
             }
 
             resource "google_compute_route" "lab" {
-              for_each = { for r in (try(local.config.routes, null) != null ? local.config.routes : []) : r.name => r }
+              for_each = try({ for r in local.config.routes : r.name => {
+                name    = r.name
+                network = r.network
+                dest    = r.dest
+                prio    = r.prio
+                tags    = try(r.tags, null)
+              } }, {})
 
               project                = local.config.project.id
               name                   = each.value.name
