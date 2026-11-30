@@ -2199,7 +2199,7 @@ module Automation
       'project' => { 'name' => proj_nm, 'id' => proj_id, 'zone' => zone }
     }
     if manage_gw
-      shared_cfg = File.file?("#{TF_DIR}/shared/config.yml") ? (YAML.load_file("#{TF_DIR}/shared/config.yml", aliases: true) || {}) : {}
+      shared_cfg = File.file?("#{TF_DIR}/shared/config.yml") ? (YAML.load_file("#{TF_DIR}/shared/config.yml") || {}) : {}
       cfg_hash['networks'] = shared_cfg['networks'] || [{ 'name' => vpc_net, 'subnets' => [{ 'name' => network, 'region' => zone.sub(/-[a-z]$/, ''), 'cidr' => '192.168.45.0/24' }] }]
       cfg_hash['firewall'] = shared_cfg['firewall'] || {
         vpc_net => {
