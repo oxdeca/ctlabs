@@ -2029,8 +2029,8 @@ module Automation
   end
 
   # Workload GCP nodes managed per-lab (excludes transit gateway nodes like
-  # gcp-gw that live in ctlabs-terraform/shared/).
-  def self.lab_gcp_workload_nodes(lab_yaml)
+  # gcp-gw when shared/ owns them; set include_gateway: true for standalone labs).
+  def self.lab_gcp_workload_nodes(lab_yaml, include_gateway: false)
     return [] unless lab_yaml.is_a?(Hash) && lab_yaml['topology'].is_a?(Array)
     vm_top = lab_yaml['topology'].first || {}
     out  = []
@@ -2041,7 +2041,8 @@ module Automation
         plane_cfg['nodes'].each do |n_name, n_cfg|
           next unless n_cfg.is_a?(Hash)
           next unless n_cfg['provider'].to_s.downcase == 'gcp'
-          next if n_cfg['type'].to_s == 'router' || plane_name.to_s == 'transit'
+          is_gw = (n_cfg['type'].to_s == 'router' || plane_name.to_s == 'transit')
+          next if is_gw && !include_gateway
           key = n_name.to_s
           next if seen[key]
           seen[key] = true
@@ -2053,7 +2054,8 @@ module Automation
       vm_top['nodes'].each do |n_name, n_cfg|
         next unless n_cfg.is_a?(Hash)
         next unless n_cfg['provider'].to_s.downcase == 'gcp'
-        next if n_cfg['type'].to_s == 'router' || n_cfg['plane'].to_s == 'transit'
+        is_gw = (n_cfg['type'].to_s == 'router' || n_cfg['plane'].to_s == 'transit')
+        next if is_gw && !include_gateway
         key = n_name.to_s
         next if seen[key]
         seen[key] = true
@@ -2074,7 +2076,17 @@ module Automation
     tf_cfg = (ctrl_node && ctrl_node['terraform'].is_a?(Hash)) ? ctrl_node['terraform'] : {}
     work_dir = tf_cfg['work_dir'].to_s.strip
 
-    gcp_nodes = lab_gcp_workload_nodes(lab_yaml)
+    shared_state_path = "#{TF_DIR}/shared/terraform.tfstate"
+    shared_has_gw = File.file?(shared_state_path) && File.read(shared_state_path).include?('"gateway_self_link"')
+    manage_gw = if tf_cfg.key?('manage_gateway')
+                  !!tf_cfg['manage_gateway']
+                elsif tf_cfg.key?('shared')
+                  !tf_cfg['shared']
+                else
+                  !shared_has_gw
+                end
+
+    gcp_nodes = lab_gcp_workload_nodes(lab_yaml, include_gateway: manage_gw)
     return nil if gcp_nodes.empty? && work_dir.empty?
 
     runtime_dir = runtime_tf_host_dir(lab_rel_or_name)
@@ -2100,11 +2112,13 @@ module Automation
       prof      = host_profiles[prof_name] || {}
       gcp_sub   = prof['gcp'].is_a?(Hash) ? prof['gcp'] : {}
 
+      is_gw   = (plane_name == 'transit' || n_cfg['type'].to_s == 'router')
       machine = (n_cfg['machine'] || prof['machine'] || gcp_sub['type'] || 'e2-micro').to_s
       image   = (n_cfg['image']   || prof['image']   || gcp_sub['image'] || 'debian-12-bookworm-v20260310').to_s
       nics    = (n_cfg['nics'] || {}).transform_keys(&:to_s)
       priv_ip = (nics['eth1'] || n_cfg['ipv4']).to_s.split('/').first.to_s.strip
-      nat     = n_cfg.key?('nat') ? !!n_cfg['nat'] : (plane_name == 'transit' || n_cfg['type'].to_s == 'router')
+      priv_ip = '192.168.45.10' if is_gw && priv_ip.empty?
+      nat     = n_cfg.key?('nat') ? !!n_cfg['nat'] : is_gw
 
       vm_entry = {
         'name'     => n_name,
@@ -2115,7 +2129,8 @@ module Automation
         'ssh_keys' => "${ssh_keys}\n",
         'network'  => (n_cfg['network'] || gcp_sub['network'] || network).to_s
       }
-      vm_entry['ipv4'] = priv_ip unless priv_ip.empty?
+      vm_entry['ipv4']    = priv_ip unless priv_ip.empty?
+      vm_entry['forward'] = true if is_gw
       vm_entry['nat']     = nat
       vm_entry['restart'] = true
       vm_entry['spot']    = { 'action' => 'STOP', 'ttl' => 4 }
@@ -2124,7 +2139,7 @@ module Automation
         'ctlabs_created' => true,
         'ctlabs_lab'     => lab_name,
         'owner'          => 'ctlabs_admin',
-        'ctlabs_role'    => (plane_name == 'transit' || n_cfg['type'].to_s == 'router') ? 'gateway' : 'node'
+        'ctlabs_role'    => is_gw ? 'gw' : 'node'
       }
       vm_entry
     end
@@ -2181,10 +2196,31 @@ module Automation
         'spot'   => { 'action' => 'STOP', 'ttl' => 4 },
         'disks'  => { 'boot' => nil }
       },
-      'project' => { 'name' => proj_nm, 'id' => proj_id, 'zone' => zone },
-      'vms'     => vms,
-      'routes'  => routes
+      'project' => { 'name' => proj_nm, 'id' => proj_id, 'zone' => zone }
     }
+    if manage_gw
+      shared_cfg = File.file?("#{TF_DIR}/shared/config.yml") ? (YAML.load_file("#{TF_DIR}/shared/config.yml", aliases: true) || {}) : {}
+      cfg_hash['networks'] = shared_cfg['networks'] || [{ 'name' => vpc_net, 'subnets' => [{ 'name' => network, 'region' => zone.sub(/-[a-z]$/, ''), 'cidr' => '192.168.45.0/24' }] }]
+      cfg_hash['firewall'] = shared_cfg['firewall'] || {
+        vpc_net => {
+          'ingress' => [
+            { 'name' => "#{vpc_net}-ssh-iap",    'ports' => [22],         'src' => ['35.235.240.0/20'] },
+            { 'name' => "#{vpc_net}-ssh-lab",    'ports' => [22],         'src' => ['${ctlabs_egress_cidr}'] },
+            { 'name' => "#{vpc_net}-openvpn-in", 'proto' => 'udp',        'ports' => [1194, 1195], 'src' => ['0.0.0.0/0'] },
+            { 'name' => "#{vpc_net}-wg-in",      'proto' => 'udp',        'ports' => [51820],      'src' => ['0.0.0.0/0'] },
+            { 'name' => "#{vpc_net}-lan-in",     'proto' => 'all',        'src' => ['192.168.45.0/24', '192.168.10.0/24', '192.168.99.0/24'] }
+          ],
+          'egress' => [
+            { 'name' => "#{vpc_net}-default-tcp",  'ports' => [22, 53, 80, 443], 'dst' => ['0.0.0.0/0'] },
+            { 'name' => "#{vpc_net}-default-udp",  'proto' => 'udp', 'ports' => [53, 123, 1194, 1195], 'dst' => ['0.0.0.0/0'] },
+            { 'name' => "#{vpc_net}-default-icmp", 'proto' => 'icmp', 'dst' => ['0.0.0.0/0'] },
+            { 'name' => "#{vpc_net}-lan-out",      'proto' => 'all',  'dst' => ['192.168.45.0/24', '192.168.10.0/24', '192.168.99.0/24'] }
+          ]
+        }
+      }
+    end
+    cfg_hash['vms']    = vms
+    cfg_hash['routes'] = routes
 
     header = <<~HDR
       # =============================================================================
@@ -2197,15 +2233,13 @@ module Automation
 
     # Ensure main.tf exists in runtime_dir with container paths to ctlabs-terraform modules/shared
     main_tf_dst = "#{runtime_dir}/main.tf"
-    if !File.exist?(main_tf_dst)
-      src_main_tf = !work_dir.empty? ? "#{TF_DIR}/#{work_dir}/main.tf" : nil
-      if src_main_tf && File.file?(src_main_tf)
-        tf_src = File.read(src_main_tf)
-        tf_src = tf_src.gsub('"../modules/', "\"#{TF_DIR_CTL}/modules/")
-                       .gsub('"../shared/',  "\"#{TF_DIR_CTL}/shared/")
-        File.write(main_tf_dst, tf_src)
-      else
+    auto_main_tf = !File.exist?(main_tf_dst) || File.read(main_tf_dst).include?('AUTO-GENERATED BY CTLABS')
+    if auto_main_tf
+      if manage_gw
+        gw_node = gcp_nodes.find { |_, n_cfg, p_name| p_name == 'transit' || n_cfg['type'].to_s == 'router' }
+        gw_name = gw_node ? gw_node[0] : 'gcp-gw'
         File.write(main_tf_dst, <<~TF)
+          # AUTO-GENERATED BY CTLABS (standalone gateway mode)
           terraform {
             required_version = ">= 1.5"
             required_providers {
@@ -2218,23 +2252,36 @@ module Automation
             default = "ssh-ed25519 AAAA... ctlabs@placeholder"
           }
 
+          variable "ctlabs_egress_cidr" {
+            type    = string
+            default = "0.0.0.0/0"
+          }
+
           locals {
             config = yamldecode(templatefile("./config.yml", {
-              ssh_keys = var.ssh_keys
+              ssh_keys           = var.ssh_keys
+              ctlabs_egress_cidr = var.ctlabs_egress_cidr
             }))
           }
 
-          data "terraform_remote_state" "shared" {
-            backend = "local"
-            config = {
-              path = "#{TF_DIR_CTL}/shared/terraform.tfstate"
-            }
+          module "network" {
+            source  = "#{TF_DIR_CTL}/modules/gcp/net"
+            project = local.config.project
+            network = nonsensitive(local.config.networks)
+          }
+
+          module "firewall" {
+            source     = "#{TF_DIR_CTL}/modules/gcp/firewall"
+            project    = local.config.project
+            firewall   = nonsensitive(local.config.firewall)
+            depends_on = [module.network]
           }
 
           module "vm" {
-            source  = "#{TF_DIR_CTL}/modules/gcp/vm"
-            project = local.config.project
-            vms     = nonsensitive(local.config.vms)
+            source     = "#{TF_DIR_CTL}/modules/gcp/vm"
+            project    = local.config.project
+            vms        = nonsensitive(local.config.vms)
+            depends_on = [module.network]
           }
 
           resource "google_compute_route" "lab" {
@@ -2242,13 +2289,68 @@ module Automation
 
             project                = local.config.project.id
             name                   = each.value.name
-            network                = data.terraform_remote_state.shared.outputs.network_self_links[each.value.network]
+            network                = module.network.network_self_links[each.value.network]
             dest_range             = each.value.dest
             priority               = each.value.prio
-            next_hop_instance      = data.terraform_remote_state.shared.outputs.gateway_self_link
+            next_hop_instance      = module.vm.instance_self_links["#{gw_name}"]
             next_hop_instance_zone = local.config.project.zone
+            depends_on             = [module.vm]
           }
         TF
+      else
+        src_main_tf = !work_dir.empty? ? "#{TF_DIR}/#{work_dir}/main.tf" : nil
+        if src_main_tf && File.file?(src_main_tf)
+          tf_src = File.read(src_main_tf)
+          tf_src = tf_src.gsub('"../modules/', "\"#{TF_DIR_CTL}/modules/")
+                         .gsub('"../shared/',  "\"#{TF_DIR_CTL}/shared/")
+          File.write(main_tf_dst, "# AUTO-GENERATED BY CTLABS\n" + tf_src)
+        else
+          File.write(main_tf_dst, <<~TF)
+            # AUTO-GENERATED BY CTLABS
+            terraform {
+              required_version = ">= 1.5"
+              required_providers {
+                google = { source = "hashicorp/google" }
+              }
+            }
+
+            variable "ssh_keys" {
+              type    = string
+              default = "ssh-ed25519 AAAA... ctlabs@placeholder"
+            }
+
+            locals {
+              config = yamldecode(templatefile("./config.yml", {
+                ssh_keys = var.ssh_keys
+              }))
+            }
+
+            data "terraform_remote_state" "shared" {
+              backend = "local"
+              config = {
+                path = "#{TF_DIR_CTL}/shared/terraform.tfstate"
+              }
+            }
+
+            module "vm" {
+              source  = "#{TF_DIR_CTL}/modules/gcp/vm"
+              project = local.config.project
+              vms     = nonsensitive(local.config.vms)
+            }
+
+            resource "google_compute_route" "lab" {
+              for_each = { for r in coalesce(local.config.routes, []) : r.name => r }
+
+              project                = local.config.project.id
+              name                   = each.value.name
+              network                = data.terraform_remote_state.shared.outputs.network_self_links[each.value.network]
+              dest_range             = each.value.dest
+              priority               = each.value.prio
+              next_hop_instance      = data.terraform_remote_state.shared.outputs.gateway_self_link
+              next_hop_instance_zone = local.config.project.zone
+            }
+          TF
+        end
       end
     end
 
