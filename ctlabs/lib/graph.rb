@@ -78,7 +78,7 @@ class Graph
   # Maps (node-level): draws host->natgw dashed pink edge, local tunnel router
   # -> transit remote gateway dashed teal edge, and anchors non-transit remote
   # cloud nodes behind the transit gateway.
-  def render_remote_cloud_edges(target_node: nil, include_ports: false)
+  def render_remote_cloud_edges(target_node: nil, include_ports: false, plane: :data)
     lines = []
     transit_remotes = @nodes.select do |n|
       n.remote? && ((n.plane == 'transit') || (n.nics && n.nics.keys.any? { |k| k.start_with?('tun', 'wg') }))
@@ -86,9 +86,15 @@ class Graph
     transit_gw = transit_remotes.first
 
     if transit_gw
-      tun_nic   = transit_gw.nics.keys.find { |k| k.start_with?('tun', 'wg') } || 'tun0'
-      local_tun = @nodes.find { |n| !n.remote? && n.nics && n.nics.key?(tun_nic) }
+      gw_tuns = transit_gw.nics.keys.select { |k| k.start_with?('tun', 'wg') }
+      gw_tun_nic = (plane == :mgmt && gw_tuns.size > 1) ? gw_tuns[1] : (gw_tuns.first || 'tun0')
+      local_tun = if plane == :mgmt
+                    @nodes.find { |n| !n.remote? && n.plane == 'mgmt' && n.nics && n.nics.keys.any? { |k| k.start_with?('tun', 'wg') } }
+                  else
+                    @nodes.find { |n| !n.remote? && n.plane != 'mgmt' && n.nics && n.nics.keys.any? { |k| k.start_with?('tun', 'wg') } }
+                  end || @nodes.find { |n| !n.remote? && n.nics && n.nics.key?(gw_tun_nic) }
       if local_tun
+        local_tun_nic = local_tun.nics.keys.find { |k| k.start_with?('tun', 'wg') } || gw_tun_nic
         already_linked = @links.any? do |l|
           l.any? { |ep| ep.start_with?("#{local_tun.name}:") } && l.any? { |ep| ep.start_with?("#{transit_gw.name}:") }
         end
@@ -96,7 +102,7 @@ class Graph
           lhs = local_tun.name.gsub(/[.-]/, '_')
           rhs = transit_gw.name.gsub(/[.-]/, '_')
           if include_ports
-            lines << "  #{lhs}:#{tun_nic}:s -- #{rhs}:#{tun_nic}:n [style=\"dashed\", color=\"#14b8a6\", penwidth=\"2.5\"]"
+            lines << "  #{lhs}:#{local_tun_nic}:s -- #{rhs}:#{gw_tun_nic}:n [style=\"dashed\", color=\"#14b8a6\", penwidth=\"2.5\"]"
           else
             lines << "  #{lhs} -- #{rhs} [style=\"dashed\", color=\"#14b8a6\", penwidth=\"2.5\"]"
           end
@@ -333,7 +339,7 @@ class Graph
               <tr><td port="eth0" bgcolor="#1e293b" align="text"><font color="#cbd5e1" point-size="12"> <%= server_ip %> </font></td></tr>
             </table> >]
           }
-        <%= @graph.render_remote_cloud_edges(target_node: dnat_target_node, include_ports: true) %>
+        <%= @graph.render_remote_cloud_edges(target_node: dnat_target_node, include_ports: true, plane: :data) %>
 
           fontsize  = "20"
           fontcolor = "#f8fafc"
@@ -475,7 +481,7 @@ class Graph
               <tr><td port="eth0" bgcolor="#1e293b" align="text"><font color="#cbd5e1" point-size="12"> <%= server_ip %> </font></td></tr>
             </table> >]
           }
-        <%= @graph.render_remote_cloud_edges(target_node: dnat_target_node, include_ports: true) %>
+        <%= @graph.render_remote_cloud_edges(target_node: dnat_target_node, include_ports: true, plane: :mgmt) %>
 
           fontsize  = "20"
           fontcolor = "#f8fafc"
@@ -604,7 +610,7 @@ class Graph
             host_tt = "CTLABS_HOST  [ Hypervisor ]&#10;━━━━━━━━━━━━━━━━━━━━━━━━&#10;ℹ️ Host VM: " + host_name + "&#10;━━━━━━━━━━━━━━━━━━━━━━━━&#10;🌐 IPv4: " + server_ip
         -%>
         ctlabs_host [color="#ec4899", tooltip="<%= host_tt %>", label=< <table cellborder="0" border="0" cellspacing="0" cellpadding="4"><tr><td><b><font color="#ec4899" point-size="16">🏢 <%= host_name %></font></b></td></tr><tr><td><font color="#cbd5e1" point-size="12"><%= server_ip %></font></td></tr></table> >]
-        <%= @graph.render_remote_cloud_edges(target_node: dnat_target_node, include_ports: false) %>
+        <%= @graph.render_remote_cloud_edges(target_node: dnat_target_node, include_ports: false, plane: :data) %>
 
           fontsize  = "20"
           fontcolor = "#f8fafc"
@@ -726,7 +732,7 @@ class Graph
             host_tt = "CTLABS_HOST  [ Hypervisor ]&#10;━━━━━━━━━━━━━━━━━━━━━━━━&#10;ℹ️ Host VM: " + host_name + "&#10;━━━━━━━━━━━━━━━━━━━━━━━━&#10;🌐 IPv4: " + server_ip
         -%>
         ctlabs_host [color="#ec4899", tooltip="<%= host_tt %>", label=< <table cellborder="0" border="0" cellspacing="0" cellpadding="4"><tr><td><b><font color="#ec4899" point-size="16">🏢 <%= host_name %></font></b></td></tr><tr><td><font color="#cbd5e1" point-size="12"><%= server_ip %></font></td></tr></table> >]
-        <%= @graph.render_remote_cloud_edges(target_node: dnat_target_node, include_ports: false) %>
+        <%= @graph.render_remote_cloud_edges(target_node: dnat_target_node, include_ports: false, plane: :mgmt) %>
 
           fontsize  = "20"
           fontcolor = "#f8fafc"

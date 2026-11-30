@@ -661,9 +661,7 @@ window.editNodeConfig = async function(labName, nodeName) {
             // cloud, eth0 for controllers / mgmt plane, eth1 otherwise. The
             // primary lives in the first NIC row; eth0 (when it isn't the
             // primary) has its own field; everything else becomes a repeater row.
-            const primaryName = (nodeProvider !== 'local') ? 'tun0'
-                              : (nodeType === 'controller' || nodePlane === 'mgmt') ? 'eth0'
-                              : 'eth1';
+            const primaryName = window.computePrimaryNic(nodeType, nodeProvider, nodePlane);
 
             const cleanNics = {};
             if (nodeObj.nics && typeof nodeObj.nics === 'object') {

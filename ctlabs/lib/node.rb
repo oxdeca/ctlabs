@@ -131,6 +131,32 @@ class Node
     ['gcp', 'external', 'aws', 'azure'].include?(@provider.to_s.downcase) || ['rhost', 'external'].include?(@type.to_s.downcase)
   end
 
+  # Probe TCP reachability from the host first, falling back to an in-lab
+  # container (e.g. ansible) when the target is an internal/cloud IP only
+  # reachable over a lab VPN tunnel.
+  def self.tcp_reachable?(ip, port = 22, timeout = 1.5, via_container: nil)
+    ip_str = ip.to_s.strip
+    return false if ip_str.empty?
+
+    require 'socket'
+    begin
+      Socket.tcp(ip_str, port, connect_timeout: timeout) { |_| return true }
+    rescue StandardError
+      # fall through to container probe
+    end
+
+    return false unless ip_str.match?(/\A[0-9a-fA-F.:]+\z/)
+
+    engine = system('command -v podman >/dev/null 2>&1') ? 'podman' : 'docker'
+    ctrl = via_container
+    if ctrl.nil?
+      ctrl = system("#{engine} inspect -f '{{.State.Running}}' ansible >/dev/null 2>&1") ? 'ansible' : nil
+    end
+    return false unless ctrl
+
+    system("#{engine} exec #{ctrl} timeout #{timeout} bash -c 'echo >/dev/tcp/#{ip_str}/#{port}' >/dev/null 2>&1")
+  end
+
   # CLASS METHOD: Solves the N+1 problem by doing one master check
   def self.bulk_update_status(nodes)
     return if nodes.empty?
@@ -150,22 +176,13 @@ class Node
       elsif node.type == 'gateway' && node.provider.to_s.downcase == 'local'
         node.is_running = Socket.getifaddrs.any? { |iface| iface.name == node.name }
 
-      # 3. Remote hosts: Use native Ruby Socket
+      # 3. Remote hosts: Use native Ruby Socket (with in-lab container fallback)
       elsif node.remote?
         string_nics = (node.nics || {}).transform_keys(&:to_s)
         raw_ip = string_nics['eth0'] || node.gw || string_nics['eth1'] || string_nics['tun0']
         ip = raw_ip.to_s.split('/').first.to_s.strip
-
-        if ip && !ip.empty?
-          begin
-            Socket.tcp(ip, 22, connect_timeout: 1.5) { |sock| true }
-            node.is_running = true
-          rescue StandardError
-            node.is_running = false
-          end
-        else
-          node.is_running = false
-        end
+        via = active_containers.include?('ansible') ? 'ansible' : nil
+        node.is_running = tcp_reachable?(ip, 22, 1.5, via_container: via)
 
       # 4. Local nodes check the container engine
       else
@@ -518,18 +535,7 @@ class Node
     raw_ip = string_nics['eth0'] || @gw || string_nics['eth1'] || string_nics['tun0']
     target_ip = raw_ip.to_s.split('/').first.to_s.strip
 
-    return false if target_ip.empty?
-
-    begin
-      require 'socket'
-      require 'timeout'
-      Timeout.timeout(1.0) do
-        Socket.tcp(target_ip, 22, connect_timeout: 1.0) { |_| true }
-      end
-      true
-    rescue StandardError
-      false
-    end
+    self.class.tcp_reachable?(target_ip, 22, 1.0)
   end
 
   # INSTANCE METHOD: Single check
@@ -548,14 +554,7 @@ class Node
       raw_ip = string_nics['eth0'] || @gw || string_nics['eth1'] || string_nics['tun0']
       ip = raw_ip.to_s.split('/').first.to_s.strip
 
-      return false if ip.empty?
-
-      begin
-        Socket.tcp(ip, 22, connect_timeout: 1.5) { |sock| true }
-        return true
-      rescue StandardError
-        return false
-      end
+      return self.class.tcp_reachable?(ip, 22, 1.5)
       
     else
       engine = system('command -v podman >/dev/null 2>&1') ? 'podman' : 'docker'

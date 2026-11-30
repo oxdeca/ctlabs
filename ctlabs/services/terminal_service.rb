@@ -866,18 +866,37 @@ class TerminalService
 
     if custom_term && custom_term.start_with?('ssh://')
       require 'uri'
+      require 'socket'
       uri = URI.parse(custom_term)
       user = uri.user || 'root'
       host = uri.host
-      
-      cmd = [
-        'ssh', '-o', 'StrictHostKeyChecking=no',
-        '-o', 'SetEnv=TERM=xterm-256color',
-        '-o', 'SetEnv=LANG=en_US.UTF-8',
-        '-o', 'SetEnv=LC_ALL=en_US.UTF-8'
-      ]
-      ssh_identity_paths.each { |p| cmd.push('-i', p) }
-      cmd.push("#{user}@#{host}")
+
+      direct_ok = begin
+        Socket.tcp(host, 22, connect_timeout: 0.8) { |_| true }
+      rescue StandardError
+        false
+      end
+
+      engine = system('command -v podman >/dev/null 2>&1') ? 'podman' : 'docker'
+      if !direct_ok && system("#{engine} inspect -f '{{.State.Running}}' ansible >/dev/null 2>&1")
+        cmd = [
+          engine, 'exec', '-it',
+          '-e', 'TERM=xterm-256color',
+          '-e', 'LANG=en_US.UTF-8',
+          '-e', 'LC_ALL=en_US.UTF-8',
+          'ansible', 'ssh', '-o', 'StrictHostKeyChecking=no',
+          "#{user}@#{host}"
+        ]
+      else
+        cmd = [
+          'ssh', '-o', 'StrictHostKeyChecking=no',
+          '-o', 'SetEnv=TERM=xterm-256color',
+          '-o', 'SetEnv=LANG=en_US.UTF-8',
+          '-o', 'SetEnv=LC_ALL=en_US.UTF-8'
+        ]
+        ssh_identity_paths.each { |p| cmd.push('-i', p) }
+        cmd.push("#{user}@#{host}")
+      end
     else
       engine = system('command -v podman >/dev/null 2>&1') ? 'podman' : 'docker'
 
