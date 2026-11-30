@@ -2297,7 +2297,7 @@ module Automation
           }
 
           resource "google_compute_route" "lab" {
-            for_each = { for r in coalesce(local.config.routes, []) : r.name => r }
+            for_each = { for r in (try(local.config.routes, null) != null ? local.config.routes : []) : r.name => r }
 
             project                = local.config.project.id
             name                   = each.value.name
@@ -2352,7 +2352,7 @@ module Automation
             }
 
             resource "google_compute_route" "lab" {
-              for_each = { for r in coalesce(local.config.routes, []) : r.name => r }
+              for_each = { for r in (try(local.config.routes, null) != null ? local.config.routes : []) : r.name => r }
 
               project                = local.config.project.id
               name                   = each.value.name
