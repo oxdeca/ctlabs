@@ -1849,13 +1849,14 @@ module Automation
 
           next unless target && (priv_ip || pub_ip)
 
+          mgmt_ip = pub_ip || priv_ip
           target['nics'] ||= {}
-          target['nics']['eth0'] = "#{pub_ip}/32" if pub_ip
+          target['nics']['eth0'] = pub_ip ? "#{pub_ip}/32" : "#{priv_ip}/24" if mgmt_ip
           target['nics']['eth1'] = "#{priv_ip}/24" if priv_ip
-          target['term'] = "ssh://ansible@#{pub_ip}" if pub_ip
+          target['term'] = "ssh://ansible@#{mgmt_ip}" if mgmt_ip
           updates_made = true
 
-          log_msg = "Mapped Terraform IPs for #{vm_name}: eth0=#{pub_ip || 'none'}, eth1=#{priv_ip || 'none'}"
+          log_msg = "Mapped Terraform IPs for #{vm_name}: eth0=#{mgmt_ip || 'none'}, eth1=#{priv_ip || 'none'}"
           @log.info log_msg
           File.open(log_path, 'a') { |f| f.puts "[IP Harvest] #{log_msg}" } if log_path
         end
