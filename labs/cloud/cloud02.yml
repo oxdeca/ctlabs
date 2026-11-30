@@ -207,13 +207,13 @@ topology:
         # L3 over the tunnel — NOT an L2 extension of the lab.
         vm1:
           provider: gcp
-          profile : gcp/c9
+          profile : e2/medium/c9
           type    : host
           nics:
             eth1: 192.168.45.11/24
         vm2:
           provider: gcp
-          profile : gcp/d12
+          profile : e2/medium/d12
           type    : host
           nics:
             eth1: 192.168.45.12/24
