@@ -2132,6 +2132,9 @@ module Automation
       vm_entry['ipv4']    = priv_ip unless priv_ip.empty?
       vm_entry['forward'] = true if is_gw
       vm_entry['nat']     = nat
+      tags = Array(n_cfg['tags']).map(&:to_s)
+      tags << 'private-egress' unless nat
+      vm_entry['tags']    = tags.uniq unless tags.empty?
       vm_entry['restart'] = true
       vm_entry['spot']    = { 'action' => 'STOP', 'ttl' => 4 }
       vm_entry['disks']   = { 'boot' => nil }
@@ -2185,6 +2188,15 @@ module Automation
                      'prio'    => 800
                    }
                  end
+               end
+               if vms.any? { |v| !v['nat'] }
+                 auto_routes << {
+                   'name'    => "#{lab_name}-to-internet".downcase.gsub(/[^a-z0-9-]/, '-'),
+                   'network' => vpc_net,
+                   'dest'    => '0.0.0.0/0',
+                   'prio'    => 800,
+                   'tags'    => ['private-egress']
+                 }
                end
                auto_routes
              end
@@ -2292,6 +2304,7 @@ module Automation
             network                = module.network.network_self_links[each.value.network]
             dest_range             = each.value.dest
             priority               = each.value.prio
+            tags                   = try(each.value.tags, null)
             next_hop_instance      = module.vm.instance_self_links["#{gw_name}"]
             next_hop_instance_zone = local.config.project.zone
             depends_on             = [module.vm]
@@ -2346,6 +2359,7 @@ module Automation
               network                = data.terraform_remote_state.shared.outputs.network_self_links[each.value.network]
               dest_range             = each.value.dest
               priority               = each.value.prio
+              tags                   = try(each.value.tags, null)
               next_hop_instance      = data.terraform_remote_state.shared.outputs.gateway_self_link
               next_hop_instance_zone = local.config.project.zone
             }
