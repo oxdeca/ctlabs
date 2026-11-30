@@ -22,7 +22,7 @@ profiles:
       image: ctlabs/c9/ctrl
       user: ansible
       caps: [IPC_LOCK]
-      vols: ['/root/ctlabs-ansible/:/srv/ctlabs/ctlabs-ansible/:Z,rw', '/root/ctlabs-terraform/:/srv/ctlabs/ctlabs-terraform/:Z,rw', '/root/ctlabs-ai/:/srv/ctlabs/ctlabs-ai/:Z,rw', '/var/backups/:/var/backups/:Z,rw']
+      vols: ['/root/ctlabs-ansible/:/srv/ctlabs/ctlabs-ansible/:Z,rw', '/root/ctlabs-terraform/:/srv/ctlabs/ctlabs-terraform/:Z,rw', '/var/lib/ctlabs/terraform/:/srv/ctlabs/terraform-runtime/:Z,rw', '/root/ctlabs-ai/:/srv/ctlabs/ctlabs-ai/:Z,rw', '/var/backups/:/var/backups/:Z,rw']
   switch:
     ovs:
       image: ctlabs/c9/ovs
@@ -134,39 +134,41 @@ profiles:
       image: ctlabs/qemu/win
       user: ansible
       os: windows
+    e2/micro/d12:
+      provider: gcp
+      user: ansible
+      machine: e2-micro
+      image: debian-12-bookworm-v20260310
+    e2/medium/d12:
+      provider: gcp
+      user: ansible
+      machine: e2-medium
+      image: debian-12-bookworm-v20260310
+    e2/micro/c9:
+      provider: gcp
+      user: ansible
+      machine: e2-micro
+      image: centos-stream-9-v20261116
+    e2/medium/c9:
+      provider: gcp
+      user: ansible
+      machine: e2-medium
+      image: centos-stream-9-v20261116
     gcp/d12:
       provider: gcp
       user: ansible
-      gcp:
-        domain: gcp.ctlabs.internal
-        type: e2-micro
-        zone: us-east1-c
-        image: debian-12-bookworm-v20260310
-        network: net1-sub1
-        nat: true
-        restart: true
+      machine: e2-micro
+      image: debian-12-bookworm-v20260310
     gcp/d12-medium:
       provider: gcp
       user: ansible
-      gcp:
-        domain: gcp.ctlabs.internal
-        type: e2-medium
-        zone: us-east1-c
-        image: debian-12-bookworm-v20260310
-        network: net1-sub1
-        nat: true
-        restart: true
+      machine: e2-medium
+      image: debian-12-bookworm-v20260310
     gcp/c9:
       provider: gcp
       user: ansible
-      gcp:
-        domain: gcp.ctlabs.internal
-        type: e2-micro
-        zone: us-east1-c
-        image: centos-stream-9-v20260310
-        network: net1-sub1
-        nat: true
-        restart: true
+      machine: e2-micro
+      image: centos-stream-9-v20261116
   router:
     frr:
       image: ctlabs/c9/frr

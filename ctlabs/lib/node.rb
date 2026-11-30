@@ -447,19 +447,16 @@ class Node
   # ---------------------------------------------------------------------------
   # Helper: Sync Node to Terraform config.yml (Text-Based) - Moved from LabHelper
   # ---------------------------------------------------------------------------
-  def self.sync_to_terraform!(node_name, node_cfg, full_lab_yaml, cloud_vm_yaml_payload)
+  def self.sync_to_terraform!(node_name, node_cfg, full_lab_yaml, cloud_vm_yaml_payload, lab_rel_or_name = nil)
     return unless node_cfg['provider'].to_s.downcase == 'gcp'
     return if cloud_vm_yaml_payload.nil? || cloud_vm_yaml_payload.strip.empty?
 
-    vm_topology = full_lab_yaml['topology']&.first || {}
-    ctrl_node, _ = Lab.find_node_in_raw_yaml(vm_topology, 'ansible')
-    ctrl_node ||= Lab.find_node_in_raw_yaml(vm_topology, 'controller').first
-    
-    work_dir = ctrl_node&.dig('terraform', 'work_dir')
-    return if work_dir.nil? || work_dir.strip.empty?
+    lab_key = lab_rel_or_name || full_lab_yaml['name']
+    return if lab_key.nil? || lab_key.to_s.strip.empty?
 
-    config_path = "/root/ctlabs-terraform/#{work_dir}/config.yml"
-    
+    config_path = "#{Automation.runtime_tf_host_dir(lab_key)}/config.yml"
+    Automation.sync_lab_terraform_runtime!(full_lab_yaml, lab_key) unless File.exist?(config_path)
+
     unless File.exist?(config_path)
       puts "[Warning] config.yml not found at #{config_path}. Cannot save Cloud VM snippet."
       return
@@ -498,15 +495,11 @@ class Node
   # ---------------------------------------------------------------------------
   # Helper: Remove Node from Terraform config.yml - Moved from LabHelper
   # ---------------------------------------------------------------------------
-  def self.remove_from_terraform!(node_name, full_lab_yaml)
-    vm_topology = full_lab_yaml['topology']&.first || {}
-    ctrl_node, _ = Lab.find_node_in_raw_yaml(vm_topology, 'ansible')
-    ctrl_node ||= Lab.find_node_in_raw_yaml(vm_topology, 'controller').first
-    
-    work_dir = ctrl_node&.dig('terraform', 'work_dir')
-    return if work_dir.nil? || work_dir.strip.empty?
+  def self.remove_from_terraform!(node_name, full_lab_yaml, lab_rel_or_name = nil)
+    lab_key = lab_rel_or_name || full_lab_yaml['name']
+    return if lab_key.nil? || lab_key.to_s.strip.empty?
 
-    config_path = "/root/ctlabs-terraform/#{work_dir}/config.yml"
+    config_path = "#{Automation.runtime_tf_host_dir(lab_key)}/config.yml"
     return unless File.exist?(config_path)
 
     content = File.read(config_path)

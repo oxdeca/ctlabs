@@ -788,6 +788,17 @@ class TerminalService
     system("#{engine} exec #{container} test -d #{path} >/dev/null 2>&1")
   end
 
+  def self.ssh_identity_paths
+    paths = []
+    if Lab.running?
+      safe_name = Lab.current_name.gsub('/', '_')
+      paths << "/var/run/ctlabs/keys/#{safe_name}_id_ed25519"
+    end
+    paths << '/var/run/ctlabs/keys/controller_topology.yml_id_ed25519'
+    paths << File.join(Controller::SSH_DATA, 'id_ed25519') if defined?(Controller::SSH_DATA)
+    paths.uniq.select { |p| File.exist?(p) }
+  end
+
   def self.resolve_terminal_command(node_name, session, env_token: nil)
     if node_name == 'ctlabs_host'
       cmd = ['env', 'TERM=xterm-256color', 'LANG=en_US.UTF-8', 'LC_ALL=en_US.UTF-8']
@@ -865,11 +876,7 @@ class TerminalService
         '-o', 'SetEnv=LANG=en_US.UTF-8',
         '-o', 'SetEnv=LC_ALL=en_US.UTF-8'
       ]
-      if Lab.running?
-        safe_name = Lab.current_name.gsub('/', '_')
-        priv_key_path = "/var/run/ctlabs/keys/#{safe_name}_id_ed25519"
-        cmd.push('-i', priv_key_path) if File.exist?(priv_key_path)
-      end
+      ssh_identity_paths.each { |p| cmd.push('-i', p) }
       cmd.push("#{user}@#{host}")
     else
       engine = system('command -v podman >/dev/null 2>&1') ? 'podman' : 'docker'

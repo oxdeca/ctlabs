@@ -68,12 +68,42 @@
       <button class="w3-bar-item w3-button tf-tablink w3-text-blue" data-pinned="1" data-target-tab="TfSettings" onclick="window.openTfTab('TfSettings')" style="flex-shrink: 0; background-color: #1e293b; border-bottom: 2px solid #38bdf8;"><i class="fas fa-sliders-h w3-text-blue"></i> Settings</button>
       <button class="w3-bar-item w3-button tf-tablink w3-text-purple" data-pinned="1" data-target-tab="TfCommands" onclick="window.openTfTab('TfCommands')" style="flex-shrink: 0;"><i class="fas fa-terminal w3-text-teal"></i> Execution Script</button>
       <button class="w3-bar-item w3-button tf-tablink" data-pinned="1" data-target-tab="TfAuthProfiles" onclick="window.openTfTab('TfAuthProfiles')" style="flex-shrink: 0;"><i class="fas fa-id-badge w3-text-orange"></i> Auth Profiles</button>
+      <button id="tf-lab-runtime-tab-btn" class="w3-bar-item w3-button tf-tablink" data-pinned="1" data-target-tab="TfLabRuntimeConfig" onclick="window.openTfTab('TfLabRuntimeConfig')" style="display: none; flex-shrink: 0;"><i class="fas fa-lock w3-text-amber"></i> Lab Runtime Config</button>
       <button class="w3-bar-item w3-button w3-text-green w3-hover-text-light-green" onclick="window.openUnifiedBrowser('terraform')" title="Browse Workspace" style="flex-shrink: 0;"><i class="fas fa-plus"></i></button>
     </div>
 
     <div class="w3-container w3-padding slim-scroll" id="tf-editors-container" style="flex: 1; overflow-y: auto; min-height: 400px;">
       
       <div id="TfSettings" class="tf-tab">
+        <!-- Workspace Profile Selector (mirrors Ansible Editor) -->
+        <div class="w3-margin-bottom w3-padding w3-round" style="background-color: #0f172a; border: 1px solid #334155;">
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
+            <label style="font-size: 0.85em; font-weight: 600; color: #38bdf8; text-transform: uppercase; letter-spacing: 0.5px;">
+              <i class="fas fa-layer-group"></i> Workspace Profile
+            </label>
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <span id="tf-active-workspace-badge" style="font-size: 0.72em; background: #0369a1; color: #e0f2fe; padding: 2px 8px; border-radius: 12px; font-weight: 600; font-family: monospace;">default</span>
+            </div>
+          </div>
+          <div style="display: flex; gap: 6px; align-items: center;">
+            <select id="edit-terraform-workspace-profile" class="w3-select w3-small w3-round" style="background-color: #1e293b; color: #f8fafc; border: 1px solid #475569; flex: 1;" onchange="window.onTerraformWorkspaceChange(this.value)">
+              <option value="default">default</option>
+            </select>
+            <button type="button" class="w3-button w3-blue w3-round w3-small" onclick="window.promptNewTerraformWorkspace()" style="padding: 4px 10px; font-size: 0.82em; white-space: nowrap;" title="Create new workspace profile">
+              <i class="fas fa-plus"></i> New
+            </button>
+            <button type="button" class="w3-button w3-indigo w3-round w3-small" onclick="window.promptCloneTerraformWorkspace()" style="padding: 4px 10px; font-size: 0.82em; white-space: nowrap;" title="Clone current workspace profile">
+              <i class="fas fa-clone"></i> Clone
+            </button>
+            <button type="button" id="tf-delete-ws-btn" class="w3-button w3-red w3-round w3-small" onclick="window.promptDeleteTerraformWorkspace()" style="padding: 4px 10px; font-size: 0.82em; white-space: nowrap;" title="Delete current workspace profile">
+              <i class="fas fa-trash-alt"></i> Delete
+            </button>
+          </div>
+          <div style="font-size: 0.78em; color: #64748b; margin-top: 6px;">
+            <i class="fas fa-info-circle"></i> Profiles store dedicated settings for repository, working directory, Terraform workspace, variables, and execution script. The <code>lab</code> profile is auto-generated from the lab definition (read-only).
+          </div>
+        </div>
+
         <div class="w3-margin-bottom">
           <label style="font-size: 0.85em; color: #94a3b8;">Repository / Root Directory</label>
           <div style="display: flex; gap: 8px;">
@@ -209,6 +239,13 @@
           <i class="fas fa-info-circle"></i> Global file: <code data-lab-label="<%= terraform_file_label.call(Automation.terraform_profiles_path) %>" data-ctl-label="<%= terraform_file_label.call(Automation.terraform_profiles_ctl_path) %>"><%= terraform_file_label.call(Automation.terraform_profiles_path) %></code> — reusable named GCP auth configs, selected per-lab via Auth Method &rarr; Named Profile. Applied on next terraform run / terminal open.
         </div>
         <textarea id="editor-TfAuthProfiles"></textarea>
+      </div>
+
+      <div id="TfLabRuntimeConfig" class="tf-tab" style="display:none;">
+        <div class="w3-panel w3-pale-yellow w3-leftbar w3-border-amber w3-small w3-text-black" style="padding: 8px; margin-top: 0;">
+          <i class="fas fa-lock"></i> <b>Read-only dynamic lab config</b> (<code id="tf-runtime-dir-label">/var/lib/ctlabs/terraform/...</code>) — auto-generated by CTLabs from the loaded lab definition. Edit the lab YAML or use the Node Editor to modify lab-managed GCP VMs.
+        </div>
+        <textarea id="editor-TfLabRuntimeConfig"></textarea>
       </div>
 
       <div id="terraform-editor-result" class="w3-panel w3-round" style="display:none; font-size: 0.9em; padding: 8px; margin-top: 15px;"></div>

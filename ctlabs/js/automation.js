@@ -2101,6 +2101,120 @@ window.openTfTab = function(tabId) {
       }
   };
 
+  window.terraformWorkspaces = {};
+  window.currentTerraformWorkspace = 'default';
+  window.terraformRuntimeMeta = null;
+
+  window.snapshotActiveTerraformWorkspace = function() {
+      const ws = window.currentTerraformWorkspace || 'default';
+      if (ws === 'lab') return; // 'lab' is dynamic & read-only
+      const varsRaw = (document.getElementById('edit-terraform-vars')?.value || '').trim();
+      window.terraformWorkspaces[ws] = {
+          root_dir: (document.getElementById('edit-terraform-root-dir')?.value || '').trim(),
+          work_dir: (document.getElementById('edit-terraform-workdir')?.value || '').trim(),
+          workspace: (document.getElementById('edit-terraform-workspace')?.value || '').trim(),
+          vars: varsRaw ? varsRaw.split('\n').map(l => l.trim()).filter(Boolean) : [],
+          commands: window.cmEditors['edit-terraform-commands'] ? window.cmEditors['edit-terraform-commands'].getValue() : ''
+      };
+  };
+
+  window.renderTerraformWorkspaceSelect = function() {
+      const sel = document.getElementById('edit-terraform-workspace-profile');
+      if (!sel) return;
+      const keys = Object.keys(window.terraformWorkspaces);
+      if (window.terraformRuntimeMeta && !keys.includes('lab')) keys.unshift('lab');
+      if (!keys.includes('default')) keys.unshift('default');
+      sel.innerHTML = keys.map(k => {
+          const label = (k === 'lab') ? 'lab (auto-generated, read-only)' : k;
+          return `<option value="${k}">${label}</option>`;
+      }).join('');
+      sel.value = window.currentTerraformWorkspace;
+      const badge = document.getElementById('tf-active-workspace-badge');
+      if (badge) badge.textContent = window.currentTerraformWorkspace;
+  };
+
+  window.applyTerraformWorkspace = function(wsName) {
+      window.currentTerraformWorkspace = wsName || 'default';
+      const isLab = (wsName === 'lab' && window.terraformRuntimeMeta);
+      const cfg = isLab
+          ? window.terraformRuntimeMeta
+          : (window.terraformWorkspaces[window.currentTerraformWorkspace] || {});
+
+      const rootEl = document.getElementById('edit-terraform-root-dir');
+      const workEl = document.getElementById('edit-terraform-workdir');
+      const tfWsEl = document.getElementById('edit-terraform-workspace');
+      const varsEl = document.getElementById('edit-terraform-vars');
+      if (rootEl) { rootEl.value = cfg.root_dir || ''; rootEl.readOnly = isLab; }
+      if (workEl) { workEl.value = cfg.work_dir || ''; workEl.readOnly = isLab; }
+      if (tfWsEl) { tfWsEl.value = cfg.workspace || ''; tfWsEl.readOnly = isLab; }
+      if (varsEl) { varsEl.value = Array.isArray(cfg.vars) ? cfg.vars.join('\n') : (cfg.vars || ''); varsEl.readOnly = isLab; }
+      if (window.cmEditors['edit-terraform-commands']) {
+          window.cmEditors['edit-terraform-commands'].setOption('readOnly', isLab);
+          window.cmEditors['edit-terraform-commands'].setValue(cfg.commands || '');
+      }
+
+      const sel = document.getElementById('edit-terraform-workspace-profile');
+      if (sel) sel.value = window.currentTerraformWorkspace;
+      const badge = document.getElementById('tf-active-workspace-badge');
+      if (badge) badge.textContent = window.currentTerraformWorkspace;
+      const delBtn = document.getElementById('tf-delete-ws-btn');
+      if (delBtn) delBtn.disabled = (wsName === 'default' || wsName === 'lab');
+
+      const rtTabBtn = document.getElementById('tf-lab-runtime-tab-btn');
+      if (rtTabBtn) rtTabBtn.style.display = isLab ? 'inline-block' : 'none';
+      const rtTabPanel = document.getElementById('TfLabRuntimeConfig');
+      if (!isLab && rtTabPanel && rtTabPanel.style.display !== 'none') {
+          window.openTfTab('TfSettings');
+      }
+  };
+
+  window.onTerraformWorkspaceChange = function(newWs) {
+      window.snapshotActiveTerraformWorkspace();
+      window.applyTerraformWorkspace(newWs);
+  };
+
+  window.promptNewTerraformWorkspace = function() {
+      const name = prompt("Enter new workspace profile name (e.g. sandbox, custom, test):");
+      if (!name) return;
+      const cleanName = name.trim().toLowerCase().replace(/[^a-z0-9_\-]/g, '_');
+      if (!cleanName || cleanName === 'lab') { alert("Invalid profile name."); return; }
+      if (window.terraformWorkspaces[cleanName]) { alert(`Workspace '${cleanName}' already exists.`); return; }
+      window.snapshotActiveTerraformWorkspace();
+      window.terraformWorkspaces[cleanName] = { root_dir: '/root/ctlabs-terraform', work_dir: '', workspace: 'default', vars: [], commands: '' };
+      window.currentTerraformWorkspace = cleanName;
+      window.renderTerraformWorkspaceSelect();
+      window.applyTerraformWorkspace(cleanName);
+  };
+
+  window.promptCloneTerraformWorkspace = function() {
+      const name = prompt(`Clone '${window.currentTerraformWorkspace}' as:`, `${window.currentTerraformWorkspace}_copy`);
+      if (!name) return;
+      const cleanName = name.trim().toLowerCase().replace(/[^a-z0-9_\-]/g, '_');
+      if (!cleanName || cleanName === 'lab') { alert("Invalid profile name."); return; }
+      if (window.terraformWorkspaces[cleanName]) { alert(`Workspace '${cleanName}' already exists.`); return; }
+      window.snapshotActiveTerraformWorkspace();
+      const src = (window.currentTerraformWorkspace === 'lab' && window.terraformRuntimeMeta)
+          ? window.terraformRuntimeMeta
+          : (window.terraformWorkspaces[window.currentTerraformWorkspace] || {});
+      window.terraformWorkspaces[cleanName] = JSON.parse(JSON.stringify(src));
+      window.currentTerraformWorkspace = cleanName;
+      window.renderTerraformWorkspaceSelect();
+      window.applyTerraformWorkspace(cleanName);
+  };
+
+  window.promptDeleteTerraformWorkspace = function() {
+      const ws = window.currentTerraformWorkspace;
+      if (ws === 'default' || ws === 'lab') {
+          alert(`Cannot delete '${ws}' workspace profile.`);
+          return;
+      }
+      if (!confirm(`Are you sure you want to delete workspace profile '${ws}'?`)) return;
+      delete window.terraformWorkspaces[ws];
+      window.currentTerraformWorkspace = 'default';
+      window.renderTerraformWorkspaceSelect();
+      window.applyTerraformWorkspace('default');
+  };
+
   window.openTerraformEditor = async function(labName, base) {
       window.automationBase = base || null;
       window.currentEditLab = labName;
@@ -2159,6 +2273,40 @@ window.openTfTab = function(tabId) {
           window.updateTfAuthMethodUI();
 
           await window.loadTfAuthProfiles();
+
+          const rtLabel = document.getElementById('tf-runtime-dir-label');
+          if (rtLabel) rtLabel.textContent = (data.runtime_dir ? `${data.runtime_dir}/config.yml` : '/var/lib/ctlabs/terraform/...');
+          const rtEd = window.initCodeEditor('editor-TfLabRuntimeConfig', 'yaml');
+          if (rtEd) {
+              rtEd.setOption('readOnly', true);
+              rtEd.setValue(data.runtime_config_yaml || '# No GCP workload nodes in this lab yet.\n');
+          }
+
+          window.terraformRuntimeMeta = (data.has_runtime && data.runtime_dir) ? {
+              root_dir: '/var/lib/ctlabs/terraform',
+              work_dir: data.runtime_dir.split('/').pop(),
+              workspace: 'default',
+              vars: tf.vars || [],
+              commands: tf.commands || ''
+          } : null;
+
+          if (tf.workspaces && typeof tf.workspaces === 'object' && Object.keys(tf.workspaces).length > 0) {
+              window.terraformWorkspaces = JSON.parse(JSON.stringify(tf.workspaces));
+          } else {
+              window.terraformWorkspaces = {
+                  default: {
+                      root_dir: tf.root_dir || '',
+                      work_dir: tf.work_dir || '',
+                      workspace: tf.workspace || '',
+                      vars: tf.vars || [],
+                      commands: tf.commands || ''
+                  }
+              };
+          }
+          const initialWs = tf.active_workspace || (window.terraformRuntimeMeta ? 'lab' : 'default');
+          window.currentTerraformWorkspace = initialWs;
+          window.renderTerraformWorkspaceSelect();
+          window.applyTerraformWorkspace(initialWs);
 
           document.getElementById('terraform-editor-modal').style.display = 'block';
 
@@ -2267,10 +2415,13 @@ window.openTfTab = function(tabId) {
       const wifScopes      = document.getElementById('edit-terraform-wif-scopes').value;
       const authProfile    = document.getElementById('edit-terraform-auth-profile').value.trim();
       const oauthProject   = (document.getElementById('edit-terraform-oauth-project')?.value || '').trim();
+      window.snapshotActiveTerraformWorkspace();
       const authProfilesYaml = window.cmEditors['editor-TfAuthProfiles'] ? window.cmEditors['editor-TfAuthProfiles'].getValue() : '';
       const customCommands = window.cmEditors['edit-terraform-commands'] ? window.cmEditors['edit-terraform-commands'].getValue() : '';
 
       const formData = new URLSearchParams({
+          active_workspace: window.currentTerraformWorkspace || 'default',
+          workspaces: JSON.stringify(window.terraformWorkspaces || {}),
           root_dir: (document.getElementById('edit-terraform-root-dir')?.value || '').trim(),
           work_dir: workDir,
           workspace: document.getElementById('edit-terraform-workspace').value,

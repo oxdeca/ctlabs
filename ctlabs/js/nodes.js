@@ -513,16 +513,17 @@ window.generateCloudVmYaml = function() {
     const ipv4     = rawIp ? rawIp.split('/')[0].trim() : '';
 
     const profs = window.getRawProfilesData();
-    const prof  = profs.find(p => p.type === type && p.kind === kind && p.gcp)
-               || profs.find(p => p.kind === kind && p.gcp);
+    const prof  = profs.find(p => p.type === type && p.kind === kind && (p.provider === 'gcp' || p.gcp || p.machine))
+               || profs.find(p => p.kind === kind && (p.provider === 'gcp' || p.gcp || p.machine));
     const gcp   = (prof && prof.gcp) ? prof.gcp : {};
 
     const domain   = gcp.domain  || 'gcp.ctlabs.internal';
-    const vmType   = gcp.type    || 'e2-micro';
+    const vmType   = (prof && prof.machine) || gcp.type || 'e2-micro';
     const zone     = gcp.zone    || 'us-east1-c';
-    const image    = gcp.image   || 'debian-12-bookworm-v20260310';
+    const profImg  = (prof && prof.image && prof.image !== 'N/A') ? prof.image : '';
+    const image    = profImg || gcp.image || 'debian-12-bookworm-v20260310';
     const network  = gcp.network || 'net1-sub1';
-    const nat      = (gcp.nat !== undefined) ? gcp.nat : true;
+    const nat      = (gcp.nat !== undefined) ? gcp.nat : (plane === 'transit' || type === 'router');
     const restart  = (gcp.restart !== undefined) ? gcp.restart : true;
     const role     = (plane === 'transit' || type === 'router') ? 'gateway' : 'node';
 

@@ -32,11 +32,11 @@ class NodesController < BaseController
       ctrl_node, _ = Lab.find_node_in_raw_yaml(vm_topology, 'ansible')
       ctrl_node ||= Lab.find_node_in_raw_yaml(vm_topology, 'controller').first
       
+      runtime_config = "#{Automation.runtime_tf_host_dir(lab_name)}/config.yml"
       work_dir = ctrl_node&.dig('terraform', 'work_dir')
-      if work_dir && !work_dir.strip.empty?
-        config_path = "/root/ctlabs-terraform/#{work_dir}/config.yml"
-        
-        if File.exist?(config_path)
+      config_path = File.exist?(runtime_config) ? runtime_config : (work_dir && !work_dir.strip.empty? ? "/root/ctlabs-terraform/#{work_dir}/config.yml" : nil)
+      if config_path && File.exist?(config_path)
+        if true
           lines = File.readlines(config_path)
           capturing = false
           captured_lines = []
@@ -90,7 +90,7 @@ class NodesController < BaseController
       new_node = Node.parse_form_data(params)
       Node.validate_combination!(new_node)
       Node.validate_profile!(new_node, yaml)
-      Node.sync_to_terraform!(node_name, new_node, yaml, params[:cloud_vm_yaml])
+      Node.sync_to_terraform!(node_name, new_node, yaml, params[:cloud_vm_yaml], lab_name)
       target_plane = new_node['plane'] || 'data'
 
       vm['planes'][target_plane] ||= {}
@@ -139,7 +139,7 @@ class NodesController < BaseController
       # Mirror the /node/new path: a gcp node must be spliced into the
       # terraform config.yml before add_adhoc_node backgrounds the apply,
       # otherwise the apply has nothing to create.
-      Node.sync_to_terraform!(node_name, node_cfg, data, params[:cloud_vm_yaml])
+      Node.sync_to_terraform!(node_name, node_cfg, data, params[:cloud_vm_yaml], lab_name)
 
       nic_switches = Node.parse_nic_switches(params)
       primary_nic  = Lab.primary_nic_for(node_cfg)
@@ -210,7 +210,7 @@ class NodesController < BaseController
 
       Node.validate_combination!(new_cfg)
       Node.validate_profile!(new_cfg, full_yaml)
-      Node.sync_to_terraform!(node_name, new_cfg, full_yaml, params[:cloud_vm_yaml])
+      Node.sync_to_terraform!(node_name, new_cfg, full_yaml, params[:cloud_vm_yaml], lab_name)
 
       new_plane = new_cfg['plane'] || old_plane || 'data'
 
@@ -333,7 +333,7 @@ class NodesController < BaseController
         l.is_a?(Array) && (l[0].start_with?("#{node_name}:") || l[1].start_with?("#{node_name}:"))
       end
 
-      Node.remove_from_terraform!(node_name, yaml)
+      Node.remove_from_terraform!(node_name, yaml, lab_name)
       LabRepository.write_formatted_yaml(lab_path, yaml)
 
       if Lab.running? && Lab.current_name == lab_name

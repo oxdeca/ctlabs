@@ -707,6 +707,7 @@ class Lab
                 type: tk, 
                 kind: kk, 
                 image: kv['image'] || 'N/A',
+                machine: kv['machine'],
                 provider: kv['provider'] || 'local',
                 caps: kv['caps'] || [],
                 env: kv['env'] || [],
@@ -1579,14 +1580,23 @@ class Lab
         key_homes = ['/root']
         key_homes << home unless login_user == 'root'
 
+        # Never overwrite ctl-ctrl's own persistent key (id_ed25519) when a
+        # workload lab attaches — stage the lab key as id_ed25519_lab instead.
+        is_foreign_ctl = (target == Controller::NAME && !@standalone)
+        key_name = is_foreign_ctl ? 'id_ed25519_lab' : 'id_ed25519'
+
         key_homes.each do |key_home|
           next unless system("docker exec #{target} mkdir -p #{key_home}/.ssh")
 
-          system("docker cp #{priv_key} #{target}:#{key_home}/.ssh/id_ed25519")
-          system("docker cp #{pub_key_path} #{target}:#{key_home}/.ssh/id_ed25519.pub")
+          system("docker cp #{priv_key} #{target}:#{key_home}/.ssh/#{key_name}")
+          system("docker cp #{pub_key_path} #{target}:#{key_home}/.ssh/#{key_name}.pub")
+          if is_foreign_ctl
+            system("docker exec #{target} sh -c 'grep -q id_ed25519_lab #{key_home}/.ssh/config 2>/dev/null || printf \"Host *\\n  IdentityFile ~/.ssh/id_ed25519\\n  IdentityFile ~/.ssh/id_ed25519_lab\\n\" >> #{key_home}/.ssh/config'")
+            system("docker exec #{target} chmod 600 #{key_home}/.ssh/config")
+          end
           system("docker exec #{target} chmod 700 #{key_home}/.ssh")
-          system("docker exec #{target} chmod 600 #{key_home}/.ssh/id_ed25519")
-          system("docker exec #{target} chmod 644 #{key_home}/.ssh/id_ed25519.pub")
+          system("docker exec #{target} chmod 600 #{key_home}/.ssh/#{key_name}")
+          system("docker exec #{target} chmod 644 #{key_home}/.ssh/#{key_name}.pub")
           # docker cp preserves the host file's root ownership, and ssh refuses a
           # private key the caller does not own.
           system("docker exec #{target} chown -R #{login_user}:#{login_user} #{key_home}/.ssh") unless key_home == '/root'
@@ -1762,8 +1772,12 @@ def add_adhoc_node(node_name, node_cfg, target_switch = nil, web_v_token = nil, 
             @log.info "[BG-TASK] Starting Terraform apply for #{node_name}..."
             engine = system('command -v podman >/dev/null 2>&1') ? 'podman' : 'docker'
 
+            runtime_cfg = "#{Automation.runtime_tf_host_dir(@relative_path)}/config.yml"
+            use_runtime = File.file?(runtime_cfg)
+            tf_exec_dir = use_runtime ? Automation.runtime_tf_ctl_dir(@relative_path) : "#{Automation::TF_DIR_CTL}/#{tf_dir}"
+
             # 1. Run Terraform Apply directly in the container
-            tf_cmd = "cd #{Automation::TF_DIR_CTL}/#{tf_dir} && " \
+            tf_cmd = "cd #{tf_exec_dir} && " \
                      "(terraform workspace select #{workspace} || terraform workspace new #{workspace}) && " \
                      "terraform init -upgrade && terraform apply -auto-approve"
 
@@ -1800,21 +1814,28 @@ def add_adhoc_node(node_name, node_cfg, target_switch = nil, web_v_token = nil, 
             #    the canonical state-based harvest from #run_terraform: the old
             #    `terraform output -json provisioned_vms` referenced an output
             #    the vm module never defines, so the write-back always failed.
-            tf_cfg       = tf_node_cfg || {}
-            tf_base_host = tf_cfg['root_dir'].to_s.strip.empty? ? Automation::TF_DIR : tf_cfg['root_dir'].to_s.strip
-            tf_base_ctl  = if tf_cfg['root_dir_ctl'].to_s.strip != ''
-                             tf_cfg['root_dir_ctl'].to_s.strip
-                           elsif tf_base_host == Automation::TF_DIR
-                             Automation::TF_DIR_CTL
-                           elsif tf_base_host.start_with?('/srv/ctlabs/')
-                             tf_base_host
-                           else
-                             tf_base_host
-                           end
+            tf_cfg = tf_node_cfg || {}
+            if use_runtime
+              tf_base_host = Automation::TF_RUNTIME_DIR
+              tf_base_ctl  = Automation::TF_RUNTIME_DIR_CTL
+              tf_work_dir  = Automation.runtime_tf_dir_name(@relative_path)
+            else
+              tf_base_host = tf_cfg['root_dir'].to_s.strip.empty? ? Automation::TF_DIR : tf_cfg['root_dir'].to_s.strip
+              tf_base_ctl  = if tf_cfg['root_dir_ctl'].to_s.strip != ''
+                               tf_cfg['root_dir_ctl'].to_s.strip
+                             elsif tf_base_host == Automation::TF_DIR
+                               Automation::TF_DIR_CTL
+                             elsif tf_base_host.start_with?('/srv/ctlabs/')
+                               tf_base_host
+                             else
+                               tf_base_host
+                             end
+              tf_work_dir = tf_dir
+            end
 
             updated = harvest_terraform_ips(
               tf_base_host: tf_base_host,
-              tf_work_dir:  tf_dir,
+              tf_work_dir:  tf_work_dir,
               tf_base_ctl:  tf_base_ctl,
               workspace:    workspace,
               engine:       engine,
@@ -1931,6 +1952,7 @@ def add_adhoc_node(node_name, node_cfg, target_switch = nil, web_v_token = nil, 
     self.class.acquire_lock!(@relative_path) unless @standalone
   
     @log.info "Starting Lab: #{@relative_path}"
+    FileUtils.mkdir_p(Automation::TF_RUNTIME_DIR)
     attached = persistent_controller_up?
     synchronize_lab_operation do
       @log.info "Starting Nodes:"
@@ -1960,10 +1982,14 @@ def add_adhoc_node(node_name, node_cfg, target_switch = nil, web_v_token = nil, 
 
     ctrl = find_node('ansible') || @nodes.find { |n| n.type == 'controller' }
     if ctrl
-      node_cfg = @cfg['topology'][0]['nodes'][ctrl.name] || {}
-      
-      # Only run Terraform if a working directory is explicitly configured
-      if node_cfg['terraform'] && node_cfg['terraform']['work_dir'] && !node_cfg['terraform']['work_dir'].strip.empty?
+      ctrl_raw, = Lab.find_node_in_raw_yaml(@cfg['topology'][0], ctrl.name)
+      node_cfg  = ctrl_raw || (@cfg['topology'][0]['nodes'] || {})[ctrl.name] || {}
+      has_work_dir = node_cfg['terraform'] && node_cfg['terraform']['work_dir'] && !node_cfg['terraform']['work_dir'].strip.empty?
+      has_gcp_vms  = Automation.lab_gcp_workload_nodes(@cfg).any?
+
+      # Sync auto-generated runtime Terraform config.yml + main.tf into TF_RUNTIME_DIR
+      if has_work_dir || has_gcp_vms
+        Automation.sync_lab_terraform_runtime!(@cfg, @relative_path)
         @log.info "Executing Terraform provisioning phase..."
         begin
           # Call run_terraform synchronously. If it fails, the lab startup will abort here.

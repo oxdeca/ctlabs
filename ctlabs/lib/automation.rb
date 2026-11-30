@@ -76,6 +76,8 @@ module Automation
   ANSIBLE_DIR_CTL    = '/srv/ctlabs/ctlabs-ansible'.freeze
   TF_DIR             = '/root/ctlabs-terraform'.freeze
   TF_DIR_CTL         = '/srv/ctlabs/ctlabs-terraform'.freeze
+  TF_RUNTIME_DIR     = '/var/lib/ctlabs/terraform'.freeze
+  TF_RUNTIME_DIR_CTL = '/srv/ctlabs/terraform-runtime'.freeze
   # Host-side write paths (this process runs on the host; Ruby File.write must
   # use these). The controller container bind-mounts the same repo at
   # ANSIBLE_DIR_CTL, so its artifacts need SEPARATE FILENAMES (not just a
@@ -1517,26 +1519,34 @@ module Automation
     exec_ctrl = @standalone ? ctl_ctrl_name : ctrl.name
     exec_user = (exec_ctrl == ctl_ctrl_name) ? 'root' : (ctrl.respond_to?(:user) && ctrl.user ? ctrl.user : 'ansible')
 
-    tf_base_host = tf_cfg['root_dir'].to_s.strip.empty? ? TF_DIR : tf_cfg['root_dir'].to_s.strip
-    tf_base_ctl  = if tf_cfg['root_dir_ctl'].to_s.strip != ''
-                     tf_cfg['root_dir_ctl'].to_s.strip
-                   elsif tf_base_host == TF_DIR
-                     TF_DIR_CTL
-                   elsif tf_base_host.start_with?('/srv/ctlabs/')
-                     tf_base_host
-                   else
-                     tf_base_host
-                   end
+    FileUtils.mkdir_p(TF_RUNTIME_DIR)
+    runtime_cfg = @standalone ? nil : "#{Automation.runtime_tf_host_dir(@relative_path)}/config.yml"
+    if runtime_cfg && File.file?(runtime_cfg)
+      tf_base_host = TF_RUNTIME_DIR
+      tf_base_ctl  = TF_RUNTIME_DIR_CTL
+      tf_work_dir  = Automation.runtime_tf_dir_name(@relative_path)
+    else
+      tf_base_host = tf_cfg['root_dir'].to_s.strip.empty? ? TF_DIR : tf_cfg['root_dir'].to_s.strip
+      tf_base_ctl  = if tf_cfg['root_dir_ctl'].to_s.strip != ''
+                       tf_cfg['root_dir_ctl'].to_s.strip
+                     elsif tf_base_host == TF_DIR
+                       TF_DIR_CTL
+                     elsif tf_base_host.start_with?('/srv/ctlabs/')
+                       tf_base_host
+                     else
+                       tf_base_host
+                     end
 
-    if tf_base_host != TF_DIR && File.directory?(tf_base_host)
-      has_dir = system("#{engine} exec #{exec_ctrl} test -d #{Shellwords.escape(tf_base_ctl)} 2>/dev/null")
-      unless has_dir
-        system("#{engine} exec #{exec_ctrl} mkdir -p #{Shellwords.escape(File.dirname(tf_base_ctl))} 2>/dev/null")
-        system("#{engine} cp #{Shellwords.escape(tf_base_host)} #{exec_ctrl}:#{Shellwords.escape(tf_base_ctl)} 2>/dev/null")
+      if tf_base_host != TF_DIR && File.directory?(tf_base_host)
+        has_dir = system("#{engine} exec #{exec_ctrl} test -d #{Shellwords.escape(tf_base_ctl)} 2>/dev/null")
+        unless has_dir
+          system("#{engine} exec #{exec_ctrl} mkdir -p #{Shellwords.escape(File.dirname(tf_base_ctl))} 2>/dev/null")
+          system("#{engine} cp #{Shellwords.escape(tf_base_host)} #{exec_ctrl}:#{Shellwords.escape(tf_base_ctl)} 2>/dev/null")
+        end
       end
-    end
 
-    tf_work_dir = tf_cfg['work_dir'] && !tf_cfg['work_dir'].empty? ? tf_cfg['work_dir'] : '.'
+      tf_work_dir = tf_cfg['work_dir'] && !tf_cfg['work_dir'].empty? ? tf_cfg['work_dir'] : '.'
+    end
     work_dir = "#{tf_base_ctl}/#{tf_work_dir}"
     
     custom_script = tf_cfg['commands'].to_s.strip
@@ -2002,6 +2012,263 @@ module Automation
     end
 
     result
+  end
+
+  def self.runtime_tf_dir_name(lab_rel_or_name)
+    raw = lab_rel_or_name.to_s.strip
+    raw = 'default' if raw.empty?
+    raw.sub(/\.ya?ml$/i, '').gsub(/[^A-Za-z0-9._-]+/, '_')
+  end
+
+  def self.runtime_tf_host_dir(lab_rel_or_name)
+    "#{TF_RUNTIME_DIR}/#{runtime_tf_dir_name(lab_rel_or_name)}"
+  end
+
+  def self.runtime_tf_ctl_dir(lab_rel_or_name)
+    "#{TF_RUNTIME_DIR_CTL}/#{runtime_tf_dir_name(lab_rel_or_name)}"
+  end
+
+  # Workload GCP nodes managed per-lab (excludes transit gateway nodes like
+  # gcp-gw that live in ctlabs-terraform/shared/).
+  def self.lab_gcp_workload_nodes(lab_yaml)
+    return [] unless lab_yaml.is_a?(Hash) && lab_yaml['topology'].is_a?(Array)
+    vm_top = lab_yaml['topology'].first || {}
+    out  = []
+    seen = {}
+    if vm_top['planes'].is_a?(Hash)
+      vm_top['planes'].each do |plane_name, plane_cfg|
+        next unless plane_cfg.is_a?(Hash) && plane_cfg['nodes'].is_a?(Hash)
+        plane_cfg['nodes'].each do |n_name, n_cfg|
+          next unless n_cfg.is_a?(Hash)
+          next unless n_cfg['provider'].to_s.downcase == 'gcp'
+          next if n_cfg['type'].to_s == 'router' || plane_name.to_s == 'transit'
+          key = n_name.to_s
+          next if seen[key]
+          seen[key] = true
+          out << [key, n_cfg, plane_name.to_s]
+        end
+      end
+    end
+    if vm_top['nodes'].is_a?(Hash)
+      vm_top['nodes'].each do |n_name, n_cfg|
+        next unless n_cfg.is_a?(Hash)
+        next unless n_cfg['provider'].to_s.downcase == 'gcp'
+        next if n_cfg['type'].to_s == 'router' || n_cfg['plane'].to_s == 'transit'
+        key = n_name.to_s
+        next if seen[key]
+        seen[key] = true
+        out << [key, n_cfg, (n_cfg['plane'] || 'data').to_s]
+      end
+    end
+    out
+  end
+
+  # Generate the read-only, lab-managed Terraform config.yml + main.tf inside
+  # TF_RUNTIME_DIR/<lab> so the ctlabs-terraform git repo stays clean.
+  def self.sync_lab_terraform_runtime!(lab_yaml, lab_rel_or_name)
+    return nil unless lab_yaml.is_a?(Hash) && lab_yaml['topology'].is_a?(Array)
+
+    vm_top = lab_yaml['topology'].first || {}
+    ctrl_node, = Lab.find_node_in_raw_yaml(vm_top, 'ansible')
+    ctrl_node ||= Lab.find_node_in_raw_yaml(vm_top, 'controller').first
+    tf_cfg = (ctrl_node && ctrl_node['terraform'].is_a?(Hash)) ? ctrl_node['terraform'] : {}
+    work_dir = tf_cfg['work_dir'].to_s.strip
+
+    gcp_nodes = lab_gcp_workload_nodes(lab_yaml)
+    return nil if gcp_nodes.empty? && work_dir.empty?
+
+    runtime_dir = runtime_tf_host_dir(lab_rel_or_name)
+    FileUtils.mkdir_p(runtime_dir)
+
+    # Load node profiles for machine / image resolution
+    profiles_path = profile_override_path('node_profiles.yml')
+    profiles_data = File.file?(profiles_path) ? (YAML.load_file(profiles_path) || {}) : {}
+    host_profiles = (profiles_data['profiles'] || profiles_data['defaults'] || {})['host'] || {}
+    local_profiles = ((lab_yaml['profiles'] || lab_yaml['defaults'] || {})['host']) || {}
+    host_profiles = host_profiles.merge(local_profiles)
+
+    lab_name = (lab_yaml['name'] || runtime_tf_dir_name(lab_rel_or_name)).to_s
+    zone     = (tf_cfg['zone'] || vm_top['zone'] || 'us-east1-c').to_s
+    domain   = (tf_cfg['domain'] || lab_yaml['domain'] || 'gcp.ctlabs.internal').to_s
+    domain   = 'gcp.ctlabs.internal' if domain == 'ctlabs.internal'
+    network  = (tf_cfg['network'] || 'net1-sub1').to_s
+    proj_id  = (tf_cfg.dig('project', 'id') || tf_cfg['project_id'] || 'ctlabs-dev-standalone').to_s
+    proj_nm  = (tf_cfg.dig('project', 'name') || proj_id).to_s
+
+    vms = gcp_nodes.map do |n_name, n_cfg, plane_name|
+      prof_name = (n_cfg['profile'] || n_cfg['kind']).to_s
+      prof      = host_profiles[prof_name] || {}
+      gcp_sub   = prof['gcp'].is_a?(Hash) ? prof['gcp'] : {}
+
+      machine = (n_cfg['machine'] || prof['machine'] || gcp_sub['type'] || 'e2-micro').to_s
+      image   = (n_cfg['image']   || prof['image']   || gcp_sub['image'] || 'debian-12-bookworm-v20260310').to_s
+      nics    = (n_cfg['nics'] || {}).transform_keys(&:to_s)
+      priv_ip = (nics['eth1'] || n_cfg['ipv4']).to_s.split('/').first.to_s.strip
+      nat     = n_cfg.key?('nat') ? !!n_cfg['nat'] : (plane_name == 'transit' || n_cfg['type'].to_s == 'router')
+
+      vm_entry = {
+        'name'     => n_name,
+        'domain'   => (n_cfg['domain'] || gcp_sub['domain'] || domain).to_s,
+        'type'     => machine,
+        'zone'     => (n_cfg['zone'] || gcp_sub['zone'] || zone).to_s,
+        'image'    => image,
+        'ssh_keys' => "${ssh_keys}\n",
+        'network'  => (n_cfg['network'] || gcp_sub['network'] || network).to_s
+      }
+      vm_entry['ipv4'] = priv_ip unless priv_ip.empty?
+      vm_entry['nat']     = nat
+      vm_entry['restart'] = true
+      vm_entry['spot']    = { 'action' => 'STOP', 'ttl' => 4 }
+      vm_entry['disks']   = { 'boot' => nil }
+      vm_entry['labels']  = {
+        'ctlabs_created' => true,
+        'ctlabs_lab'     => lab_name,
+        'owner'          => 'ctlabs_admin',
+        'ctlabs_role'    => (plane_name == 'transit' || n_cfg['type'].to_s == 'router') ? 'gateway' : 'node'
+      }
+      vm_entry
+    end
+
+    vpc_net = (tf_cfg['vpc_network'] || network.split('-').first || 'net1').to_s
+    routes = if tf_cfg['routes'].is_a?(Array) && !tf_cfg['routes'].empty?
+               tf_cfg['routes']
+             elsif !work_dir.empty? && File.file?("#{TF_DIR}/#{work_dir}/config.yml") &&
+                   (legacy_routes = (YAML.load_file("#{TF_DIR}/#{work_dir}/config.yml") || {})['routes']).is_a?(Array) &&
+                   !legacy_routes.empty?
+               legacy_routes
+             else
+               auto_routes = []
+               require 'ipaddr'
+               (vm_top['planes'] || {}).each do |p_name, p_cfg|
+                 next unless p_cfg.is_a?(Hash)
+                 next if %w[edge transit].include?(p_name.to_s)
+                 cidrs = []
+                 if p_cfg['net'].to_s.strip != ''
+                   cidrs << p_cfg['net'].to_s.strip
+                 elsif p_cfg['nodes'].is_a?(Hash)
+                   p_cfg['nodes'].each_value do |n_cfg|
+                     next unless n_cfg.is_a?(Hash)
+                     next if n_cfg['provider'].to_s.downcase == 'gcp'
+                     raw_ips = []
+                     raw_ips << n_cfg['ipv4'] if n_cfg['ipv4']
+                     (n_cfg['nics'] || {}).each { |nic, ip| raw_ips << ip unless nic.to_s == 'eth0' }
+                     raw_ips.each do |raw|
+                       s = raw.to_s.strip
+                       next unless s.include?('/')
+                       addr = IPAddr.new(s) rescue nil
+                       cidrs << "#{addr}/#{addr.prefix}" if addr && addr.ipv4?
+                     end
+                   end
+                   cidrs.uniq!
+                 end
+                 cidrs.each_with_index do |dest, idx|
+                   suffix = idx.zero? ? p_name.to_s : "#{p_name}-#{idx}"
+                   auto_routes << {
+                     'name'    => "#{lab_name}-to-lab-#{suffix}".downcase.gsub(/[^a-z0-9-]/, '-'),
+                     'network' => vpc_net,
+                     'dest'    => dest,
+                     'prio'    => 800
+                   }
+                 end
+               end
+               auto_routes
+             end
+
+    cfg_hash = {
+      'defaults' => {
+        'zone'   => zone,
+        'labels' => { 'ctlabs_created' => true, 'ctlabs_lab' => lab_name, 'owner' => 'ctlabs_admin' },
+        'spot'   => { 'action' => 'STOP', 'ttl' => 4 },
+        'disks'  => { 'boot' => nil }
+      },
+      'project' => { 'name' => proj_nm, 'id' => proj_id, 'zone' => zone },
+      'vms'     => vms,
+      'routes'  => routes
+    }
+
+    header = <<~HDR
+      # =============================================================================
+      # AUTO-GENERATED BY CTLABS — READ-ONLY IN TERRAFORM EDITOR
+      # Lab: #{lab_rel_or_name} (edit via Lab Definition or Node Editor)
+      # =============================================================================
+    HDR
+    config_path = "#{runtime_dir}/config.yml"
+    File.write(config_path, header + cfg_hash.to_yaml.sub(/\A---\s*\n/, "---\n"))
+
+    # Ensure main.tf exists in runtime_dir with container paths to ctlabs-terraform modules/shared
+    main_tf_dst = "#{runtime_dir}/main.tf"
+    if !File.exist?(main_tf_dst)
+      src_main_tf = !work_dir.empty? ? "#{TF_DIR}/#{work_dir}/main.tf" : nil
+      if src_main_tf && File.file?(src_main_tf)
+        tf_src = File.read(src_main_tf)
+        tf_src = tf_src.gsub('"../modules/', "\"#{TF_DIR_CTL}/modules/")
+                       .gsub('"../shared/',  "\"#{TF_DIR_CTL}/shared/")
+        File.write(main_tf_dst, tf_src)
+      else
+        File.write(main_tf_dst, <<~TF)
+          terraform {
+            required_version = ">= 1.5"
+            required_providers {
+              google = { source = "hashicorp/google" }
+            }
+          }
+
+          variable "ssh_keys" {
+            type    = string
+            default = "ssh-ed25519 AAAA... ctlabs@placeholder"
+          }
+
+          locals {
+            config = yamldecode(templatefile("./config.yml", {
+              ssh_keys = var.ssh_keys
+            }))
+          }
+
+          data "terraform_remote_state" "shared" {
+            backend = "local"
+            config = {
+              path = "#{TF_DIR_CTL}/shared/terraform.tfstate"
+            }
+          }
+
+          module "vm" {
+            source  = "#{TF_DIR_CTL}/modules/gcp/vm"
+            project = local.config.project
+            vms     = nonsensitive(local.config.vms)
+          }
+
+          resource "google_compute_route" "lab" {
+            for_each = { for r in coalesce(local.config.routes, []) : r.name => r }
+
+            project                = local.config.project.id
+            name                   = each.value.name
+            network                = data.terraform_remote_state.shared.outputs.network_self_links[each.value.network]
+            dest_range             = each.value.dest
+            priority               = each.value.prio
+            next_hop_instance      = data.terraform_remote_state.shared.outputs.gateway_self_link
+            next_hop_instance_zone = local.config.project.zone
+          }
+        TF
+      end
+    end
+
+    # Ensure provider.tf exists so google and google-beta (used by modules/gcp/vm) are configured
+    provider_tf_dst = "#{runtime_dir}/provider.tf"
+    unless File.exist?(provider_tf_dst)
+      File.write(provider_tf_dst, <<~TF)
+        provider "google" {}
+        provider "google-beta" {}
+      TF
+    end
+
+    # One-time migration of existing state from legacy git work_dir if present
+    if !work_dir.empty?
+      legacy_state  = "#{TF_DIR}/#{work_dir}/terraform.tfstate"
+      runtime_state = "#{runtime_dir}/terraform.tfstate"
+      FileUtils.cp(legacy_state, runtime_state) if File.file?(legacy_state) && !File.exist?(runtime_state)
+    end
+
+    config_path
   end
 
   private

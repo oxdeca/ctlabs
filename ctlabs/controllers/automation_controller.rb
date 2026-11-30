@@ -398,7 +398,15 @@ class AutomationController < BaseController
       vm = full_yaml['topology']&.first || {}
       name, node_cfg, _ = Automation.find_automation_controller(vm)
       tf_cfg = node_cfg ? (node_cfg['terraform'] || {}) : {}
-      { json: { tf: tf_cfg } }.to_json
+
+      runtime_cfg_path = "#{Automation.runtime_tf_host_dir(lab_name)}/config.yml"
+      if !File.file?(runtime_cfg_path) && Automation.lab_gcp_workload_nodes(full_yaml).any?
+        Automation.sync_lab_terraform_runtime!(full_yaml, lab_name)
+      end
+      has_runtime = File.file?(runtime_cfg_path)
+      runtime_config_yaml = has_runtime ? File.read(runtime_cfg_path) : "# No GCP workload nodes in this lab yet.\n"
+
+      { json: { tf: tf_cfg }, has_runtime: has_runtime, runtime_config_yaml: runtime_config_yaml, runtime_dir: Automation.runtime_tf_host_dir(lab_name) }.to_json
     rescue => e
       status 400
       { error: e.message }.to_json
@@ -472,9 +480,21 @@ class AutomationController < BaseController
 
       tf_cfg = base_data['terraform'] || {}
 
-      params[:root_dir].to_s.strip.empty? ? tf_cfg.delete('root_dir') : tf_cfg['root_dir'] = params[:root_dir].strip
-      params[:work_dir].to_s.strip.empty? ? tf_cfg.delete('work_dir') : tf_cfg['work_dir'] = params[:work_dir].strip
-      params[:workspace].to_s.strip.empty? ? tf_cfg.delete('workspace') : tf_cfg['workspace'] = params[:workspace].strip
+      if params[:workspaces] && !params[:workspaces].to_s.strip.empty?
+        begin
+          parsed_ws = JSON.parse(params[:workspaces])
+          tf_cfg['workspaces'] = parsed_ws if parsed_ws.is_a?(Hash)
+        rescue => _e
+        end
+      end
+      active_ws = params[:active_workspace].to_s.strip
+      tf_cfg['active_workspace'] = active_ws unless active_ws.empty?
+
+      if active_ws != 'lab'
+        params[:root_dir].to_s.strip.empty? ? tf_cfg.delete('root_dir') : tf_cfg['root_dir'] = params[:root_dir].strip
+        params[:work_dir].to_s.strip.empty? ? tf_cfg.delete('work_dir') : tf_cfg['work_dir'] = params[:work_dir].strip
+        params[:workspace].to_s.strip.empty? ? tf_cfg.delete('workspace') : tf_cfg['workspace'] = params[:workspace].strip
+      end
 
       vars_str = params[:vars].to_s.strip
       if vars_str.empty?

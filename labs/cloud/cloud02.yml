@@ -189,16 +189,12 @@ topology:
           type    : host
           nics:
             eth1: 192.168.45.11/24
-          terraform:
-            work_dir: cloud02
         vm2:
           provider: gcp
           profile : gcp/d12
           type    : host
           nics:
             eth1: 192.168.45.12/24
-          terraform:
-            work_dir: cloud02
 
 
   links:
