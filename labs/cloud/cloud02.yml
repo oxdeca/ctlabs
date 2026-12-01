@@ -121,6 +121,10 @@ topology:
                   enabled: [bgpd]
                   profile: datacenter
                 gcp-gw:
+                  nat:
+                    masquerade:
+                      - src   : 192.168.45.0/24
+                        out_if: ens4
                   router:
                     bgp:
                       local_asn: 65045
