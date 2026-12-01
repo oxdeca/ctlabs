@@ -646,8 +646,14 @@ class Graph
                     n_icon = '💻 '
                   end
 
-                  # Use eth0 explicitly for Mgmt Topo (fallback to gw)
-                  mgmt_ip = (node.nics && node.nics['eth0']) || node.gw
+                  # Use eth0 explicitly for Mgmt Topo; fall back to mgmt tunnel / cloud subnet / gw for remote nodes
+                  mgmt_ip = if node.nics
+                              if node.remote?
+                                is_transit ? (node.nics['eth0'] || node.nics['tun1'] || node.nics['tun0'] || node.nics['wg1'] || node.nics['wg0']) : (node.nics['eth0'] || node.nics['eth1'])
+                              else
+                                node.nics['eth0']
+                              end
+                            end || node.gw
         -%>
         <%=       node.name.gsub(/[.-]/, "_") %> [color="<%= node_color %>", href="<%= node_link %>",target="_blank",tooltip="<%= @graph.build_tooltip(node) %>",label=< <table cellborder="0" border="0" cellspacing="0" cellpadding="4"><tr><td><b><font color="<%= node_color %>" point-size="16"><%= n_icon %><%= node.fqdn || node.name %></font></b></td></tr><tr><td><font color="#cbd5e1" point-size="12"><%= mgmt_ip.to_s.empty? ? '&nbsp;' : mgmt_ip %></font></td></tr></table> >]
         <%-     end -%>
