@@ -1,0 +1,222 @@
+---
+# -----------------------------------------------------------------------------
+# File        : ctlabs/labs/net/net06.yml
+# Description : Simple BGP GCP Setup 
+# -----------------------------------------------------------------------------
+
+name: net06
+desc: BGP GCP Lab
+
+topology:
+- hv: net06-vm1
+  provider: local
+  dns: [192.168.10.11, 192.168.20.11, 8.8.8.8]
+  planes:
+    mgmt:
+      vrfid : 99
+      dns   : [1.1.1.1, 8.8.8.8]
+      net   : 192.168.99.0/24
+      gw    : 192.168.99.1
+      nodes:
+        ansible:
+          type: controller
+          gw  : 192.168.99.1
+          nics:
+            eth0: 192.168.99.5/24
+          play:
+            book: ctlabs.yml
+            tags: [up, setup, base, ca, vault, frr, bind, openvpn]
+            inv: net06.ini
+            setup:
+              openvpn:
+                hosts: [gcp-gw, ro0, ro1]
+                gcp-gw:
+                  tunnels:
+                    - name     : data
+                      type     : server
+                      server_ip: 10.8.15.1
+                      client_ip: 10.8.15.2
+                      dev      : tun0
+                      port     : 1194
+                      key_name : data
+                    - name     : mgmt
+                      type     : server
+                      server_ip: 10.8.16.1
+                      client_ip: 10.8.16.2
+                      dev      : tun1
+                      port     : 1195
+                      key_name : mgmt
+                ro1:
+                  type     : client
+                  server_ip: 10.8.15.1
+                  client_ip: 10.8.15.2
+                  dev      : tun0
+                  port     : 1194
+                  key_name : data
+                  remote   : "${node:gcp-gw:nics.eth0}"
+                ro0:
+                  type     : client
+                  server_ip: 10.8.16.1
+                  client_ip: 10.8.16.2
+                  dev      : tun0
+                  port     : 1195
+                  key_name : mgmt
+                  remote   : "${node:gcp-gw:nics.eth0}"
+              frr:
+                hosts: [ro0, ro1, ro2, gcp-gw]
+                daemons:
+                  enabled: [bgpd]
+                  profile: datacenter
+                gcp-gw:
+                  nat:
+                    masquerade:
+                      - src   : 192.168.45.0/24
+                        out_if: ens4
+                  router:
+                    bgp:
+                      local_asn: 65045
+                      local_ip : 10.8.15.1
+                      neighbors:
+                        - remote_ip : 10.8.15.2
+                          remote_asn: 65001
+                        - remote_ip : 10.8.16.2
+                          remote_asn: 65003
+                      nets: [192.168.45.0/24]
+                ro0:
+                  router:
+                    bgp:
+                      local_asn : 65003
+                      local_ip  : 10.8.16.2
+                      remote_ip : 10.8.16.1
+                      remote_asn: 65045
+                      nets: [192.168.99.0/24]
+                ro1:
+                  router:
+                    bgp:
+                      local_asn  : 65001
+                      local_ip   : 192.168.12.1
+                      neighbors:
+                        - remote_ip : 192.168.12.2
+                          remote_asn: 65002
+                        - remote_ip : 10.8.15.1
+                          remote_asn: 65045
+                      nets: [192.168.10.0/24, 0.0.0.0/0]
+                ro2:
+                  router:
+                    bgp:
+                      local_asn  : 65002
+                      local_ip   : 192.168.12.2
+                      remote_ip  : 192.168.12.1
+                      remote_asn : 65001
+                      nets: [192.168.20.0/24]
+          terraform:
+            root_dir: /root/ctlabs-terraform
+            work_dir: net06
+          dnat:
+          - [9988, 8200]
+        sw0:
+          profile: ovs
+          type: switch
+          ipv4: 192.168.99.10/24
+          gw  : 192.168.99.1
+        ro0:
+          profile: frr
+          type: router
+          gw  : 192.168.15.1
+          nics:
+            eth0: 192.168.99.1/24
+            eth1: 192.168.15.2/29
+            tun0: 10.8.16.2
+    edge:
+      nodes:
+        natgw:
+          type: gateway
+          ipv4: 192.168.15.1/29
+          snat: true
+          dnat:
+            data: ro1:eth1
+            mgmt: ro0:eth1
+
+    transit:
+      nodes:
+        ro1:
+          profile: frr
+          type: router
+          gw  : 192.168.15.1
+          nics:
+            eth1: 192.168.15.3/29
+            eth2: 192.168.10.1/24
+            eth3: 192.168.12.1/30
+            tun0: 10.8.15.2
+        ro2:
+          profile: frr
+          type: router
+          nics:
+            eth2: 192.168.12.2/30
+            eth3: 192.168.20.1/24
+        gcp-gw:
+          provider: gcp
+          type    : router
+          profile : frr
+          nics:
+            tun0: 10.8.15.1
+            tun1: 10.8.16.1
+
+    data:
+      nodes:
+        sw1:
+          profile: ovs
+          type: switch
+        sw2:
+          profile: ovs
+          type: switch
+        sw3:
+          profile: ovs
+          type: switch
+        ns1:
+          type: host
+          gw  : 192.168.10.1
+          nics:
+            eth1: 192.168.10.11/24
+        ns2:
+          type: host
+          gw  : 192.168.20.1
+          nics:
+            eth1: 192.168.20.11/24
+        h1:
+          profile: kali
+          type: host
+          gw  : 192.168.10.1
+          nics:
+            eth1: 192.168.10.12/24
+        h2:
+          profile: kali
+          type: host
+          gw  : 192.168.20.1
+          nics:
+            eth1: 192.168.20.12/24
+          provider: local
+        vm1:
+          provider: gcp
+          profile : e2/medium/c9
+          type    : host
+          nics:
+            eth1: 192.168.45.11/24
+        vm2:
+          provider: gcp
+          profile : e2/medium/d12
+          type    : host
+          nics:
+            eth1: 192.168.45.12/24
+
+  links:
+  - [ "ro0:eth1", "natgw:eth1" ]
+  - [ "ro1:eth1", "natgw:eth2" ]
+  - [ "ro1:eth2", "sw1:eth1" ]
+  - [ "ro1:eth3", "sw2:eth1" ]
+  - [ "ro2:eth2", "sw2:eth2" ]
+  - [ "ro2:eth3", "sw3:eth1" ]
+  - [ "sw1:eth2", "ns1:eth1" ]
+  - [ "sw1:eth3", "h1:eth1" ]
+  - [ "sw3:eth2", "ns2:eth1" ]
+  - [ "sw3:eth3", "h2:eth1" ]
