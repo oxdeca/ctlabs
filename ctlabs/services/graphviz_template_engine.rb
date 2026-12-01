@@ -497,6 +497,106 @@ class GraphvizTemplateContext
       header + footer
     end
   end
+
+  MINDMAP_PALETTE = %w[
+    #38bdf8 #10b981 #f59e0b #ec4899 #a855f7 #06b6d4 #ef4444 #84cc16
+  ].freeze
+
+  # Render a mindmap tree from a nested Hash/Array structure.
+  # Supports both hierarchical (`dot`) and radial (`twopi`, with `radial: true`) layouts.
+  def mindmap(root_label, data: nil, icon: nil, color: nil, palette: MINDMAP_PALETTE,
+              radial: false, root_id: 'mm_root', directed: false, **attr)
+    th = current_theme
+    fn = th[:fontname]
+    pal = Array(palette).empty? ? MINDMAP_PALETTE : Array(palette)
+    root_col = color || th[:node_border]
+    ico = resolve_icon(icon)
+    root_text = ico.empty? ? root_label.to_s : "#{ico} #{root_label}"
+
+    @mm_seq = (@mm_seq || 0) + 1
+    rid = safe_id(root_id || "mm_root_#{@mm_seq}")
+    counter = 0
+
+    lines = []
+    lines << %(  graph [root="#{rid}"];) if radial
+    extra_root = format_dot_attrs(attr)
+    extra_root_suffix = extra_root.empty? ? '' : ", #{extra_root}"
+    lines << %(  #{rid} [shape=box, style="rounded,filled", color="#{root_col}", fillcolor="#{th[:cluster_bg]}", fontcolor="#{th[:title_color]}", fontname="#{fn}", fontsize="15", penwidth="2.5", margin="0.26,0.14"#{extra_root_suffix}, label=#{h(root_text).inspect}];)
+
+    emit_children = lambda do |parent_id, children, depth, branch_color|
+      normalize_mindmap_children(children).each_with_index do |child, idx|
+        counter += 1
+        cid = "#{rid}_n#{counter}"
+        col = depth == 1 ? (child[:color] || pal[idx % pal.size]) : (child[:color] || branch_color)
+        c_ico = resolve_icon(child[:icon])
+        c_text = c_ico.empty? ? child[:label].to_s : "#{c_ico} #{child[:label]}"
+
+        if depth == 1
+          fsize = '13'
+          pw = '2.0'
+          fill = th[:node_fill]
+          margin = '0.18,0.10'
+          edge_pw = '2.4'
+        elsif depth == 2
+          fsize = '11.5'
+          pw = '1.4'
+          fill = th[:cluster_bg]
+          margin = '0.14,0.07'
+          edge_pw = '1.6'
+        else
+          fsize = '10.5'
+          pw = '1.0'
+          fill = th[:node_fill]
+          margin = '0.10,0.05'
+          edge_pw = '1.2'
+        end
+
+        lines << %(  #{cid} [shape=box, style="rounded,filled", color="#{col}", fillcolor="#{fill}", fontcolor="#{th[:node_text]}", fontname="#{fn}", fontsize="#{fsize}", penwidth="#{pw}", margin="#{margin}", label=#{h(c_text).inspect}];)
+        edge_dir = directed ? '' : ', dir="none"'
+        lines << %(  #{parent_id} -> #{cid} [color="#{col}", penwidth="#{edge_pw}"#{edge_dir}];)
+
+        if child[:children] && !child[:children].empty?
+          emit_children.call(cid, child[:children], depth + 1, col)
+        end
+      end
+    end
+
+    emit_children.call(rid, data, 1, root_col) if data
+    lines.join("\n") + "\n"
+  end
+
+  private
+
+  def normalize_mindmap_children(children)
+    case children
+    when Hash
+      children.map do |k, v|
+        if v.is_a?(Hash) && (v.key?(:items) || v.key?('items') || v.key?(:children) || v.key?('children'))
+          items = v[:items] || v['items'] || v[:children] || v['children']
+          {
+            label: k,
+            color: v[:color] || v['color'],
+            icon: v[:icon] || v['icon'],
+            children: items
+          }
+        else
+          { label: k, children: v }
+        end
+      end
+    when Array
+      children.flat_map do |item|
+        if item.is_a?(Hash)
+          normalize_mindmap_children(item)
+        else
+          [{ label: item.to_s, children: nil }]
+        end
+      end
+    when nil
+      []
+    else
+      [{ label: children.to_s, children: nil }]
+    end
+  end
 end
 
 class GraphvizTemplateEngine

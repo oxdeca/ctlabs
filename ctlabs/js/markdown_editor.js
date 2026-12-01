@@ -2960,6 +2960,79 @@
   ], color: "#10b981") %>
 
   <%= link("user_record", "session_record", label: "next pointer", color: "#38bdf8") %>
+}`,
+    erb_mindmap_tree: `digraph PlatformMindmap {
+  <%= graph_header(nil, theme: :slate, rankdir: "LR", splines: "curved", nodesep: "0.35", ranksep: "0.9") %>
+
+  <%= mindmap("Platform Engineering", icon: "🧠", data: {
+    "Infrastructure" => {
+      color: "#38bdf8",
+      icon: "☁️",
+      items: [
+        "Kubernetes (k3s)",
+        { "Terraform" => ["VPC & Subnets", "IAM & WIF", "Cloud SQL"] },
+        "Podman & QEMU"
+      ]
+    },
+    "Automation" => {
+      color: "#10b981",
+      icon: "⚙️",
+      items: [
+        "Ansible Playbooks",
+        "CI/CD Pipelines",
+        "GitOps"
+      ]
+    },
+    "Networking" => {
+      color: "#f59e0b",
+      icon: "🌐",
+      items: [
+        "BGP / FRR",
+        "OpenVPN Tunnels",
+        "DNS (BIND + dnsmasq)"
+      ]
+    },
+    "Observability" => {
+      color: "#ec4899",
+      icon: "📊",
+      items: [
+        "Prometheus",
+        "Grafana Dashboards",
+        "Vault Audit Logs"
+      ]
+    }
+  }) %>
+}`,
+    erb_mindmap_radial: `digraph RadialMindmap {
+  <%= graph_header(nil, theme: :nord, splines: "curved", overlap: "false", ranksep: "1.35") %>
+
+  <%= mindmap("System Architecture", icon: "🧭", radial: true, data: {
+    "Frontend" => {
+      color: "#88c0d0",
+      icon: "🖥️",
+      items: ["Web UI", "CLI", "API Client"]
+    },
+    "Backend" => {
+      color: "#a3be8c",
+      icon: "⚡",
+      items: ["Auth & RBAC", "Workers", "Scheduler"]
+    },
+    "Data" => {
+      color: "#ebcb8b",
+      icon: "🗄️",
+      items: ["PostgreSQL", "Redis Cache", "Object Store"]
+    },
+    "Security" => {
+      color: "#bf616a",
+      icon: "🛡️",
+      items: ["TLS / PKI", "Vault Secrets", "Audit Trail"]
+    },
+    "Operations" => {
+      color: "#b48ead",
+      icon: "🚀",
+      items: ["Monitoring", "Backups", "Runbooks"]
+    }
+  }) %>
 }`
   };
 
@@ -4371,6 +4444,8 @@
     erb_pipeline: 'Top-to-bottom or left-to-right task processing pipeline (DSL/ERB) with inputs, routing, and workers.',
     erb_state_machine: 'State transition lifecycle & FSM diagram (DSL/ERB) with initial, intermediate, and terminal states.',
     erb_records: 'Data structures & memory record buffers (DSL/ERB) using styled typed table layouts.',
+    erb_mindmap_tree: 'Hierarchical left-to-right mindmap (DSL/ERB) with color-coded branches, icons, and nested sub-topics.',
+    erb_mindmap_radial: 'Radial center-out mindmap (DSL/ERB + twopi) radiating color-coded branches around a central topic.',
     // Legacy aliases
     flowchart_clean_light: 'Modern clean decision flowchart (DSL/ERB) with decision diamonds, task steps, and terminal capsules.',
     flowchart_lr: 'Left-to-right process flowchart (DSL/ERB) with decision diamonds and step nodes.',
@@ -4378,6 +4453,10 @@
     network: 'Multi-subnet network topology diagram (DSL/ERB) with perimeter firewall and core switches.',
     state_machine: 'State transition diagram (DSL/ERB) with initial, intermediate, and terminal states.',
     records: 'Data structures diagram (DSL/ERB) using table and record port shapes.'
+  };
+
+  const MD_GRAPHVIZ_TEMPLATE_ENGINES = {
+    erb_mindmap_radial: 'twopi'
   };
 
   function applyThemeToSource(src, selectedTheme) {
@@ -5419,7 +5498,12 @@
       });
     }
     if (mdGraphvizNewTemplateSelect) {
-      mdGraphvizNewTemplateSelect.addEventListener('change', updateNewDiagramTemplatePreview);
+      mdGraphvizNewTemplateSelect.addEventListener('change', () => {
+        if (mdGraphvizNewEngineSelect) {
+          mdGraphvizNewEngineSelect.value = MD_GRAPHVIZ_TEMPLATE_ENGINES[mdGraphvizNewTemplateSelect.value] || 'dot';
+        }
+        updateNewDiagramTemplatePreview();
+      });
     }
     if (mdGraphvizNewThemeSelect) {
       mdGraphvizNewThemeSelect.addEventListener('change', updateNewDiagramTemplatePreview);
