@@ -777,6 +777,14 @@ class Graph
   <%=     node.name.ljust(24) %> ansible_host=<%= node.nics['eth0'].split('/')[0] %> ansible_user=<%= node.user %><%= (node.user == 'root' || node.os == 'windows') ? '' : ' ansible_become=yes' %><%= node.os == 'windows' ? ' ansible_shell_type=powershell ansible_become_user=' + node.user.to_s : '' %>
   <%-   end -%>
   <%- end -%>
+<%- priv_cloud = @nodes.select { |n| n.respond_to?(:private_cloud?) && n.private_cloud? && n.nics && !n.nics['eth0'].to_s.empty? } -%>
+<%- unless priv_cloud.empty? -%>
+
+[private_cloud]
+  <%- priv_cloud.each do |node| -%>
+  <%= node.name %>
+  <%- end -%>
+<%- end -%>
     }
   end
 

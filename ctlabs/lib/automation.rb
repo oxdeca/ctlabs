@@ -1439,22 +1439,36 @@ module Automation
         extra_val = play_cfg['extra_args'].to_s.strip
         play_extra = !extra_val.empty? ? " #{extra_val}" : ''
 
-        play_cmd  = "ansible-playbook -b#{play_inv}#{play_book}#{play_tags}#{play_limit}#{play_env}#{play_extra}"
+        play_cmds = if play_limit.empty? && (@nodes || []).any? { |n| n.respond_to?(:private_cloud?) && n.private_cloud? && n.nics && !n.nics['eth0'].to_s.empty? }
+                      [
+                        "ansible-playbook -b#{play_inv}#{play_book}#{play_tags} -l 'all:!private_cloud'#{play_env}#{play_extra}",
+                        "ansible-playbook -b#{play_inv}#{play_book}#{play_tags} -l 'private_cloud'#{play_env}#{play_extra}"
+                      ]
+                    else
+                      ["ansible-playbook -b#{play_inv}#{play_book}#{play_tags}#{play_limit}#{play_env}#{play_extra}"]
+                    end
       else
         raise "No playbook specified and no default playbook configured for 'ansible' node"
       end
 
-      @log.info "Executing playbook: #{play_cmd}"
+      play_cmds ||= [play_cmd]
+      pid_file = log_file_path ? Automation.playbook_run_state_path(@relative_path) : nil
+      status = '0'
+      play_cmds.each_with_index do |cmd, idx|
+        label = play_cmds.size > 1 ? " (pass #{idx + 1}/#{play_cmds.size})" : ''
+        @log.info "Executing playbook#{label}: #{cmd}"
 
-      # Single execution path for web GUI and CLI alike. stream_docker_exec
-      # already streams to $stdout and appends to the log when given one, and
-      # tolerates log_file_path == nil - so the old `system("docker exec ...")`
-      # fallback was dead code (every caller passes a log path) that only
-      # duplicated the command string and diverged in error handling.
-      status = stream_docker_exec(controller_exec_name, play_cmd, log_file_path,
-                                  pid_file: log_file_path ? Automation.playbook_run_state_path(@relative_path) : nil,
-                                  ansible_dir_ctl: ans_base_ctl,
-                                  ansible_inv: resolved_inv)
+        # Single execution path for web GUI and CLI alike. stream_docker_exec
+        # already streams to $stdout and appends to the log when given one, and
+        # tolerates log_file_path == nil - so the old `system("docker exec ...")`
+        # fallback was dead code (every caller passes a log path) that only
+        # duplicated the command string and diverged in error handling.
+        status = stream_docker_exec(controller_exec_name, cmd, log_file_path,
+                                    pid_file: pid_file,
+                                    ansible_dir_ctl: ans_base_ctl,
+                                    ansible_inv: resolved_inv)
+        break unless status == '0'
+      end
 
       # Reaching this point does NOT mean the playbook succeeded: it may have
       # been stopped by the user (SIGTERM/143) or failed outright. Say which.

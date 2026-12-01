@@ -7,7 +7,7 @@
 require 'fileutils'
 
 class Node
-  attr_reader :name, :fqdn, :kind, :type, :image, :env, :cmd, :caps, :priv, :cid, :nics, :ports, :gw, :ipv4, :dnat, :snat, :vxlan, :netns, :eos, :bonds, :defaults, :via, :mtu, :dns, :mgmt, :devs, :play, :ephemeral, :info, :urls, :term, :terraform, :plane, :provider, :user, :peers, :os, :nic_gws, :nic_container, :persistent
+  attr_reader :name, :fqdn, :kind, :type, :image, :env, :cmd, :caps, :priv, :cid, :nics, :ports, :gw, :ipv4, :dnat, :snat, :vxlan, :netns, :eos, :bonds, :defaults, :via, :mtu, :dns, :mgmt, :devs, :play, :ephemeral, :info, :urls, :term, :terraform, :plane, :provider, :nat, :user, :peers, :os, :nic_gws, :nic_container, :persistent
   attr_writer :nics
   attr_accessor :is_running
 
@@ -24,6 +24,7 @@ class Node
     @nic_container = args['nic_container'] || {}
     @plane      = args['plane']     || (args['type'] == 'controller' ? 'mgmt' : 'data')
     @provider   = args['provider']  || 'local'
+    @nat        = args.key?('nat') ? !!args['nat'] : (@type == 'router' || @type == 'gateway')
     @peers      = args['peers']     || args[:peers] || {}
     @eos        = args['eos'  ]     || 'linux'
     @kind       = args['profile' ]  || args['kind'] || 'linux'
@@ -129,6 +130,11 @@ class Node
 
   def remote?
     ['gcp', 'external', 'aws', 'azure'].include?(@provider.to_s.downcase) || ['rhost', 'external'].include?(@type.to_s.downcase)
+  end
+
+  # Cloud VM without a public IP (nat: false); only reachable once the lab VPN/BGP is up.
+  def private_cloud?
+    ['gcp', 'aws', 'azure'].include?(@provider.to_s.downcase) && !@nat
   end
 
   # Probe TCP reachability from the host first, falling back to an in-lab
