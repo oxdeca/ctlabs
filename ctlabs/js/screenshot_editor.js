@@ -208,12 +208,21 @@
       return;
     }
     // Only intercept content images with a valid src
-    if (!img.src || img.src.startsWith('data:image/svg+xml')) return;
+    if (!img.src || img.src.startsWith('data:image/svg+xml')) {
+      hideImageContextMenu();
+      return;
+    }
 
     e.preventDefault();
     e.stopPropagation();
     openImageContextMenu(e, img);
   });
+
+  document.addEventListener('mousedown', (e) => {
+    if (imageContextMenu && imageContextMenu.style.display !== 'none' && !imageContextMenu.contains(e.target)) {
+      hideImageContextMenu();
+    }
+  }, true);
 
   document.addEventListener('click', (e) => {
     if (imageContextMenu && !imageContextMenu.contains(e.target)) {

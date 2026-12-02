@@ -1176,6 +1176,10 @@
         return;
       }
     }
+
+    // Right-click on any non-step, non-picture area: dismiss custom menus so only browser menu shows
+    hideStepContextMenu();
+    hideImageContextMenu();
   });
 
   function saveStepTitle(id, newTitle, btn) {
@@ -1578,6 +1582,14 @@
     });
   }
 
+  document.addEventListener('mousedown', (e) => {
+    if (stepContextMenu && stepContextMenu.style.display !== 'none' && !stepContextMenu.contains(e.target)) {
+      hideStepContextMenu();
+    }
+    if (mdImgContextMenu && mdImgContextMenu.style.display !== 'none' && !mdImgContextMenu.contains(e.target)) {
+      hideImageContextMenu();
+    }
+  }, true);
   document.addEventListener('click', (e) => {
     if (stepContextMenu && stepContextMenu.style.display !== 'none' && !stepContextMenu.contains(e.target)) {
       hideStepContextMenu();
