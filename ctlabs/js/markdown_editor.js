@@ -1500,7 +1500,16 @@
     return insertMarkdownBlock(snippet, targetPos, caretOffset, true);
   }
 
-  function insertMarkdownBlock(snippet, targetPos = null, caretOffset = null, isInline = null) {
+  function computeBlockAffixes(before, after, shouldBeInline, noLeadingBlank = false) {
+    if (shouldBeInline) return { prefix: '', suffix: '' };
+    const prefix = noLeadingBlank
+      ? ((before.length > 0 && !before.endsWith('\n')) ? '\n' : '')
+      : ((before.length > 0 && !before.endsWith('\n')) ? '\n\n' : (before.endsWith('\n') && !before.endsWith('\n\n') ? '\n' : ''));
+    const suffix = (!after.startsWith('\n')) ? '\n\n' : (after.startsWith('\n') && !after.startsWith('\n\n') ? '\n' : '');
+    return { prefix, suffix };
+  }
+
+  function insertMarkdownBlock(snippet, targetPos = null, caretOffset = null, isInline = null, options = null) {
     if (typeof snippet !== 'string') snippet = String(snippet || '');
     const trimmedSnippet = snippet.trim();
     const shouldBeInline = (typeof isInline === 'boolean')
@@ -1515,6 +1524,7 @@
             !snippet.includes('\n')
           )
         );
+    const noLeadingBlank = Boolean(options && options.noLeadingBlank);
 
     const offset = (caretOffset === null || caretOffset === undefined) ? snippet.length : caretOffset;
     const cm = getMdEditor();
@@ -1527,13 +1537,7 @@
       const before = cmVal.substring(0, cmIndex);
       const after = cmVal.substring(cmIndex);
 
-      let prefix = '';
-      let suffix = '';
-      if (!shouldBeInline) {
-        prefix = (before.length > 0 && !before.endsWith('\n')) ? '\n\n' : (before.endsWith('\n') && !before.endsWith('\n\n') ? '\n' : '');
-        suffix = (!after.startsWith('\n')) ? '\n\n' : (after.startsWith('\n') && !after.startsWith('\n\n') ? '\n' : '');
-      }
-
+      const { prefix, suffix } = computeBlockAffixes(before, after, shouldBeInline, noLeadingBlank);
       const block = `${prefix}${snippet}${suffix}`;
 
       doc.replaceRange(block, cursor);
@@ -1549,13 +1553,7 @@
       const before = mdTextarea.value.substring(0, start);
       const after = mdTextarea.value.substring(end);
 
-      let prefix = '';
-      let suffix = '';
-      if (!shouldBeInline) {
-        prefix = (before.length > 0 && !before.endsWith('\n')) ? '\n\n' : (before.endsWith('\n') && !before.endsWith('\n\n') ? '\n' : '');
-        suffix = (!after.startsWith('\n')) ? '\n\n' : (after.startsWith('\n') && !after.startsWith('\n\n') ? '\n' : '');
-      }
-
+      const { prefix, suffix } = computeBlockAffixes(before, after, shouldBeInline, noLeadingBlank);
       const block = `${prefix}${snippet}${suffix}`;
 
       mdTextarea.value = before + block + after;
@@ -1588,53 +1586,61 @@
     },
     table_2x2: {
       template: () => `| Column 1 | Column 2 |\n| -------- | -------- |\n| Item 1   | Item 2   |\n| Item 3   | Item 4   |`,
-      caretOffset: 2
+      caretOffset: 2,
+      noLeadingBlank: true
     },
     table_3x3: {
       template: () => `| Header 1 | Header 2 | Header 3 |\n| -------- | -------- | -------- |\n| Row 1    | Data     | Data     |\n| Row 2    | Data     | Data     |`,
-      caretOffset: 2
+      caretOffset: 2,
+      noLeadingBlank: true
     },
     callout_note: {
       template: (selected) => {
         const text = selected ? selected : 'Note details here...';
         return `> [!NOTE] Note\n> ${text}`;
       },
-      caretOffset: 14
+      caretOffset: 14,
+      noLeadingBlank: true
     },
     callout_info: {
       template: (selected) => {
         const text = selected ? selected : 'Info details here...';
         return `> [!INFO] Info\n> ${text}`;
       },
-      caretOffset: 14
+      caretOffset: 14,
+      noLeadingBlank: true
     },
     callout_tip: {
       template: (selected) => {
         const text = selected ? selected : 'Tip advice here...';
         return `> [!TIP] Tip\n> ${text}`;
       },
-      caretOffset: 13
+      caretOffset: 13,
+      noLeadingBlank: true
     },
     callout_warning: {
       template: (selected) => {
         const text = selected ? selected : 'Warning details here...';
         return `> [!WARNING] Warning\n> ${text}`;
       },
-      caretOffset: 17
+      caretOffset: 17,
+      noLeadingBlank: true
     },
     callout_important: {
       template: (selected) => {
         const text = selected ? selected : 'Important details here...';
         return `> [!IMPORTANT] Important\n> ${text}`;
       },
-      caretOffset: 19
+      caretOffset: 19,
+      noLeadingBlank: true
     },
     callout_caution: {
       template: (selected) => {
         const text = selected ? selected : 'Caution details here...';
         return `> [!CAUTION] Caution\n> ${text}`;
       },
-      caretOffset: 17
+      caretOffset: 17,
+      noLeadingBlank: true
     },
     code_block: {
       template: (selected) => {
@@ -1760,7 +1766,7 @@
     }
 
     const snippetText = config.template(selectedText.trim());
-    insertMarkdownBlock(snippetText, targetPos, config.caretOffset);
+    insertMarkdownBlock(snippetText, targetPos, config.caretOffset, null, { noLeadingBlank: config.noLeadingBlank !== false });
     toggleMdSnippetsMenu(false);
   }
 
