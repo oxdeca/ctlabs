@@ -400,6 +400,8 @@
   }
 
   function openImageModal(src, alt, title) {
+    hideImageContextMenu();
+    if (typeof window.hideImageContextMenu === 'function') window.hideImageContextMenu();
     if (!imageModal || !imageModalImg) return;
     imageModalImg.src = src;
     imageModalImg.alt = alt || '';
@@ -465,6 +467,8 @@
   }
 
   function closeImageModal() {
+    hideImageContextMenu();
+    if (typeof window.hideImageContextMenu === 'function') window.hideImageContextMenu();
     if (!imageModal) return;
     imageModal.style.display = 'none';
     if (imageModalImg) {
