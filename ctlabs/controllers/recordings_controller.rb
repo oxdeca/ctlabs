@@ -232,11 +232,13 @@ class RecordingsController < BaseController
       folders_manifest = {}
       step_files.each do |rec|
         next unless rec[:type] == :folder
-        folders_manifest[rec[:id]] = {
+        f_entry = {
           'title'         => rec[:title],
           'collapsed'     => !!rec[:collapsed],
           'recording_ids' => Array(rec[:children]).map { |c| c[:id] }
         }
+        f_entry['status'] = rec[:status] if rec[:status] && rec[:status] != 'none'
+        folders_manifest[rec[:id]] = f_entry
       end
 
       manifest = {
@@ -599,11 +601,13 @@ class RecordingsController < BaseController
           raw_folders = manifest['folders'].is_a?(Hash) ? manifest['folders'] : {}
           raw_folders.each do |fid, fdata|
             next unless fdata.is_a?(Hash)
-            imported_folders[fid.to_s] = {
+            f_entry = {
               'title'         => fdata['title'].to_s,
               'collapsed'     => !!fdata['collapsed'],
               'recording_ids' => Array(fdata['recording_ids']).filter_map(&lookup_id)
             }
+            f_entry['status'] = fdata['status'].to_s if fdata['status'] && !fdata['status'].to_s.strip.empty?
+            imported_folders[fid.to_s] = f_entry
           end
 
           ordered = Array(manifest['recording_ids']).filter_map do |rid|

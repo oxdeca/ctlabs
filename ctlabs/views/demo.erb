@@ -305,12 +305,22 @@
                          data-type="folder"
                          data-title="<%= ERB::Util.html_escape(r[:title] || 'Folder') %>"
                          data-step="<%= is_other ? '' : ERB::Util.html_escape(step_label) %>"
+                         data-status="<%= ERB::Util.html_escape(r[:status] || 'none') %>"
                          role="button"
                          tabindex="0"
                          style="width: 100%; text-align: left; background: rgba(15, 23, 42, 0.45); border: none; padding: 9px 12px 9px 10px; color: #f8fafc; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; box-sizing: border-box;">
                       <div style="display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; font-weight: 600;">
                         <i class="fas <%= is_collapsed ? 'fa-chevron-right' : 'fa-chevron-down' %> folder-chevron" style="color: #94a3b8; font-size: 0.8em; width: 12px; text-align: center; flex-shrink: 0;"></i>
                         <span class="step-num" style="color: <%= is_other ? '#64748b' : '#f59e0b' %>; flex-shrink: 0;"><%= is_other ? '+' : "##{ERB::Util.html_escape(step_label)}" %></span>
+                        <span class="step-status-badge" style="display: inline-flex; align-items: center; flex-shrink: 0; <%= (r[:status] && r[:status] != 'none') ? 'margin-right: 2px;' : '' %>">
+                          <% if r[:status].to_s == 'done' %>
+                            <i class="fas fa-check-circle" style="color: #10b981;" title="Status: Done"></i>
+                          <% elsif r[:status].to_s == 'in_progress' %>
+                            <i class="fas fa-spinner fa-spin" style="color: #f59e0b;" title="Status: In Progress"></i>
+                          <% elsif r[:status].to_s == 'open' %>
+                            <i class="far fa-circle" style="color: #38bdf8;" title="Status: Open"></i>
+                          <% end %>
+                        </span>
                         <i class="fas <%= is_collapsed ? 'fa-folder' : 'fa-folder-open' %> folder-icon" style="color: #f59e0b; flex-shrink: 0;"></i>
                         <span class="item-title" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"><%= ERB::Util.html_escape(r[:title] || 'Folder') %></span>
                       </div>

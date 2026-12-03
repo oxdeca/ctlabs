@@ -1118,7 +1118,7 @@
         stepContextDeleteFolder.style.display = isFolder ? 'flex' : 'none';
       }
       if (stepContextStatusSection) {
-        stepContextStatusSection.style.display = isFolder ? 'none' : 'block';
+        stepContextStatusSection.style.display = 'block';
       }
 
       const currentStatus = (btn.getAttribute('data-status') || 'none').toLowerCase();

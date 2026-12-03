@@ -2087,11 +2087,27 @@ class RecordingService
   end
 
   def self.update_status(id, status)
-    path = path_for(id)
-    return false unless path
-
     clean_status = status.to_s.strip.downcase.tr(' ', '_')
     clean_status = 'none' unless %w[done open in_progress none].include?(clean_status)
+
+    id_str = id.to_s
+    wks = load_walkthroughs
+    wks.each do |slug, entry|
+      folders = entry['folders'].is_a?(Hash) ? entry['folders'] : {}
+      next unless folders.key?(id_str)
+      fdata = folders[id_str]
+      if clean_status == 'none'
+        fdata.delete('status')
+      else
+        fdata['status'] = clean_status
+      end
+      save_walkthrough(slug, entry)
+      RecordingGitService.commit("Update folder '#{id_str}' status to '#{clean_status}'", files: [File.join(walkthrough_dir(slug), MANIFEST)], slug: slug) rescue nil
+      return true
+    end
+
+    path = path_for(id)
+    return false unless path
 
     if path.end_with?(MD_EXT)
       id_clean = File.basename(path, MD_EXT)
@@ -2276,11 +2292,14 @@ class RecordingService
       next unless fdata.is_a?(Hash)
       f_title = fdata['title'].to_s.strip
       f_title = 'Folder' if f_title.empty?
-      out[fid.to_s] = {
+      f_status = fdata['status'].to_s.strip
+      f_entry = {
         'title'         => f_title,
         'collapsed'     => !!fdata['collapsed'],
         'recording_ids' => Array(fdata['recording_ids']).map(&:to_s).uniq
       }
+      f_entry['status'] = f_status if %w[done open in_progress].include?(f_status)
+      out[fid.to_s] = f_entry
     end
     out
   end
@@ -2762,11 +2781,14 @@ class RecordingService
       if folders.key?(id)
         fdata = folders[id] || {}
         child_ids = Array(fdata['recording_ids']).map(&:to_s)
+        f_status = fdata['status'].to_s.strip
+        f_status = nil if f_status.empty? || f_status == 'none'
         {
           id:         id,
           type:       :folder,
           title:      fdata['title'].to_s.strip.empty? ? 'Folder' : fdata['title'].to_s.strip,
           collapsed:  !!fdata['collapsed'],
+          status:     f_status,
           children:   child_ids.filter_map(&resolve_rec),
           created_at: Time.now
         }
@@ -2840,11 +2862,14 @@ class RecordingService
                     end
         f_title = (raw_val.is_a?(Hash) && raw_val['title']) ? raw_val['title'].to_s : (prev['title'] || 'Folder')
         f_collapsed = (raw_val.is_a?(Hash) && !raw_val['collapsed'].nil?) ? !!raw_val['collapsed'] : !!prev['collapsed']
-        updated_folders[id] = {
+        f_status = (raw_val.is_a?(Hash) && raw_val['status']) ? raw_val['status'].to_s : prev['status'].to_s
+        f_entry = {
           'title'         => f_title,
           'collapsed'     => f_collapsed,
           'recording_ids' => child_ids.uniq
         }
+        f_entry['status'] = f_status if %w[done open in_progress].include?(f_status)
+        updated_folders[id] = f_entry
       end
       entry['folders'] = updated_folders
     end
@@ -3422,7 +3447,8 @@ class RecordingService
       num = idx + 1
       if step[:type] == :folder
         children = Array(step[:children])
-        doc << "#{num}. [#{num} #{step[:title]}](#step-#{num}) *(Folder — #{children.size} #{children.size == 1 ? 'substep' : 'substeps'})*"
+        f_status_part = step[:status] && step[:status] != 'none' ? " &nbsp;[Status: #{step[:status].capitalize}]" : ""
+        doc << "#{num}. [#{num} #{step[:title]}](#step-#{num}) *(Folder — #{children.size} #{children.size == 1 ? 'substep' : 'substeps'}#{f_status_part})*"
         children.each_with_index do |child, cidx|
           sub_num = "#{num}.#{cidx + 1}"
           c_label = step_type_label.call(child)
@@ -3505,7 +3531,12 @@ class RecordingService
       if step[:type] == :folder
         children = Array(step[:children])
         doc << "# #{num} #{step[:title]} {#step-#{num}}\n"
-        doc << "<div class=\"step-meta-badge\"><span class=\"step-badge step-badge-folder\">Folder &mdash; #{children.size} #{children.size == 1 ? 'substep' : 'substeps'}</span></div>\n"
+        f_status_badge = if step[:status] && step[:status] != 'none'
+                           "&nbsp;|&nbsp; <strong>Status:</strong> <span class=\"status-badge-#{step[:status]}\">#{step[:status].capitalize}</span>"
+                         else
+                           ""
+                         end
+        doc << "<div class=\"step-meta-badge\"><span class=\"step-badge step-badge-folder\">Folder &mdash; #{children.size} #{children.size == 1 ? 'substep' : 'substeps'}</span> #{f_status_badge}</div>\n"
         if children.empty?
           doc << "> *This folder has no steps.*\n"
           doc << "\n<div style=\"page-break-before: always;\"></div>\n"
