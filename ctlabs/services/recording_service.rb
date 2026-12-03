@@ -1295,12 +1295,14 @@ class RecordingService
     out.join("\n") + "\n"
   end
 
-  def self.delete(id)
+  def self.delete(id, walkthrough: nil)
     id_str = id.to_s
-    # Check if id is a folder across walkthroughs; if so, ungroup its children to top-level
+    # Check if id is a folder in the target walkthrough (or across walkthroughs); if so, ungroup its children to top-level
     wks = load_walkthroughs
+    target_wk = walkthrough.to_s.strip
     folder_deleted = false
     wks.each do |slug, entry|
+      next unless target_wk.empty? || target_wk == slug
       folders = entry['folders'].is_a?(Hash) ? entry['folders'] : {}
       next unless folders.key?(id_str)
       fdata = folders.delete(id_str) || {}
@@ -2086,13 +2088,15 @@ class RecordingService
     { ok: false, error: e.message }
   end
 
-  def self.update_status(id, status)
+  def self.update_status(id, status, walkthrough: nil)
     clean_status = status.to_s.strip.downcase.tr(' ', '_')
     clean_status = 'none' unless %w[done open in_progress none].include?(clean_status)
 
     id_str = id.to_s
+    target_wk = walkthrough.to_s.strip
     wks = load_walkthroughs
     wks.each do |slug, entry|
+      next unless target_wk.empty? || target_wk == slug
       folders = entry['folders'].is_a?(Hash) ? entry['folders'] : {}
       next unless folders.key?(id_str)
       fdata = folders[id_str]

@@ -1416,10 +1416,14 @@ class RecordingsController < BaseController
     halt 403, 'Invalid recording id' unless RecordingService.valid_id?(params[:id])
 
     raw_status = params[:status]
+    raw_walkthrough = params[:walkthrough].to_s.strip
     if raw_status.nil? && (request.media_type == 'application/json' || request.content_type =~ /application\/json/)
       begin
         body_json = JSON.parse(request.body.read)
-        raw_status = body_json['status'] if body_json.is_a?(Hash)
+        if body_json.is_a?(Hash)
+          raw_status = body_json['status']
+          raw_walkthrough = body_json['walkthrough'].to_s.strip if raw_walkthrough.empty? && body_json['walkthrough']
+        end
       rescue StandardError
       end
     end
@@ -1428,7 +1432,7 @@ class RecordingsController < BaseController
     allowed = %w[done open in_progress none]
     halt 400, 'Invalid status' unless allowed.include?(status_val)
 
-    updated = RecordingService.update_status(params[:id], status_val)
+    updated = RecordingService.update_status(params[:id], status_val, walkthrough: raw_walkthrough)
     halt 404, 'Recording not found' unless updated
 
     status_resp = (status_val == 'none' ? nil : status_val)
@@ -1500,10 +1504,10 @@ class RecordingsController < BaseController
   post '/recordings/:id/delete' do
     halt 403, 'Invalid recording id' unless RecordingService.valid_id?(params[:id])
 
-    deleted = RecordingService.delete(params[:id])
+    slug = params[:walkthrough].to_s
+    deleted = RecordingService.delete(params[:id], walkthrough: slug)
     halt 404, 'Recording not found' unless deleted
 
-    slug = params[:walkthrough].to_s
     session.delete("last_recording_#{slug}") if session["last_recording_#{slug}"] == params[:id]
 
     if request.xhr? || request.media_type == 'application/json' || request.env['HTTP_ACCEPT'].to_s.strip.start_with?('application/json')
