@@ -2662,9 +2662,10 @@ class RecordingService
 
   def self.insert_ids_after(entry, new_ids, after_id: nil, allow_inside_folder: true)
     current = Array(entry['recording_ids']).map(&:to_s)
-    existing_all = (current + folder_child_ids(entry)).uniq
-    to_add = Array(new_ids).map(&:to_s).uniq - existing_all
-    return if to_add.empty?
+    unint = (Array(entry['unintegrated_ids']) + Array(entry['excluded_ids'])).map(&:to_s).uniq
+    active_existing = (current + folder_child_ids(entry)).uniq
+    to_add = Array(new_ids).map(&:to_s).uniq - active_existing
+    return :noop if to_add.empty?
 
     target = after_id.to_s.strip
     if !target.empty?
@@ -2675,7 +2676,7 @@ class RecordingService
           fdata['recording_ids'] = f_recs + to_add
           fdata['collapsed'] = false
           entry['recording_ids'] = current
-          return
+          return :folder
         end
       end
 
@@ -2683,7 +2684,18 @@ class RecordingService
       if top_idx
         current[top_idx + 1, 0] = to_add
         entry['recording_ids'] = current
-        return
+        return :steps
+      end
+
+      if unint.include?(target)
+        unint -= to_add
+        unint_idx = unint.index(target)
+        if unint_idx
+          unint[unint_idx + 1, 0] = to_add
+          entry['unintegrated_ids'] = unint
+          entry.delete('excluded_ids')
+          return :unintegrated
+        end
       end
 
       if entry['folders'].is_a?(Hash)
@@ -2697,13 +2709,20 @@ class RecordingService
             f_recs[f_idx + 1, 0] = to_add
             fdata['recording_ids'] = f_recs
             entry['recording_ids'] = current
-            return
+            return :folder
           else
             parent_idx = current.index(fid.to_s)
             if parent_idx
               current[parent_idx + 1, 0] = to_add
               entry['recording_ids'] = current
-              return
+              return :steps
+            end
+            parent_unint_idx = unint.index(fid.to_s)
+            if parent_unint_idx
+              unint[parent_unint_idx + 1, 0] = to_add
+              entry['unintegrated_ids'] = unint
+              entry.delete('excluded_ids')
+              return :unintegrated
             end
           end
         end
@@ -2711,6 +2730,7 @@ class RecordingService
     end
 
     entry['recording_ids'] = current + to_add
+    :steps
   end
 
   # Inserts ids into a set's steps (after after_id if given, otherwise at the end)
@@ -2744,9 +2764,11 @@ class RecordingService
       save_walkthrough(k, other_entry)
     end
 
-    insert_ids_after(entry, wanted, after_id: after_id, allow_inside_folder: true)
-    unint = (Array(entry['unintegrated_ids']) + Array(entry['excluded_ids'])).map(&:to_s)
-    entry['unintegrated_ids'] = unint - wanted
+    placed = insert_ids_after(entry, wanted, after_id: after_id, allow_inside_folder: true)
+    unless placed == :unintegrated
+      unint = (Array(entry['unintegrated_ids']) + Array(entry['excluded_ids'])).map(&:to_s)
+      entry['unintegrated_ids'] = unint - wanted
+    end
     entry.delete('excluded_ids')
     save_walkthrough(key, entry)
     RecordingGitService.commit("Add steps to '#{key}'", slug: key) rescue nil
