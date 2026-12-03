@@ -104,6 +104,7 @@ profiles:
   bind:
     ns1:
       type  : master
+      allow_query: [localhost, 192.168.0.0/16, 10.8.0.0/16]
       zones :
         - name: ctlabs.internal
         - name: svc.ctlabs.internal
@@ -112,6 +113,9 @@ profiles:
         - name: ad.ctlabs.internal
           type: forward
           forwarders: [192.168.10.14]
+        - name: gcp.ctlabs.internal
+          type: forward
+          forwarders: [192.168.45.10]
       slaves: [192.168.20.11]
     ns2:
       type   : slave
@@ -121,6 +125,9 @@ profiles:
         - name: ad.ctlabs.internal
           type: forward
           forwarders: [192.168.10.14]
+        - name: gcp.ctlabs.internal
+          type: forward
+          forwarders: [192.168.45.10]
       masters: [192.168.10.11]
 
   # ----------------------------------------------------------------------------
