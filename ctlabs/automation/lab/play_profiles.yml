@@ -64,6 +64,10 @@ profiles:
     role : ctlabs_bind
     hosts: [ns1, ns2]
 
+  dnsmasq:
+    role : ctlabs_dnsmasq
+    hosts: [gcp-gw]
+
   smbadc-master:
     role : ctlabs_smbadc
     tags : [smbadc]

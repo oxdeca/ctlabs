@@ -72,9 +72,22 @@ topology:
             eth0: 192.168.99.5/24
           play:
             book: ctlabs.yml
-            tags: [up, setup, base, frr, openvpn]
+            tags: [up, setup, base, frr, openvpn, bind, dnsmasq]
             inv : cloud02.ini
             setup:
+              bind:
+                hosts: [ns1]
+                ns1:
+                  type: master
+                  allow_query: [localhost, 192.168.0.0/16, 10.8.0.0/16]
+                  zones:
+                    - name: ctlabs.internal
+                    - name: svc.ctlabs.internal
+                      ddns:
+                        allow: [127.0.0.1]
+                    - name: gcp.ctlabs.internal
+                      type: forward
+                      forwarders: [192.168.45.10]
               # --- tunnel ---------------------------------------------------
               # Ends are configured HERE. `hosts:` names both ends; per-host
               # blocks say which is server/client and what addresses the p2p
