@@ -658,9 +658,9 @@ class Node
         if(@type == 'controller')
           dns    = "nameserver 127.0.0.1\n" + dns
           domain = "mgmt.#{@domain} #{@domain}"
-          %x( docker exec #{@name} sh -c '/usr/bin/printf "domain #{domain}\n#{dns}\noptions timeout:1 attempts:1\n" > /etc/resolv.conf' )
+          %x( docker exec #{@name} sh -c '/usr/bin/printf "search #{domain}\n#{dns}\noptions timeout:1 attempts:1\n" > /etc/resolv.conf' )
         else
-          %x( docker exec #{@name} sh -c '/usr/bin/printf "domain #{@domain}\n#{dns}\noptions timeout:1 attempts:1\n" > /etc/resolv.conf' )
+          %x( docker exec #{@name} sh -c '/usr/bin/printf "search #{@domain}\n#{dns}\noptions timeout:1 attempts:1\n" > /etc/resolv.conf' )
         end
 
         # The ctlabs-ansible / ctlabs-terraform repos are mounted at /srv/ctlabs
