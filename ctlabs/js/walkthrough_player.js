@@ -37,6 +37,8 @@
   const stepContextEdit = document.getElementById('step-context-edit');
   const stepContextVideoInfo = document.getElementById('step-context-video-info');
   const stepContextCopyLink = document.getElementById('step-context-copy-link');
+  const stepContextDeleteFolder = document.getElementById('step-context-delete-folder');
+  const stepContextStatusSection = document.getElementById('step-context-status-section');
   let stepContextBtn = null;
   let pendingMdEditMode = false;
 
@@ -1104,6 +1106,20 @@
       if (stepContextVideoInfo) {
         stepContextVideoInfo.style.display = (dataType === 'video') ? 'flex' : 'none';
       }
+      const isFolder = (dataType === 'folder');
+      if (stepContextEditTitle) {
+        const txtNode = Array.from(stepContextEditTitle.childNodes).find(n => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
+        if (txtNode) txtNode.textContent = isFolder ? ' Edit folder title' : ' Edit step title';
+      }
+      if (stepContextCopyLink) {
+        stepContextCopyLink.style.display = isFolder ? 'none' : 'flex';
+      }
+      if (stepContextDeleteFolder) {
+        stepContextDeleteFolder.style.display = isFolder ? 'flex' : 'none';
+      }
+      if (stepContextStatusSection) {
+        stepContextStatusSection.style.display = isFolder ? 'none' : 'block';
+      }
 
       const currentStatus = (btn.getAttribute('data-status') || 'none').toLowerCase();
       stepContextMenu.querySelectorAll('.step-status-option').forEach(opt => {
@@ -1535,6 +1551,42 @@
     })
     .catch(err => {
       console.error('Failed to update step status:', err);
+    });
+  }
+
+  if (stepContextDeleteFolder) {
+    stepContextDeleteFolder.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!stepContextBtn) return;
+      const targetBtn = stepContextBtn;
+      const folderId = targetBtn.getAttribute('data-id');
+      hideStepContextMenu();
+      if (!folderId) return;
+      const folderWrapper = targetBtn.closest('.folder-wrapper');
+      if (!folderWrapper || !recsList) return;
+
+      fetch(`/recordings/${encodeURIComponent(folderId)}/delete?walkthrough=${encodeURIComponent(activeWalkthrough)}`, {
+        method: 'POST',
+        headers: { 'Accept': 'application/json' },
+        credentials: 'same-origin'
+      })
+      .then(res => res.json())
+      .then(data => {
+        if (data && data.ok) {
+          const childrenContainer = folderWrapper.querySelector('.folder-children');
+          const listParent = folderWrapper.parentElement || recsList;
+          if (childrenContainer) {
+            const children = Array.from(childrenContainer.querySelectorAll(':scope > .rec-item-wrapper'));
+            children.forEach(child => {
+              listParent.insertBefore(child, folderWrapper);
+            });
+          }
+          folderWrapper.remove();
+          updateOrderAndSync();
+          updateListMeta();
+        }
+      })
+      .catch(err => console.error('Failed to remove folder:', err));
     });
   }
 
@@ -4027,8 +4079,50 @@ if (metaForm) {
     }
   }
 
+  function setFolderCollapsed(folderWrapper, collapsed, persist = true) {
+    if (!folderWrapper) return;
+    const folderId = folderWrapper.getAttribute('data-id');
+    const childrenEl = folderWrapper.querySelector('.folder-children');
+    const chevron = folderWrapper.querySelector('.folder-chevron');
+    const icon = folderWrapper.querySelector('.folder-icon');
+    const isCollapsed = !!collapsed;
+
+    folderWrapper.setAttribute('data-collapsed', isCollapsed ? 'true' : 'false');
+    if (childrenEl) childrenEl.style.display = isCollapsed ? 'none' : '';
+    if (chevron) {
+      chevron.classList.toggle('fa-chevron-right', isCollapsed);
+      chevron.classList.toggle('fa-chevron-down', !isCollapsed);
+    }
+    if (icon) {
+      icon.classList.toggle('fa-folder', isCollapsed);
+      icon.classList.toggle('fa-folder-open', !isCollapsed);
+    }
+
+    if (persist && folderId && activeWalkthrough) {
+      fetch(`/walkthroughs/${encodeURIComponent(activeWalkthrough)}/folder/${encodeURIComponent(folderId)}/toggle`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ collapsed: isCollapsed }),
+        credentials: 'same-origin'
+      }).catch(() => {});
+    }
+  }
+
   function selectRecording(btn, autoPlay = false) {
     if (!btn) return;
+    if (btn.classList.contains('folder-item') || btn.getAttribute('data-type') === 'folder') {
+      const folderWrapper = btn.closest('.folder-wrapper');
+      if (folderWrapper) {
+        const currentlyCollapsed = folderWrapper.getAttribute('data-collapsed') === 'true';
+        setFolderCollapsed(folderWrapper, !currentlyCollapsed, true);
+      }
+      return;
+    }
+
+    const parentFolder = btn.closest('.folder-wrapper');
+    if (parentFolder && parentFolder.getAttribute('data-collapsed') === 'true') {
+      setFolderCollapsed(parentFolder, false, true);
+    }
     const isDirty = (window.MarkdownEditor && typeof window.MarkdownEditor.isDirty === 'function')
       ? window.MarkdownEditor.isDirty()
       : ((typeof mdIsDirty !== 'undefined') ? mdIsDirty : false);
@@ -4073,7 +4167,7 @@ if (metaForm) {
 
   // --- Step Navigation Controls ---
   function getStepButtons() {
-    return Array.from(recsList ? recsList.querySelectorAll('.rec-item-wrapper .rec-item') : []);
+    return Array.from(recsList ? recsList.querySelectorAll('.rec-item-wrapper:not(.folder-wrapper) > .rec-item') : []);
   }
 
   function updateStepNav() {
@@ -4255,7 +4349,7 @@ if (metaForm) {
       }
     } catch (e) {}
   }
-  initialItem = initialItem || document.querySelector('.rec-item') || null;
+  initialItem = initialItem || document.querySelector('.rec-item:not(.folder-item)') || null;
   if (initialItem) {
     selectRecording(initialItem);
     initialItem.scrollIntoView({ block: 'nearest' });
@@ -4463,6 +4557,13 @@ if (metaForm) {
     document.querySelectorAll('.rec-item-wrapper').forEach(w => {
       w.style.opacity = '1';
       w.style.borderTop = '1px solid #334155';
+      w.style.borderBottom = '1px solid #334155';
+    });
+    document.querySelectorAll('.folder-children').forEach(fc => {
+      fc.style.borderBottom = '';
+    });
+    document.querySelectorAll('.folder-header').forEach(h => {
+      h.classList.remove('folder-drop-target');
     });
     const recsEnd = document.getElementById('recs-end-drop');
     if (recsEnd) recsEnd.style.borderTop = '2px solid transparent';
@@ -4491,57 +4592,146 @@ if (metaForm) {
     draggedSource = null;
   });
 
-  // --- recsList dragover & drop (Walkthrough Set) ---
-  recsList.addEventListener('dragover', (e) => {
+  function handleListDragOver(listEl, endZoneId, e) {
     if (!draggedItem) return;
 
-    recsList.style.boxShadow = '';
+    listEl.style.boxShadow = '';
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
-    const endZone = document.getElementById('recs-end-drop');
+    const isDraggedFolder = draggedItem.classList.contains('folder-wrapper');
+
+    document.querySelectorAll('.folder-header.folder-drop-target').forEach(h => h.classList.remove('folder-drop-target'));
+    document.querySelectorAll('.folder-children').forEach(fc => { fc.style.borderBottom = ''; });
+    document.querySelectorAll('.rec-item-wrapper').forEach(w => {
+      if (w !== draggedItem) {
+        w.style.borderTop = '1px solid #334155';
+        w.style.borderBottom = '1px solid #334155';
+      }
+    });
+
+    const endZone = document.getElementById(endZoneId);
     if (endZone) {
       endZone.style.borderTop = (e.target === endZone) ? '2px solid #38bdf8' : '2px solid transparent';
     }
-    const targetWrapper = e.target.closest('.rec-item-wrapper');
-    if (targetWrapper && targetWrapper !== draggedItem && recsList.contains(targetWrapper)) {
+
+    if (!isDraggedFolder) {
+      const folderHeader = e.target.closest('.folder-header');
+      if (folderHeader && listEl.contains(folderHeader)) {
+        const fw = folderHeader.closest('.folder-wrapper');
+        if (fw && fw !== draggedItem) {
+          folderHeader.classList.add('folder-drop-target');
+          return;
+        }
+      }
+      const emptyDrop = e.target.closest('.folder-empty-drop');
+      if (emptyDrop && listEl.contains(emptyDrop)) {
+        const fw = emptyDrop.closest('.folder-wrapper');
+        const fh = fw ? fw.querySelector('.folder-header') : null;
+        if (fh) fh.classList.add('folder-drop-target');
+        return;
+      }
+    }
+
+    let targetWrapper = e.target.closest('.rec-item-wrapper');
+    if (isDraggedFolder && targetWrapper && targetWrapper.parentElement && targetWrapper.parentElement.classList.contains('folder-children')) {
+      targetWrapper = targetWrapper.parentElement.closest('.folder-wrapper');
+    }
+
+    if (!isDraggedFolder) {
+      const directChildrenBox = e.target.closest('.folder-children');
+      if (directChildrenBox && listEl.contains(directChildrenBox) && (!targetWrapper || targetWrapper.classList.contains('folder-wrapper'))) {
+        directChildrenBox.style.borderBottom = '2px solid #38bdf8';
+        return;
+      }
+    }
+
+    if (targetWrapper && targetWrapper !== draggedItem && listEl.contains(targetWrapper)) {
       const rect = targetWrapper.getBoundingClientRect();
       const midpoint = rect.top + rect.height / 2;
-      targetWrapper.style.borderTop = (e.clientY < midpoint) ? '2px solid #38bdf8' : '1px solid #334155';
+      if (e.clientY < midpoint) {
+        targetWrapper.style.borderTop = '2px solid #38bdf8';
+      } else if (targetWrapper.parentElement && targetWrapper.parentElement.classList.contains('folder-children')) {
+        targetWrapper.style.borderBottom = '2px solid #38bdf8';
+      }
     }
-  });
+  }
 
-  recsList.addEventListener('dragleave', (e) => {
-    const targetWrapper = e.target.closest('.rec-item-wrapper');
-    if (targetWrapper) targetWrapper.style.borderTop = '1px solid #334155';
-    if (!recsList.contains(e.relatedTarget)) {
-      recsList.style.boxShadow = '';
+  function placeItemInList(listEl, endZoneId, e) {
+    const isDraggedFolder = draggedItem.classList.contains('folder-wrapper');
+    const endZone = document.getElementById(endZoneId);
+
+    if (!isDraggedFolder) {
+      const folderHeader = e.target.closest('.folder-header');
+      const emptyDrop = e.target.closest('.folder-empty-drop');
+      const dropFolderWrapper = (folderHeader || emptyDrop) ? (folderHeader || emptyDrop).closest('.folder-wrapper') : null;
+      if (dropFolderWrapper && dropFolderWrapper !== draggedItem && listEl.contains(dropFolderWrapper)) {
+        const childrenContainer = dropFolderWrapper.querySelector('.folder-children');
+        if (childrenContainer) {
+          if (dropFolderWrapper.getAttribute('data-collapsed') === 'true') {
+            setFolderCollapsed(dropFolderWrapper, false, true);
+          }
+          const emptyHint = childrenContainer.querySelector('.folder-empty-drop');
+          if (emptyHint) {
+            childrenContainer.insertBefore(draggedItem, emptyHint);
+          } else {
+            childrenContainer.appendChild(draggedItem);
+          }
+          return;
+        }
+      }
+
+      const directChildrenBox = e.target.closest('.folder-children');
+      const rawTargetWrapper = e.target.closest('.rec-item-wrapper');
+      if (directChildrenBox && listEl.contains(directChildrenBox) && (!rawTargetWrapper || rawTargetWrapper.classList.contains('folder-wrapper'))) {
+        const emptyHint = directChildrenBox.querySelector('.folder-empty-drop');
+        if (emptyHint) {
+          directChildrenBox.insertBefore(draggedItem, emptyHint);
+        } else {
+          directChildrenBox.appendChild(draggedItem);
+        }
+        return;
+      }
     }
-  });
 
-  function placeInSet(e) {
-    const endZone = document.getElementById('recs-end-drop');
-    const targetWrapper = e.target.closest('.rec-item-wrapper');
-    const wrappers = Array.from(recsList.querySelectorAll('.rec-item-wrapper')).filter(w => w !== draggedItem);
+    let targetWrapper = e.target.closest('.rec-item-wrapper');
+    if (isDraggedFolder && targetWrapper && targetWrapper.parentElement && targetWrapper.parentElement.classList.contains('folder-children')) {
+      targetWrapper = targetWrapper.parentElement.closest('.folder-wrapper');
+    }
 
-    if (targetWrapper && targetWrapper !== draggedItem && recsList.contains(targetWrapper)) {
+    if (targetWrapper && targetWrapper !== draggedItem && listEl.contains(targetWrapper)) {
+      const parentContainer = targetWrapper.parentElement;
       const rect = targetWrapper.getBoundingClientRect();
       if (e.clientY < rect.top + rect.height / 2) {
-        recsList.insertBefore(draggedItem, targetWrapper);
+        parentContainer.insertBefore(draggedItem, targetWrapper);
       } else {
-        recsList.insertBefore(draggedItem, targetWrapper.nextSibling);
+        parentContainer.insertBefore(draggedItem, targetWrapper.nextSibling);
       }
       return;
     }
 
+    const wrappers = Array.from(listEl.querySelectorAll(':scope > .rec-item-wrapper')).filter(w => w !== draggedItem);
     const first = wrappers[0];
     if (first && e.clientY < first.getBoundingClientRect().top) {
-      recsList.insertBefore(draggedItem, first);
-    } else if (endZone && endZone.parentNode === recsList) {
-      recsList.insertBefore(draggedItem, endZone);
+      listEl.insertBefore(draggedItem, first);
+    } else if (endZone && endZone.parentNode === listEl) {
+      listEl.insertBefore(draggedItem, endZone);
     } else {
-      recsList.appendChild(draggedItem);
+      listEl.appendChild(draggedItem);
     }
   }
+
+  // --- recsList dragover & drop (Walkthrough Set) ---
+  recsList.addEventListener('dragover', (e) => handleListDragOver(recsList, 'recs-end-drop', e));
+
+  recsList.addEventListener('dragleave', (e) => {
+    const targetWrapper = e.target.closest('.rec-item-wrapper');
+    if (targetWrapper) targetWrapper.style.borderTop = '1px solid #334155';
+    const folderHeader = e.target.closest('.folder-header');
+    if (folderHeader) folderHeader.classList.remove('folder-drop-target');
+    if (!recsList.contains(e.relatedTarget)) {
+      recsList.style.boxShadow = '';
+    }
+  });
 
   recsList.addEventListener('drop', (e) => {
     if (!draggedItem) return;
@@ -4553,7 +4743,7 @@ if (metaForm) {
       return;
     }
 
-    placeInSet(e);
+    placeItemInList(recsList, 'recs-end-drop', e);
 
     const empty = document.getElementById('recs-empty');
     if (empty) empty.style.display = 'none';
@@ -4565,56 +4755,17 @@ if (metaForm) {
 
   // --- otherList dragover & drop (Other recordings) ---
   if (otherList) {
-    otherList.addEventListener('dragover', (e) => {
-      if (!draggedItem) return;
-
-      otherList.style.boxShadow = '';
-      e.preventDefault();
-      e.dataTransfer.dropEffect = 'move';
-      const endZone = document.getElementById('other-end-drop');
-      if (endZone) {
-        endZone.style.borderTop = (e.target === endZone) ? '2px solid #38bdf8' : '2px solid transparent';
-      }
-      const targetWrapper = e.target.closest('.rec-item-wrapper');
-      if (targetWrapper && targetWrapper !== draggedItem && otherList.contains(targetWrapper)) {
-        const rect = targetWrapper.getBoundingClientRect();
-        const midpoint = rect.top + rect.height / 2;
-        targetWrapper.style.borderTop = (e.clientY < midpoint) ? '2px solid #38bdf8' : '1px solid #334155';
-      }
-    });
+    otherList.addEventListener('dragover', (e) => handleListDragOver(otherList, 'other-end-drop', e));
 
     otherList.addEventListener('dragleave', (e) => {
       const targetWrapper = e.target.closest('.rec-item-wrapper');
       if (targetWrapper) targetWrapper.style.borderTop = '1px solid #334155';
+      const folderHeader = e.target.closest('.folder-header');
+      if (folderHeader) folderHeader.classList.remove('folder-drop-target');
       if (!otherList.contains(e.relatedTarget)) {
         otherList.style.boxShadow = '';
       }
     });
-
-    function placeInOther(e) {
-      const endZone = document.getElementById('other-end-drop');
-      const targetWrapper = e.target.closest('.rec-item-wrapper');
-      const wrappers = Array.from(otherList.querySelectorAll('.rec-item-wrapper')).filter(w => w !== draggedItem);
-
-      if (targetWrapper && targetWrapper !== draggedItem && otherList.contains(targetWrapper)) {
-        const rect = targetWrapper.getBoundingClientRect();
-        if (e.clientY < rect.top + rect.height / 2) {
-          otherList.insertBefore(draggedItem, targetWrapper);
-        } else {
-          otherList.insertBefore(draggedItem, targetWrapper.nextSibling);
-        }
-        return;
-      }
-
-      const first = wrappers[0];
-      if (first && e.clientY < first.getBoundingClientRect().top) {
-        otherList.insertBefore(draggedItem, first);
-      } else if (endZone && endZone.parentNode === otherList) {
-        otherList.insertBefore(draggedItem, endZone);
-      } else {
-        otherList.appendChild(draggedItem);
-      }
-    }
 
     otherList.addEventListener('drop', (e) => {
       if (!draggedItem) return;
@@ -4625,16 +4776,16 @@ if (metaForm) {
         return;
       }
 
-      placeInOther(e);
+      placeItemInList(otherList, 'other-end-drop', e);
 
-      // Strip step number badge from item placed in unintegrated list
+      // Strip step number badge from item(s) placed in unintegrated list
+      draggedItem.querySelectorAll('.rec-item').forEach(b => b.setAttribute('data-step', ''));
+      draggedItem.querySelectorAll('.step-num').forEach(s => {
+        s.textContent = '+';
+        s.style.color = '#64748b';
+      });
+
       const btn = draggedItem.querySelector('.rec-item');
-      const stepSpan = draggedItem.querySelector('.step-num');
-      if (btn) btn.setAttribute('data-step', '');
-      if (stepSpan) {
-        stepSpan.textContent = '+';
-        stepSpan.style.color = '#64748b';
-      }
 
       // Renumber remaining steps in recsList and sync to backend
       updateOrderAndSync();
@@ -4655,12 +4806,14 @@ if (metaForm) {
     const otherCount = document.getElementById('other-count');
     const otherEmpty = document.getElementById('other-empty');
     const recsEmpty = document.getElementById('recs-empty');
-    const setItems = recsList.querySelectorAll('.rec-item-wrapper').length;
-    const otherItems = otherList ? otherList.querySelectorAll('.rec-item-wrapper').length : 0;
+    const setItems = recsList.querySelectorAll('.rec-item-wrapper:not(.folder-wrapper)').length;
+    const totalTopItems = recsList.querySelectorAll(':scope > .rec-item-wrapper').length;
+    const otherItems = otherList ? otherList.querySelectorAll('.rec-item-wrapper:not(.folder-wrapper)').length : 0;
+    const totalOtherTopItems = otherList ? otherList.querySelectorAll(':scope > .rec-item-wrapper').length : 0;
     if (setCount) setCount.textContent = setItems;
     if (otherCount) otherCount.textContent = '(' + otherItems + ')';
-    if (otherEmpty) otherEmpty.style.display = (otherItems === 0) ? '' : 'none';
-    if (recsEmpty) recsEmpty.style.display = (setItems === 0) ? '' : 'none';
+    if (otherEmpty) otherEmpty.style.display = (totalOtherTopItems === 0) ? '' : 'none';
+    if (recsEmpty) recsEmpty.style.display = (totalTopItems === 0) ? '' : 'none';
 
     // Dynamically update the count badge in the Walkthrough Set selector (<select id="walkthrough-select">)
     const wtSelect = document.getElementById('walkthrough-select');
@@ -4676,21 +4829,78 @@ if (metaForm) {
   }
 
   function updateOrderAndSync() {
-    const wrappers = recsList.querySelectorAll('.rec-item-wrapper');
+    const topWrappers = recsList.querySelectorAll(':scope > .rec-item-wrapper');
     const orderedIds = [];
+    const foldersPayload = {};
 
-    wrappers.forEach((wrapper, index) => {
-      const newStep = index + 1;
-      const btn = wrapper.querySelector('.rec-item');
-      const stepSpan = wrapper.querySelector('.step-num');
+    topWrappers.forEach((wrapper, index) => {
+      const mainStep = index + 1;
+      const isFolder = wrapper.classList.contains('folder-wrapper');
+      const btn = wrapper.querySelector(':scope > .rec-item');
+      const stepSpan = btn ? btn.querySelector('.step-num') : null;
+      const id = wrapper.getAttribute('data-id') || (btn ? btn.getAttribute('data-id') : '');
 
-      if (btn) btn.setAttribute('data-step', newStep);
+      if (btn) btn.setAttribute('data-step', String(mainStep));
       if (stepSpan) {
-        stepSpan.textContent = '#' + newStep;
-        stepSpan.style.color = '#38bdf8';
+        stepSpan.textContent = '#' + mainStep;
+        stepSpan.style.color = isFolder ? '#f59e0b' : '#38bdf8';
       }
-      if (btn) orderedIds.push(btn.getAttribute('data-id'));
+      if (id) orderedIds.push(id);
+
+      if (isFolder) {
+        const childrenContainer = wrapper.querySelector('.folder-children');
+        const childWrappers = childrenContainer ? childrenContainer.querySelectorAll(':scope > .rec-item-wrapper') : [];
+        const childIds = [];
+        childWrappers.forEach((cw, cidx) => {
+          const subStep = `${mainStep}.${cidx + 1}`;
+          const cBtn = cw.querySelector('.rec-item');
+          const cStepSpan = cw.querySelector('.step-num');
+          const cid = cw.getAttribute('data-id') || (cBtn ? cBtn.getAttribute('data-id') : '');
+          if (cBtn) cBtn.setAttribute('data-step', subStep);
+          if (cStepSpan) {
+            cStepSpan.textContent = '#' + subStep;
+            cStepSpan.style.color = '#38bdf8';
+          }
+          if (cid) childIds.push(cid);
+        });
+        const countBadge = wrapper.querySelector('.folder-count-badge');
+        if (countBadge) countBadge.textContent = childWrappers.length;
+        const emptyHint = wrapper.querySelector('.folder-empty-drop');
+        if (emptyHint) emptyHint.style.display = (childWrappers.length === 0) ? '' : 'none';
+        if (id) {
+          foldersPayload[id] = {
+            recording_ids: childIds,
+            collapsed: wrapper.getAttribute('data-collapsed') === 'true'
+          };
+        }
+      }
     });
+
+    if (otherList) {
+      otherList.querySelectorAll(':scope > .rec-item-wrapper').forEach(wrapper => {
+        wrapper.querySelectorAll('.rec-item').forEach(b => b.setAttribute('data-step', ''));
+        wrapper.querySelectorAll('.step-num').forEach(s => {
+          s.textContent = '+';
+          s.style.color = '#64748b';
+        });
+        if (wrapper.classList.contains('folder-wrapper')) {
+          const fid = wrapper.getAttribute('data-id');
+          const childrenContainer = wrapper.querySelector('.folder-children');
+          const childWrappers = childrenContainer ? childrenContainer.querySelectorAll(':scope > .rec-item-wrapper') : [];
+          const childIds = Array.from(childWrappers).map(cw => cw.getAttribute('data-id')).filter(Boolean);
+          const countBadge = wrapper.querySelector('.folder-count-badge');
+          if (countBadge) countBadge.textContent = childWrappers.length;
+          const emptyHint = wrapper.querySelector('.folder-empty-drop');
+          if (emptyHint) emptyHint.style.display = (childWrappers.length === 0) ? '' : 'none';
+          if (fid) {
+            foldersPayload[fid] = {
+              recording_ids: childIds,
+              collapsed: wrapper.getAttribute('data-collapsed') === 'true'
+            };
+          }
+        }
+      });
+    }
 
     if (activeId) {
       const activeBtn = document.querySelector(`.rec-item[data-id="${CSS.escape(activeId)}"]`);
@@ -4707,7 +4917,7 @@ if (metaForm) {
     fetch('/recordings/reorder', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ order: orderedIds, walkthrough: activeWalkthrough })
+      body: JSON.stringify({ order: orderedIds, folders: foldersPayload, walkthrough: activeWalkthrough })
     }).catch(err => console.error('Failed to sync recording order', err));
   }
 
@@ -4722,7 +4932,7 @@ if (metaForm) {
     if (wtSelect) {
       const opt = wtSelect.querySelector(`option[value="${CSS.escape(activeWalkthrough)}"]`);
       if (opt) {
-        const setItems = recsList.querySelectorAll('.rec-item-wrapper').length;
+        const setItems = recsList.querySelectorAll('.rec-item-wrapper:not(.folder-wrapper)').length;
         const val = (nameVal || '').trim() || opt.value;
         opt.textContent = `${val} (${setItems})`;
       }

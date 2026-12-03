@@ -98,7 +98,7 @@
             <select id="walkthrough-select" onchange="window.location.href='/demo?walkthrough=' + encodeURIComponent(this.value);" style="width: 100%; min-width: 0; background: #1e293b; border: 1px solid #475569; color: #f8fafc; padding: 6px 10px; border-radius: 5px; font-size: 0.86em; font-weight: 500; cursor: pointer; box-sizing: border-box;">
               <% (@walkthroughs || {}).each do |slug, data| %>
                 <option value="<%= ERB::Util.html_escape(slug) %>"<%= ' selected' if slug == @active_walkthrough %>>
-                  <%= ERB::Util.html_escape(data['name'] || slug) %> (<%= Array(data['recording_ids']).size %>)
+                  <%= ERB::Util.html_escape(data['name'] || slug) %> (<%= RecordingService.step_count_for_entry(data) %>)
                 </option>
               <% end %>
             </select>
@@ -135,7 +135,8 @@
             <div style="font-weight: 600; color: #cbd5e1; font-size: 0.82em; text-transform: uppercase; letter-spacing: 0.04em; display: flex; align-items: center; gap: 6px; min-width: 0; flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
               <i class="fas fa-record-vinyl w3-text-red" style="flex-shrink: 0;"></i>
               <span class="sidebar-title-text" style="overflow: hidden; text-overflow: ellipsis;">Steps</span>
-              <span id="set-count" style="color: #94a3b8; font-size: 0.9em; font-weight: 400; background: rgba(255,255,255,0.06); padding: 1px 6px; border-radius: 10px; flex-shrink: 0;"><%= (@recordings || []).size %></span>
+              <% playable_count = (@recordings || []).sum { |r| r[:type] == :folder ? Array(r[:children]).size : 1 } %>
+              <span id="set-count" style="color: #94a3b8; font-size: 0.9em; font-weight: 400; background: rgba(255,255,255,0.06); padding: 1px 6px; border-radius: 10px; flex-shrink: 0;"><%= playable_count %></span>
             </div>
             <div class="sidebar-btn-group" style="display: flex; align-items: center; gap: 5px; flex-shrink: 0;">
               <!-- Add Step Dropdown -->
@@ -178,6 +179,19 @@
                       </div>
                     </button>
                   </form>
+
+                  <!-- Folder Option -->
+                  <form id="new-folder-form" method="post" action="/walkthroughs/<%= ERB::Util.url_encode(@active_walkthrough.to_s) %>/folder" style="margin: 0;">
+                    <button type="submit" id="new-folder-btn" style="width: 100%; text-align: left; background: transparent; border: none; border-top: 1px solid #334155; padding: 9px 12px; display: flex; align-items: center; gap: 10px; cursor: pointer; color: #f8fafc; transition: background 0.15s ease;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
+                      <div style="width: 28px; height: 28px; border-radius: 4px; background: rgba(245, 158, 11, 0.15); display: flex; align-items: center; justify-content: center; color: #f59e0b; flex-shrink: 0; font-size: 0.95em;">
+                        <i class="fas fa-folder"></i>
+                      </div>
+                      <div>
+                        <div style="font-weight: 600; font-size: 0.82em; color: #f59e0b;">Folder</div>
+                        <div style="color: #94a3b8; font-size: 0.72em;">Group steps into substeps</div>
+                      </div>
+                    </button>
+                  </form>
                 </div>
               </div>
             </div>
@@ -185,64 +199,58 @@
 
           <div id="recs-list" style="flex: 1; min-height: 80px; overflow-y: auto;">
             <% recs = (@recordings || []) %>
-            <% if recs.empty? %>
-              <div id="recs-empty" style="padding: 18px 14px; color: #94a3b8; font-size: 0.9em; line-height: 1.5;">
-                <div style="margin-bottom: 8px;"><i class="fas fa-info-circle"></i> No recordings yet</div>
-                <div>Open a terminal, click <strong>REC</strong> to capture a step, or add a <strong>Note</strong>. You can also drag one in from <strong>RECORDINGS / NOTES</strong> below.</div>
-              </div>
-            <% else %>
-              <% recs.each_with_index do |r, idx| %>
-                <% 
-                  is_md = (r[:type] == :markdown)
-                  is_vid = (r[:type] == :video)
-                  display_title = if r[:title] && !r[:title].strip.empty?
-                                    r[:title]
-                                  elsif is_md
-                                    'Step Note'
-                                  elsif is_vid
-                                    'Browser Recording'
-                                  else
-                                    r[:node]
-                                  end
-                  data_type_str = if is_md
-                                    'markdown'
-                                  elsif is_vid
-                                    'video'
-                                  else
-                                    'cast'
-                                  end
-                  fext = if is_md
-                           RecordingService::MD_EXT
-                         elsif is_vid
-                           RecordingService::VIDEO_EXT
-                         else
-                           RecordingService::EXT
-                         end
-                  fpath = r[:path] || RecordingService.path_for(r[:id]) || File.join(RecordingService.dir, "#{r[:id]}#{fext}")
-                  fsize = File.exist?(fpath) ? File.size(fpath) : 0
-                  size_str = RecordingService.size_label(fsize)
-                  node_str = if is_md
-                               'Markdown'
-                             elsif is_vid
-                               'Screen'
-                             else
-                               r[:node].to_s.split(' - ').first.strip
-                             end
-                %>
+            <%
+              render_step_card = lambda do |r, step_label|
+                is_md = (r[:type] == :markdown)
+                is_vid = (r[:type] == :video)
+                display_title = if r[:title] && !r[:title].strip.empty?
+                                  r[:title]
+                                elsif is_md
+                                  'Step Note'
+                                elsif is_vid
+                                  'Browser Recording'
+                                else
+                                  r[:node]
+                                end
+                data_type_str = if is_md
+                                  'markdown'
+                                elsif is_vid
+                                  'video'
+                                else
+                                  'cast'
+                                end
+                fext = if is_md
+                         RecordingService::MD_EXT
+                       elsif is_vid
+                         RecordingService::VIDEO_EXT
+                       else
+                         RecordingService::EXT
+                       end
+                fpath = r[:path] || RecordingService.path_for(r[:id]) || File.join(RecordingService.dir, "#{r[:id]}#{fext}")
+                fsize = File.exist?(fpath) ? File.size(fpath) : 0
+                size_str = RecordingService.size_label(fsize)
+                node_str = if is_md
+                             'Markdown'
+                           elsif is_vid
+                             'Screen'
+                           else
+                             r[:node].to_s.split(' - ').first.strip
+                           end
+            %>
                 <div class="rec-item-wrapper" id="step-<%= ERB::Util.html_escape(r[:id]) %>" draggable="true" data-id="<%= ERB::Util.html_escape(r[:id]) %>" style="border-bottom: 1px solid #334155; cursor: grab;">
                   <button class="rec-item" 
                         data-src="/recordings/<%= ERB::Util.url_encode(r[:id]) %>" 
                         data-id="<%= ERB::Util.html_escape(r[:id]) %>"
                         data-type="<%= data_type_str %>"
                         data-title="<%= ERB::Util.html_escape(r[:title] || '') %>"
-                        data-step="<%= r[:step] || (idx + 1) %>"
+                        data-step="<%= ERB::Util.html_escape(step_label) %>"
                         data-duration="<%= (r[:duration] || 0).to_f %>"
                         data-status="<%= ERB::Util.html_escape(r[:status] || 'none') %>"
                         data-annotations="<%= ERB::Util.html_escape((r[:annotations] || []).to_json) %>"
                         style="width: 100%; text-align: left; background: transparent; border: none; padding: 10px 14px 10px 10px; color: #e2e8f0; cursor: pointer; display: flex; flex-direction: column; gap: 4px;">
                     <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
                       <div style="font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                        <span class="step-num" style="color: #38bdf8; margin-right: 4px;">#<%= r[:step].to_i > 0 ? r[:step] : (idx + 1) %></span> 
+                        <span class="step-num" style="color: #38bdf8; margin-right: 4px;">#<%= ERB::Util.html_escape(step_label) %></span> 
                         <% if is_md %>
                           <i class="fab fa-markdown" style="color: #38bdf8; margin-right: 3px; font-size: 0.95em;"></i>
                         <% elsif is_vid %>
@@ -281,6 +289,58 @@
                     </div>
                   </button>
                 </div>
+            <%
+              end
+            %>
+            <%
+              render_folder_card = lambda do |r, step_label, is_other: false|
+                children = Array(r[:children])
+                is_collapsed = !!r[:collapsed]
+            %>
+                  <div class="rec-item-wrapper folder-wrapper" id="step-<%= ERB::Util.html_escape(r[:id]) %>" draggable="true" data-id="<%= ERB::Util.html_escape(r[:id]) %>" data-type="folder" data-collapsed="<%= is_collapsed ? 'true' : 'false' %>" style="border-bottom: 1px solid #334155;">
+                    <div class="rec-item folder-item folder-header"
+                         data-id="<%= ERB::Util.html_escape(r[:id]) %>"
+                         data-type="folder"
+                         data-title="<%= ERB::Util.html_escape(r[:title] || 'Folder') %>"
+                         data-step="<%= is_other ? '' : ERB::Util.html_escape(step_label) %>"
+                         role="button"
+                         tabindex="0"
+                         style="width: 100%; text-align: left; background: rgba(15, 23, 42, 0.45); border: none; padding: 9px 12px 9px 10px; color: #f8fafc; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; box-sizing: border-box;">
+                      <div style="display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; font-weight: 600;">
+                        <i class="fas <%= is_collapsed ? 'fa-chevron-right' : 'fa-chevron-down' %> folder-chevron" style="color: #94a3b8; font-size: 0.8em; width: 12px; text-align: center; flex-shrink: 0;"></i>
+                        <span class="step-num" style="color: <%= is_other ? '#64748b' : '#f59e0b' %>; flex-shrink: 0;"><%= is_other ? '+' : "##{ERB::Util.html_escape(step_label)}" %></span>
+                        <i class="fas <%= is_collapsed ? 'fa-folder' : 'fa-folder-open' %> folder-icon" style="color: #f59e0b; flex-shrink: 0;"></i>
+                        <span class="item-title" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"><%= ERB::Util.html_escape(r[:title] || 'Folder') %></span>
+                      </div>
+                      <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+                        <span class="folder-count-badge" style="background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3); padding: 1px 7px; border-radius: 10px; font-size: 0.74em; font-weight: 600;"><%= children.size %></span>
+                        <i class="fas fa-grip-vertical" style="color: #64748b; cursor: grab;" title="Drag to reorder folder"></i>
+                      </div>
+                    </div>
+                    <div class="folder-children" data-folder-id="<%= ERB::Util.html_escape(r[:id]) %>" style="<%= is_collapsed ? 'display: none;' : '' %>padding-left: 14px; border-left: 2px solid rgba(245, 158, 11, 0.35); margin-left: 10px; background: rgba(15, 23, 42, 0.25);">
+                      <% children.each_with_index do |child, cidx| %>
+                        <% render_step_card.call(child, is_other ? '+' : "#{step_label}.#{cidx + 1}") %>
+                      <% end %>
+                      <div class="folder-empty-drop" style="<%= children.empty? ? '' : 'display: none;' %>padding: 10px 12px; color: #64748b; font-size: 0.78em; font-style: italic; text-align: center;">
+                        Drop steps here
+                      </div>
+                    </div>
+                  </div>
+            <%
+              end
+            %>
+            <% if recs.empty? %>
+              <div id="recs-empty" style="padding: 18px 14px; color: #94a3b8; font-size: 0.9em; line-height: 1.5;">
+                <div style="margin-bottom: 8px;"><i class="fas fa-info-circle"></i> No recordings yet</div>
+                <div>Open a terminal, click <strong>REC</strong> to capture a step, or add a <strong>Note</strong>. You can also drag one in from <strong>RECORDINGS / NOTES</strong> below.</div>
+              </div>
+            <% else %>
+              <% recs.each_with_index do |r, idx| %>
+                <% if r[:type] == :folder %>
+                  <% render_folder_card.call(r, (idx + 1).to_s, is_other: false) %>
+                <% else %>
+                  <% render_step_card.call(r, (r[:step].to_i > 0 ? r[:step] : (idx + 1)).to_s) %>
+                <% end %>
               <% end %>
             <% end %>
             <div id="recs-end-drop" title="Drop here to move a step to the end" style="height: 32px; border-top: 2px solid transparent;"></div>
@@ -293,10 +353,11 @@
           </div>
 
           <% others = (@other_recordings || []) %>
+          <% other_playable_count = others.sum { |r| r[:type] == :folder ? Array(r[:children]).size : 1 } %>
           <div id="other-section" style="height: 200px; min-height: 80px; max-height: calc(100% - 160px); background: #090d16; display: flex; flex-direction: column; flex-shrink: 0; overflow: hidden;">
             <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 14px; border-bottom: 1px solid #334155; background: #0e1726; flex-shrink: 0;">
               <div style="font-weight: 600; color: #cbd5e1; font-size: 0.82em; text-transform: uppercase; letter-spacing: 0.04em;">
-                <i class="fas fa-layer-group" style="color: #64748b; margin-right: 4px;"></i> RECORDINGS / NOTES <span id="other-count" style="color: #94a3b8; font-weight: 400;">(<%= others.size %>)</span>
+                <i class="fas fa-layer-group" style="color: #64748b; margin-right: 4px;"></i> RECORDINGS / NOTES <span id="other-count" style="color: #94a3b8; font-weight: 400;">(<%= other_playable_count %>)</span>
               </div>
               <div style="color: #64748b; font-size: 0.7em; white-space: nowrap;">
                 <i class="fas fa-arrows-alt-v" style="margin-right: 2px;"></i> drag to/from steps
@@ -304,6 +365,10 @@
             </div>
             <div id="other-list" style="flex: 1 1 auto; overflow-y: auto; min-height: 0;">
               <% others.each do |r| %>
+                <% if r[:type] == :folder %>
+                  <% render_folder_card.call(r, '+', is_other: true) %>
+                  <% next %>
+                <% end %>
                 <% 
                   is_md = (r[:type] == :markdown)
                   is_vid = (r[:type] == :video)
@@ -1913,6 +1978,10 @@
       <button type="button" id="step-context-copy-link" style="width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: transparent; border: none; color: #f8fafc; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
         <i class="fas fa-link" style="color: #38bdf8; width: 14px; text-align: center;"></i> Copy step link
       </button>
+      <button type="button" id="step-context-delete-folder" style="width: 100%; display: none; align-items: center; gap: 8px; padding: 8px 12px; background: transparent; border: none; color: #f87171; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
+        <i class="fas fa-folder-minus" style="color: #f87171; width: 14px; text-align: center;"></i> Remove folder (keep steps)
+      </button>
+      <div id="step-context-status-section">
       <div style="height: 1px; background: #334155; margin: 4px 0;"></div>
       <div style="padding: 4px 12px 2px; font-size: 0.70em; text-transform: uppercase; letter-spacing: 0.5px; color: #64748b; font-weight: 700;">Status</div>
       <button type="button" class="step-status-option" data-status="done" style="width: 100%; display: flex; align-items: center; gap: 8px; padding: 7px 12px; background: transparent; border: none; color: #f8fafc; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
@@ -1931,6 +2000,7 @@
         <i class="fas fa-ban" style="color: #64748b; width: 14px; text-align: center;"></i> <span style="flex: 1;">None</span>
         <i class="fas fa-check step-status-active-check" style="color: #94a3b8; font-size: 0.8em; display: none;"></i>
       </button>
+      </div>
     </div>
 
     <!-- Picture / Diagram Context Menu (right-click an image or diagram) -->

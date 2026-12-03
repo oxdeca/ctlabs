@@ -115,7 +115,9 @@ class RecordingsController < BaseController
     bundle      = RecordingService.export_bundle(params[:walkthrough].to_s)
     step_files  = bundle[:recordings] || []
     unint_files = bundle[:unintegrated] || []
-    all_files   = (step_files + unint_files).uniq { |rec| rec[:id] }
+    flat_steps  = step_files.flat_map { |rec| rec[:type] == :folder ? Array(rec[:children]) : [rec] }
+    flat_unint  = unint_files.flat_map { |rec| rec[:type] == :folder ? Array(rec[:children]) : [rec] }
+    all_files   = (flat_steps + flat_unint).uniq { |rec| rec[:id] }
     halt 404, 'No recordings found to download' if all_files.empty?
 
     label = RecordingService.node_slug(bundle[:name])
@@ -223,6 +225,16 @@ class RecordingsController < BaseController
         end
       end
 
+      folders_manifest = {}
+      step_files.each do |rec|
+        next unless rec[:type] == :folder
+        folders_manifest[rec[:id]] = {
+          'title'         => rec[:title],
+          'collapsed'     => !!rec[:collapsed],
+          'recording_ids' => Array(rec[:children]).map { |c| c[:id] }
+        }
+      end
+
       manifest = {
         'format'           => 'ctlabs-walkthrough',
         'version'          => 1,
@@ -232,6 +244,7 @@ class RecordingsController < BaseController
         'unintegrated_ids' => unint_files.map { |rec| rec[:id] },
         'exported_at'      => Time.now.utc.strftime('%Y-%m-%dT%H:%M:%SZ')
       }
+      manifest['folders'] = folders_manifest unless folders_manifest.empty?
       zipfile.get_output_stream(RecordingService::MANIFEST) do |io|
         io.write(JSON.pretty_generate(manifest))
       end
@@ -578,10 +591,25 @@ class RecordingsController < BaseController
               id_map[File.basename(s, File.extname(s)).downcase]
           end
 
-          ordered = Array(manifest['recording_ids']).filter_map(&lookup_id)
+          imported_folders = {}
+          raw_folders = manifest['folders'].is_a?(Hash) ? manifest['folders'] : {}
+          raw_folders.each do |fid, fdata|
+            next unless fdata.is_a?(Hash)
+            imported_folders[fid.to_s] = {
+              'title'         => fdata['title'].to_s,
+              'collapsed'     => !!fdata['collapsed'],
+              'recording_ids' => Array(fdata['recording_ids']).filter_map(&lookup_id)
+            }
+          end
+
+          ordered = Array(manifest['recording_ids']).filter_map do |rid|
+            s = rid.to_s.strip
+            imported_folders.key?(s) ? s : lookup_id.call(rid)
+          end
           unint_ordered = Array(manifest['unintegrated_ids']).filter_map(&lookup_id)
 
-          remaining = imported - ordered - unint_ordered
+          folder_children_all = imported_folders.values.flat_map { |f| Array(f['recording_ids']) }
+          remaining = imported - ordered - folder_children_all - unint_ordered
           unint_ordered += remaining
 
           target_wk_name = manifest['name'].to_s.strip
@@ -600,6 +628,7 @@ class RecordingsController < BaseController
             target_wk_name,
             recording_ids: ordered,
             unintegrated_ids: unint_ordered,
+            folders: imported_folders,
             unique: false,
             overwrite: (conflict_action == 'overwrite'),
             slug: target_wk_slug
@@ -1469,6 +1498,11 @@ class RecordingsController < BaseController
     slug = params[:walkthrough].to_s
     session.delete("last_recording_#{slug}") if session["last_recording_#{slug}"] == params[:id]
 
+    if request.xhr? || request.accept?('application/json') || request.media_type == 'application/json'
+      content_type :json
+      return { ok: true, id: params[:id] }.to_json
+    end
+
     wks  = RecordingService.load_walkthroughs
     if wks.key?(slug)
       redirect "/demo?walkthrough=#{slug}"
@@ -1490,7 +1524,7 @@ class RecordingsController < BaseController
     halt 400, { ok: false, error: 'Invalid order data' }.to_json unless ordered_ids.is_a?(Array)
 
     if RecordingService.respond_to?(:update_walkthrough_order)
-      RecordingService.update_walkthrough_order(walkthrough_slug, ordered_ids)
+      RecordingService.update_walkthrough_order(walkthrough_slug, ordered_ids, folders_map: data['folders'])
     elsif RecordingService.respond_to?(:reorder!)
       RecordingService.reorder!(ordered_ids)
     end
@@ -1530,6 +1564,30 @@ class RecordingsController < BaseController
     title = 'Step Note' if title.empty?
     id = RecordingService.create_markdown_step(slug, title: title)
     redirect "/demo?walkthrough=#{slug}&recording=#{id}"
+  end
+
+  post '/walkthroughs/:slug/folder' do
+    slug = params[:slug].to_s
+    title = params[:title].to_s.strip
+    title = 'New Folder' if title.empty?
+    id = RecordingService.create_folder_step(slug, title: title)
+    if request.xhr? || request.media_type == 'application/json'
+      content_type :json
+      return { ok: true, id: id, title: title }.to_json
+    end
+    redirect "/demo?walkthrough=#{slug}"
+  end
+
+  post '/walkthroughs/:slug/folder/:id/toggle' do
+    content_type :json
+    slug = params[:slug].to_s
+    id   = params[:id].to_s
+    halt 403, { ok: false, error: 'Invalid folder id' }.to_json unless RecordingService.valid_id?(id)
+    data = json_or_form_params
+    collapsed = data.key?('collapsed') ? %w[1 true yes on].include?(data['collapsed'].to_s.downcase) : nil
+    next_state = RecordingService.toggle_folder_collapsed(slug, id, collapsed: collapsed)
+    halt 404, { ok: false, error: 'Folder not found' }.to_json if next_state.nil?
+    { ok: true, id: id, collapsed: next_state }.to_json
   end
 
   get '/walkthroughs/:slug/images/inventory' do

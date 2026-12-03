@@ -274,6 +274,11 @@ hr {
   color: #be123c;
 }
 
+.step-badge-folder {
+  background: #fef3c7;
+  color: #b45309;
+}
+
 .status-badge-done {
   background: #dcfce7;
   color: #15803d;

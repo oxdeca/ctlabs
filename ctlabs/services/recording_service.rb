@@ -958,6 +958,23 @@ class RecordingService
     unique_step_id(base, walkthrough: walkthrough)
   end
 
+  def self.new_folder_id(label_or_title = 'folder', walkthrough: nil)
+    slug = title_slug(label_or_title, 'folder')
+    base = slug.start_with?('fld_') ? slug : "fld_#{slug}"
+    existing = {}
+    if walkthrough && !walkthrough.to_s.empty?
+      _, entry = walkthrough_entry(walkthrough)
+      existing = entry['folders'].is_a?(Hash) ? entry['folders'] : {}
+    end
+    candidate = base
+    idx = 1
+    while existing.key?(candidate) || step_id_exists?(candidate, walkthrough: walkthrough)
+      candidate = "#{base}_#{idx}"
+      idx += 1
+    end
+    candidate
+  end
+
   def self.all_disk_files(slug = nil)
     cur_dir = ensure_dir
     patterns = if slug
@@ -1279,6 +1296,30 @@ class RecordingService
   end
 
   def self.delete(id)
+    id_str = id.to_s
+    # Check if id is a folder across walkthroughs; if so, ungroup its children to top-level
+    wks = load_walkthroughs
+    folder_deleted = false
+    wks.each do |slug, entry|
+      folders = entry['folders'].is_a?(Hash) ? entry['folders'] : {}
+      next unless folders.key?(id_str)
+      fdata = folders.delete(id_str) || {}
+      children = Array(fdata['recording_ids']).map(&:to_s)
+      r_ids = Array(entry['recording_ids']).map(&:to_s)
+      idx = r_ids.index(id_str)
+      if idx
+        r_ids[idx, 1] = children
+      else
+        r_ids -= [id_str]
+      end
+      entry['recording_ids'] = r_ids.uniq
+      entry['folders'] = folders
+      save_walkthrough(slug, entry)
+      RecordingGitService.commit("Delete folder '#{id_str}' in '#{slug}'", files: [File.join(walkthrough_dir(slug), MANIFEST)], slug: slug) rescue nil
+      folder_deleted = true
+    end
+    return true if folder_deleted
+
     path = path_for(id)
     return false unless path
     fdir = File.dirname(path)
@@ -1296,13 +1337,23 @@ class RecordingService
     changed = false
     wks.each_value do |entry|
       current = Array(entry['recording_ids']).map(&:to_s)
-      if current.include?(id.to_s)
-        entry['recording_ids'] = current - [id.to_s]
+      if current.include?(id_str)
+        entry['recording_ids'] = current - [id_str]
         changed = true
       end
+      if entry['folders'].is_a?(Hash)
+        entry['folders'].each_value do |fdata|
+          next unless fdata.is_a?(Hash) && fdata['recording_ids'].is_a?(Array)
+          f_recs = fdata['recording_ids'].map(&:to_s)
+          if f_recs.include?(id_str)
+            fdata['recording_ids'] = f_recs - [id_str]
+            changed = true
+          end
+        end
+      end
       unintegrated = (Array(entry['unintegrated_ids']) + Array(entry['excluded_ids'])).map(&:to_s)
-      if unintegrated.include?(id.to_s)
-        entry['unintegrated_ids'] = unintegrated - [id.to_s]
+      if unintegrated.include?(id_str)
+        entry['unintegrated_ids'] = unintegrated - [id_str]
         entry.delete('excluded_ids')
         changed = true
       end
@@ -1921,17 +1972,30 @@ class RecordingService
     clean_title = new_title.to_s.strip
     return { ok: false, error: 'Title cannot be empty' } if clean_title.empty?
 
+    # Check if old_id is a folder in any walkthrough set
+    wks = load_walkthroughs rescue {}
+    wks.each do |w_slug, entry|
+      next unless walkthrough.to_s.strip.empty? || walkthrough.to_s == w_slug
+      folders = entry['folders'].is_a?(Hash) ? entry['folders'] : {}
+      if folders.key?(old_id)
+        folders[old_id]['title'] = clean_title
+        save_walkthrough(w_slug, entry)
+        RecordingGitService.commit("Rename folder '#{old_id}' to '#{clean_title}'", files: [File.join(walkthrough_dir(w_slug), MANIFEST)], slug: w_slug) rescue nil
+        return { ok: true, old_id: old_id, id: old_id, title: clean_title }
+      end
+    end
+
     old_path = path_for(old_id)
     return { ok: false, error: 'Recording not found' } unless old_path && File.file?(old_path)
 
     # Resolve target walkthrough slug
     slug = walkthrough.to_s.strip
     if slug.empty?
-      wks = load_walkthroughs rescue {}
       wks.each do |w_slug, entry|
         r_ids = Array(entry['recording_ids']).map(&:to_s)
         u_ids = Array(entry['unintegrated_ids']).map(&:to_s)
-        if r_ids.include?(old_id) || u_ids.include?(old_id)
+        f_ids = entry['folders'].is_a?(Hash) ? entry['folders'].values.flat_map { |f| Array(f['recording_ids']).map(&:to_s) } : []
+        if r_ids.include?(old_id) || u_ids.include?(old_id) || f_ids.include?(old_id)
           slug = w_slug
           break
         end
@@ -1985,6 +2049,13 @@ class RecordingService
         if entry['unintegrated_ids'].is_a?(Array) && entry['unintegrated_ids'].include?(old_id)
           entry['unintegrated_ids'] = entry['unintegrated_ids'].map { |x| x == old_id ? new_id : x }
           changed = true
+        end
+        if entry['folders'].is_a?(Hash)
+          entry['folders'].each_value do |fdata|
+            next unless fdata.is_a?(Hash) && fdata['recording_ids'].is_a?(Array) && fdata['recording_ids'].include?(old_id)
+            fdata['recording_ids'] = fdata['recording_ids'].map { |x| x == old_id ? new_id : x }
+            changed = true
+          end
         end
         if changed
           save_walkthrough(w_slug, entry)
@@ -2168,6 +2239,69 @@ class RecordingService
     add_to_walkthrough(slug, [id])
     RecordingGitService.commit("Create note '#{clean_title}' (#{id}) in '#{slug}'", files: [path, meta_file, File.join(target_dir, MANIFEST)], slug: slug) rescue nil
     id
+  end
+
+  def self.create_folder_step(slug, title: 'New Folder')
+    clean_title = title.to_s.strip
+    clean_title = 'New Folder' if clean_title.empty?
+    key, entry = walkthrough_entry(slug)
+    id = new_folder_id(clean_title, walkthrough: key)
+    entry['folders'] = {} unless entry['folders'].is_a?(Hash)
+    entry['folders'][id] = {
+      'title'         => clean_title,
+      'collapsed'     => false,
+      'recording_ids' => []
+    }
+    entry['recording_ids'] = Array(entry['recording_ids']).map(&:to_s)
+    entry['recording_ids'] << id unless entry['recording_ids'].include?(id)
+    save_walkthrough(key, entry)
+    RecordingGitService.commit("Create folder '#{clean_title}' (#{id}) in '#{key}'", files: [File.join(walkthrough_dir(key), MANIFEST)], slug: key) rescue nil
+    id
+  end
+
+  def self.toggle_folder_collapsed(slug, folder_id, collapsed: nil)
+    key, entry = walkthrough_entry(slug)
+    folders = entry['folders'].is_a?(Hash) ? entry['folders'] : {}
+    fdata = folders[folder_id.to_s]
+    return nil unless fdata.is_a?(Hash)
+    next_state = collapsed.nil? ? !fdata['collapsed'] : !!collapsed
+    fdata['collapsed'] = next_state
+    save_walkthrough(key, entry)
+    next_state
+  end
+
+  def self.normalize_folders(raw_folders)
+    return {} unless raw_folders.is_a?(Hash)
+    out = {}
+    raw_folders.each do |fid, fdata|
+      next unless fdata.is_a?(Hash)
+      f_title = fdata['title'].to_s.strip
+      f_title = 'Folder' if f_title.empty?
+      out[fid.to_s] = {
+        'title'         => f_title,
+        'collapsed'     => !!fdata['collapsed'],
+        'recording_ids' => Array(fdata['recording_ids']).map(&:to_s).uniq
+      }
+    end
+    out
+  end
+
+  def self.folder_child_ids(entry)
+    return [] unless entry.is_a?(Hash) && entry['folders'].is_a?(Hash)
+    entry['folders'].values.flat_map { |f| f.is_a?(Hash) ? Array(f['recording_ids']).map(&:to_s) : [] }.uniq
+  end
+
+  def self.step_count_for_entry(entry)
+    return 0 unless entry.is_a?(Hash)
+    folders = entry['folders'].is_a?(Hash) ? entry['folders'] : {}
+    top_ids = Array(entry['recording_ids']).map(&:to_s)
+    top_ids.sum do |id|
+      if folders.key?(id)
+        Array(folders[id]['recording_ids']).size
+      else
+        1
+      end
+    end
   end
 
   def self.read_content(id)
@@ -2360,7 +2494,8 @@ class RecordingService
               'name'             => parsed['name'].to_s,
               'created_at'       => parsed['created_at'] || File.mtime(manifest_file).to_f,
               'recording_ids'    => Array(parsed['recording_ids']).map(&:to_s),
-              'unintegrated_ids' => Array(parsed['unintegrated_ids']).map(&:to_s)
+              'unintegrated_ids' => Array(parsed['unintegrated_ids']).map(&:to_s),
+              'folders'          => normalize_folders(parsed['folders'])
             }
           end
         rescue StandardError
@@ -2380,10 +2515,10 @@ class RecordingService
       end
     end
 
-    # Auto-adopt any files sitting in DIR/<slug> that aren't listed in recording_ids or unintegrated_ids
+    # Auto-adopt any files sitting in DIR/<slug> that aren't listed in recording_ids, folders, or unintegrated_ids
     data.each do |slug, entry|
       disk_ids = all_disk_files(slug).map { |f| File.basename(f, File.extname(f)) }
-      known = (Array(entry['recording_ids']) + Array(entry['unintegrated_ids'])).map(&:to_s)
+      known = (Array(entry['recording_ids']) + folder_child_ids(entry) + Array(entry['unintegrated_ids'])).map(&:to_s)
       unclaimed = disk_ids - known
       if unclaimed.any?
         entry['unintegrated_ids'] = (Array(entry['unintegrated_ids']).map(&:to_s) + unclaimed).uniq
@@ -2410,12 +2545,15 @@ class RecordingService
     dir = walkthrough_dir(slug)
     FileUtils.mkdir_p(dir)
     manifest_file = File.join(dir, MANIFEST)
+    folders = normalize_folders(entry['folders'])
+    active_ids = Array(entry['recording_ids']).map(&:to_s) + folders.values.flat_map { |f| Array(f['recording_ids']).map(&:to_s) }
     cleaned = {
       'name'             => entry['name'].to_s,
       'created_at'       => entry['created_at'] || Time.now.to_f,
       'recording_ids'    => Array(entry['recording_ids']).map(&:to_s),
-      'unintegrated_ids' => (Array(entry['unintegrated_ids']) + Array(entry['excluded_ids'])).map(&:to_s).uniq - Array(entry['recording_ids']).map(&:to_s)
+      'unintegrated_ids' => (Array(entry['unintegrated_ids']) + Array(entry['excluded_ids'])).map(&:to_s).uniq - active_ids
     }
+    cleaned['folders'] = folders unless folders.empty?
     File.write(manifest_file, JSON.pretty_generate(cleaned))
   end
 
@@ -2461,7 +2599,7 @@ class RecordingService
     [key, entry['name'].to_s]
   end
 
-  def self.create_walkthrough(name, recording_ids: [], unintegrated_ids: [], unique: false, overwrite: false, slug: nil)
+  def self.create_walkthrough(name, recording_ids: [], unintegrated_ids: [], folders: nil, unique: false, overwrite: false, slug: nil)
     wks   = load_walkthroughs
     clean = name.to_s.strip[0, NAME_MAX]
     clean = 'New Walkthrough' if clean.empty?
@@ -2478,8 +2616,10 @@ class RecordingService
       end
     end
 
-    recs   = Array(recording_ids).map(&:to_s).uniq
-    unints = (Array(unintegrated_ids).map(&:to_s) - recs).uniq
+    recs       = Array(recording_ids).map(&:to_s).uniq
+    norm_flds  = normalize_folders(folders)
+    all_active = recs + norm_flds.values.flat_map { |f| Array(f['recording_ids']).map(&:to_s) }
+    unints     = (Array(unintegrated_ids).map(&:to_s) - all_active).uniq
 
     wk_dir = walkthrough_dir(base)
     FileUtils.mkdir_p(wk_dir)
@@ -2489,6 +2629,7 @@ class RecordingService
       'name'             => clean,
       'recording_ids'    => recs,
       'unintegrated_ids' => unints,
+      'folders'          => norm_flds,
       'created_at'       => (overwrite && wks[base] && wks[base]['created_at']) || Time.now.to_f
     }
     save_walkthrough(base, entry)
@@ -2542,33 +2683,45 @@ class RecordingService
     wks = load_walkthroughs
     key, wk, = walkthrough_entry(slug, wks)
     allowed_ids = Array(wk['recording_ids']).map(&:to_s)
-
-    all_recs = all_disk_files(key)
-                  .filter_map { |path| meta(path) }
-                  .sort_by { |m| [m[:created_at], m[:id]] }
-                  .reverse
-    recs_map = all_recs.map { |r| [r[:id], r] }.to_h
-
-    allowed_ids.filter_map do |id|
-      recs_map[id] || (path = path_for(id); path ? meta(path) : nil)
-    end
+    resolve_entry_items(key, wk, allowed_ids)
   end
 
   # Returns recordings that belong to this walkthrough set but are not integrated as steps.
   def self.list_unintegrated_for_walkthrough(slug = 'default')
     wks = load_walkthroughs
     key, wk, = walkthrough_entry(slug, wks)
-    step_ids = Array(wk['recording_ids']).map(&:to_s)
+    step_ids = Array(wk['recording_ids']).map(&:to_s) + folder_child_ids(wk)
     unint_ids = (Array(wk['unintegrated_ids']) + Array(wk['excluded_ids'])).map(&:to_s).uniq - step_ids
+    resolve_entry_items(key, wk, unint_ids)
+  end
 
+  def self.resolve_entry_items(key, wk, ids)
+    folders = wk['folders'].is_a?(Hash) ? wk['folders'] : {}
     all_recs = all_disk_files(key)
                   .filter_map { |path| meta(path) }
                   .sort_by { |m| [m[:created_at], m[:id]] }
                   .reverse
     recs_map = all_recs.map { |r| [r[:id], r] }.to_h
 
-    unint_ids.filter_map do |id|
-      recs_map[id] || (path = path_for(id); path ? meta(path) : nil)
+    resolve_rec = lambda do |rid|
+      recs_map[rid] || (p = path_for(rid); p ? meta(p) : nil)
+    end
+
+    Array(ids).filter_map do |id|
+      if folders.key?(id)
+        fdata = folders[id] || {}
+        child_ids = Array(fdata['recording_ids']).map(&:to_s)
+        {
+          id:         id,
+          type:       :folder,
+          title:      fdata['title'].to_s.strip.empty? ? 'Folder' : fdata['title'].to_s.strip,
+          collapsed:  !!fdata['collapsed'],
+          children:   child_ids.filter_map(&resolve_rec),
+          created_at: Time.now
+        }
+      else
+        resolve_rec.call(id)
+      end
     end
   end
 
@@ -2582,7 +2735,7 @@ class RecordingService
     wks = walkthroughs || load_walkthroughs
     member_ids = {}
     wks.each_value do |entry|
-      (Array(entry['recording_ids']) + Array(entry['unintegrated_ids']) + Array(entry['excluded_ids'])).each do |id|
+      (Array(entry['recording_ids']) + folder_child_ids(entry) + Array(entry['unintegrated_ids']) + Array(entry['excluded_ids'])).each do |id|
         member_ids[id.to_s] = true
       end
     end
@@ -2616,24 +2769,56 @@ class RecordingService
     true
   end
 
-  def self.update_walkthrough_order(slug, ordered_ids)
+  def self.update_walkthrough_order(slug, ordered_ids, folders_map: nil)
     key, entry, wks = walkthrough_entry(slug)
     ordered = Array(ordered_ids).map(&:to_s)
 
+    existing_folders = entry['folders'].is_a?(Hash) ? entry['folders'] : {}
+    if folders_map.is_a?(Hash)
+      updated_folders = {}
+      (existing_folders.keys + folders_map.keys.map(&:to_s)).uniq.each do |id|
+        next unless existing_folders.key?(id) || folders_map.key?(id)
+        prev = existing_folders[id].is_a?(Hash) ? existing_folders[id] : {}
+        raw_val = folders_map[id]
+        child_ids = if raw_val.is_a?(Hash)
+                      Array(raw_val['recording_ids'] || raw_val[:recording_ids]).map(&:to_s)
+                    elsif raw_val.is_a?(Array)
+                      raw_val.map(&:to_s)
+                    else
+                      Array(prev['recording_ids']).map(&:to_s)
+                    end
+        f_title = (raw_val.is_a?(Hash) && raw_val['title']) ? raw_val['title'].to_s : (prev['title'] || 'Folder')
+        f_collapsed = (raw_val.is_a?(Hash) && !raw_val['collapsed'].nil?) ? !!raw_val['collapsed'] : !!prev['collapsed']
+        updated_folders[id] = {
+          'title'         => f_title,
+          'collapsed'     => f_collapsed,
+          'recording_ids' => child_ids.uniq
+        }
+      end
+      entry['folders'] = updated_folders
+    end
+
+    all_active = (ordered + folder_child_ids(entry)).uniq
+
     wks.each do |k, other_entry|
       next if k == key
-      other_entry['recording_ids'] = Array(other_entry['recording_ids']).map(&:to_s) - ordered
-      other_entry['unintegrated_ids'] = (Array(other_entry['unintegrated_ids']) + Array(other_entry['excluded_ids'])).map(&:to_s) - ordered
+      other_entry['recording_ids'] = Array(other_entry['recording_ids']).map(&:to_s) - all_active
+      if other_entry['folders'].is_a?(Hash)
+        other_entry['folders'].each_value do |fdata|
+          fdata['recording_ids'] = Array(fdata['recording_ids']).map(&:to_s) - all_active if fdata.is_a?(Hash)
+        end
+      end
+      other_entry['unintegrated_ids'] = (Array(other_entry['unintegrated_ids']) + Array(other_entry['excluded_ids'])).map(&:to_s) - all_active
       other_entry.delete('excluded_ids')
       save_walkthrough(k, other_entry)
     end
 
-    current = Array(entry['recording_ids']).map(&:to_s)
-    removed = current - ordered
+    previous_active = (Array(entry['recording_ids']).map(&:to_s) + existing_folders.values.flat_map { |f| Array(f['recording_ids']).map(&:to_s) }).uniq
+    removed = previous_active - all_active
 
     entry['recording_ids'] = ordered
     unint = (Array(entry['unintegrated_ids']) + Array(entry['excluded_ids'])).map(&:to_s)
-    entry['unintegrated_ids'] = (unint + removed).uniq - ordered
+    entry['unintegrated_ids'] = (unint + removed).uniq - all_active
     entry.delete('excluded_ids')
 
     save_walkthrough(key, entry)
@@ -2647,9 +2832,15 @@ class RecordingService
     current = Array(entry['recording_ids']).map(&:to_s)
     remaining = order.nil? ? (current - [id]) : (Array(order).map(&:to_s) - [id])
     entry['recording_ids'] = remaining
+    if entry['folders'].is_a?(Hash)
+      entry['folders'].each_value do |fdata|
+        fdata['recording_ids'] = Array(fdata['recording_ids']).map(&:to_s) - [id] if fdata.is_a?(Hash)
+      end
+    end
 
+    all_active = (remaining + folder_child_ids(entry)).uniq
     unint = (Array(entry['unintegrated_ids']) + Array(entry['excluded_ids'])).map(&:to_s)
-    entry['unintegrated_ids'] = (unint + [id]).uniq - remaining
+    entry['unintegrated_ids'] = (unint + [id]).uniq - all_active
     entry.delete('excluded_ids')
 
     save_walkthrough(key, entry)
@@ -3159,22 +3350,39 @@ class RecordingService
     doc = []
     set_title = bundle[:name].to_s.strip
     set_title = bundle[:slug] if set_title.empty?
+    total_playable_steps = steps.sum { |s| s[:type] == :folder ? Array(s[:children]).size : 1 }
 
     doc << "# Walkthrough: #{set_title}\n"
-    doc << "**Set:** `#{bundle[:slug]}` &nbsp;|&nbsp; **Total Steps:** #{steps.size} &nbsp;|&nbsp; **Exported:** #{Time.now.strftime('%Y-%m-%d %H:%M')}\n"
+    doc << "**Set:** `#{bundle[:slug]}` &nbsp;|&nbsp; **Total Steps:** #{total_playable_steps} &nbsp;|&nbsp; **Exported:** #{Time.now.strftime('%Y-%m-%d %H:%M')}\n"
     doc << "---\n"
     doc << "## Table of Contents\n"
 
+    step_type_label = lambda do |s|
+      case s[:type]
+      when :markdown then 'Markdown Note'
+      when :cast     then "Terminal (#{s[:node] || 'Console'})"
+      when :video    then 'Screen Recording'
+      when :folder   then 'Folder'
+      else s[:type].to_s.capitalize
+      end
+    end
+
     steps.each_with_index do |step, idx|
       num = idx + 1
-      t_label = case step[:type]
-                when :markdown then 'Markdown Note'
-                when :cast     then "Terminal (#{step[:node] || 'Console'})"
-                when :video    then 'Screen Recording'
-                else step[:type].to_s.capitalize
-                end
-      status_part = step[:status] && step[:status] != 'none' ? " &nbsp;[Status: #{step[:status].capitalize}]" : ""
-      doc << "#{num}. [Step #{num}: #{step[:title]}](#step-#{num}) *(#{t_label}#{status_part})*"
+      if step[:type] == :folder
+        children = Array(step[:children])
+        doc << "#{num}. [#{num} #{step[:title]}](#step-#{num}) *(Folder — #{children.size} #{children.size == 1 ? 'substep' : 'substeps'})*"
+        children.each_with_index do |child, cidx|
+          sub_num = "#{num}.#{cidx + 1}"
+          c_label = step_type_label.call(child)
+          c_status = child[:status] && child[:status] != 'none' ? " &nbsp;[Status: #{child[:status].capitalize}]" : ""
+          doc << "   - [#{sub_num} #{child[:title]}](#step-#{num}-#{cidx + 1}) *(#{c_label}#{c_status})*"
+        end
+      else
+        t_label = step_type_label.call(step)
+        status_part = step[:status] && step[:status] != 'none' ? " &nbsp;[Status: #{step[:status].capitalize}]" : ""
+        doc << "#{num}. [Step #{num}: #{step[:title]}](#step-#{num}) *(#{t_label}#{status_part})*"
+      end
     end
 
     if unint.any?
@@ -3193,16 +3401,10 @@ class RecordingService
     doc << "\n<div style=\"page-break-before: always;\"></div>\n"
 
     # Render each active step in order
-    steps.each_with_index do |step, idx|
-      num = idx + 1
-      doc << "# Step #{num}: #{step[:title]} {#step-#{num}}\n"
+    render_step_section = lambda do |step, heading_prefix, anchor_id, heading_level: '#'|
+      doc << "#{heading_level} #{heading_prefix} #{step[:title]} {##{anchor_id}}\n"
 
-      type_badge_label = case step[:type]
-                         when :markdown then 'Markdown Note'
-                         when :cast     then "Terminal (#{step[:node] || 'Console'})"
-                         when :video    then 'Screen Recording'
-                         else step[:type].to_s.capitalize
-                         end
+      type_badge_label = step_type_label.call(step)
       status_badge = if step[:status] && step[:status] != 'none'
                        "&nbsp;|&nbsp; <strong>Status:</strong> <span class=\"status-badge-#{step[:status]}\">#{step[:status].capitalize}</span>"
                      else
@@ -3245,6 +3447,25 @@ class RecordingService
       end
 
       doc << "\n<div style=\"page-break-before: always;\"></div>\n"
+    end
+
+    steps.each_with_index do |step, idx|
+      num = idx + 1
+      if step[:type] == :folder
+        children = Array(step[:children])
+        doc << "# #{num} #{step[:title]} {#step-#{num}}\n"
+        doc << "<div class=\"step-meta-badge\"><span class=\"step-badge step-badge-folder\">Folder &mdash; #{children.size} #{children.size == 1 ? 'substep' : 'substeps'}</span></div>\n"
+        if children.empty?
+          doc << "> *This folder has no steps.*\n"
+          doc << "\n<div style=\"page-break-before: always;\"></div>\n"
+        else
+          children.each_with_index do |child, cidx|
+            render_step_section.call(child, "#{num}.#{cidx + 1}", "step-#{num}-#{cidx + 1}", heading_level: '##')
+          end
+        end
+      else
+        render_step_section.call(step, "Step #{num}:", "step-#{num}", heading_level: '#')
+      end
     end
 
     # Render unintegrated notes as an appendix if any
