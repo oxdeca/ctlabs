@@ -245,7 +245,14 @@
     applyImageModalTransform();
   }
 
+  function dismissImageContextMenus() {
+    hideImageContextMenu();
+    if (typeof window.hideImageContextMenu === 'function') window.hideImageContextMenu();
+  }
+  window.dismissImageContextMenus = dismissImageContextMenus;
+
   function fitImageModalToView() {
+    dismissImageContextMenus();
     if (!imageModalStage || !imageModalImg) return;
     const cw = imageModalStage.clientWidth;
     const ch = imageModalStage.clientHeight;
@@ -265,6 +272,7 @@
   }
 
   function resetImageModalZoom() {
+    dismissImageContextMenus();
     if (!imageModalStage || !imageModalImg) return;
     const cw = imageModalStage.clientWidth;
     const ch = imageModalStage.clientHeight;
@@ -280,6 +288,7 @@
   }
 
   function zoomImageModalAt(clientX, clientY, factor) {
+    dismissImageContextMenus();
     if (!imageModalStage || !imageModalImg) return;
     const rect = imageModalStage.getBoundingClientRect();
     const cx = clientX - rect.left;
@@ -400,8 +409,7 @@
   }
 
   function openImageModal(src, alt, title) {
-    hideImageContextMenu();
-    if (typeof window.hideImageContextMenu === 'function') window.hideImageContextMenu();
+    dismissImageContextMenus();
     if (!imageModal || !imageModalImg) return;
     imageModalImg.src = src;
     imageModalImg.alt = alt || '';
@@ -467,8 +475,7 @@
   }
 
   function closeImageModal() {
-    hideImageContextMenu();
-    if (typeof window.hideImageContextMenu === 'function') window.hideImageContextMenu();
+    dismissImageContextMenus();
     if (!imageModal) return;
     imageModal.style.display = 'none';
     if (imageModalImg) {

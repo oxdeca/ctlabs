@@ -4096,7 +4096,13 @@
     }, 35);
   }
 
+  function dismissPreviewContextMenus() {
+    if (typeof window.dismissImageContextMenus === 'function') window.dismissImageContextMenus();
+    if (typeof window.hideImageContextMenu === 'function') window.hideImageContextMenu();
+  }
+
   function resetGraphvizView() {
+    dismissPreviewContextMenus();
     mdGraphvizScale = 1;
     if (mdGraphvizPreview && mdGraphvizPreviewImg) {
       const nw = mdGraphvizPreviewImg.naturalWidth || 0;
@@ -4111,6 +4117,7 @@
   }
 
   function fitGraphvizToView() {
+    dismissPreviewContextMenus();
     if (!mdGraphvizPreview || !mdGraphvizPreviewImg) return;
     const nw = mdGraphvizPreviewImg.naturalWidth;
     const nh = mdGraphvizPreviewImg.naturalHeight;
@@ -4128,6 +4135,7 @@
   }
 
   function zoomGraphvizAt(clientX, clientY, factor) {
+    dismissPreviewContextMenus();
     if (!mdGraphvizPreview || !mdGraphvizPreviewImg) return;
     const rect = mdGraphvizPreview.getBoundingClientRect();
     const cx = clientX - rect.left;

@@ -85,15 +85,18 @@
   const imageContextCopyUrl = document.getElementById('image-context-copy-url');
 
   let activeContextTarget = null;
+  let activeContextOpenRect = null;
 
   function hideImageContextMenu() {
     if (imageContextMenu) imageContextMenu.style.display = 'none';
     activeContextTarget = null;
+    activeContextOpenRect = null;
   }
 
   function openImageContextMenu(e, img) {
     if (!imageContextMenu || !img) return;
     activeContextTarget = img;
+    activeContextOpenRect = img.getBoundingClientRect();
 
     const src = img.src || img.getAttribute('src') || '';
     const alt = img.alt || img.getAttribute('alt') || '';
@@ -229,6 +232,19 @@
       hideImageContextMenu();
     }
   });
+
+  document.addEventListener('scroll', (e) => {
+    if (!imageContextMenu || imageContextMenu.style.display === 'none') return;
+    if (imageContextMenu.contains(e.target)) return;
+    if (!activeContextTarget || !activeContextOpenRect || !document.contains(activeContextTarget)) {
+      hideImageContextMenu();
+      return;
+    }
+    const cur = activeContextTarget.getBoundingClientRect();
+    if (Math.abs(cur.top - activeContextOpenRect.top) > 24 || Math.abs(cur.left - activeContextOpenRect.left) > 24) {
+      hideImageContextMenu();
+    }
+  }, true);
 
   window.addEventListener('blur', hideImageContextMenu);
   window.addEventListener('resize', () => {
