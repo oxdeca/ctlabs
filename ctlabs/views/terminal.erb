@@ -540,6 +540,18 @@
             <i class="fas fa-video"></i> Session Recording
           </div>
           <div class="setting-group" style="margin-bottom: 8px;">
+            <label for="rec-walkthrough-settings-select">Step-Set:</label>
+            <select id="rec-walkthrough-settings-select" title="Target walkthrough step-set for recordings">
+              <% if @walkthroughs && !@walkthroughs.empty? %>
+                <% @walkthroughs.each do |slug, wk| %>
+                  <option value="<%= ERB::Util.html_escape(slug.to_s) %>"><%= ERB::Util.html_escape((wk.is_a?(Hash) && wk['name']) ? wk['name'].to_s : slug.to_s) %></option>
+                <% end %>
+              <% else %>
+                <option value="">Walkthrough 1 (auto)</option>
+              <% end %>
+            </select>
+          </div>
+          <div class="setting-group" style="margin-bottom: 8px;">
             <label for="max-len-select">Max Length:</label>
             <select id="max-len-select">
               <option value="60">1 Minute</option>
@@ -3914,6 +3926,82 @@
       let idleTimeout = null;
       let maxRecordingTimeout = null;
 
+      const recWalkthroughSettingsSelect = document.getElementById('rec-walkthrough-settings-select');
+      const serverActiveWalkthrough = '<%= ERB::Util.html_escape(@active_walkthrough.to_s) %>';
+
+      function updateRecButtonTitle() {
+        if (!recBtn || !recWalkthroughSettingsSelect) return;
+        const opt = recWalkthroughSettingsSelect.options[recWalkthroughSettingsSelect.selectedIndex];
+        const setName = opt ? opt.textContent.trim() : '';
+        recBtn.title = setName
+          ? `Record terminal output → ${setName}`
+          : 'Record terminal output as ASCII (asciicast)';
+      }
+
+      function syncWalkthroughSelect(targetVal, persist = true) {
+        if (!recWalkthroughSettingsSelect) return;
+        let resolved = targetVal;
+        const hasOpt = resolved && Array.from(recWalkthroughSettingsSelect.options).some(o => o.value === resolved);
+        if (hasOpt) {
+          recWalkthroughSettingsSelect.value = resolved;
+        } else if (recWalkthroughSettingsSelect.options.length > 0) {
+          resolved = recWalkthroughSettingsSelect.options[0].value;
+          recWalkthroughSettingsSelect.value = resolved;
+        }
+        if (persist && resolved) {
+          try { localStorage.setItem('ctlabs_active_walkthrough', resolved); } catch (e) {}
+        }
+        updateRecButtonTitle();
+      }
+
+      function initWalkthroughSelect() {
+        let initial = '';
+        try { initial = localStorage.getItem('ctlabs_active_walkthrough') || ''; } catch (e) {}
+        if (!initial) initial = serverActiveWalkthrough;
+        syncWalkthroughSelect(initial, false);
+      }
+
+      function refreshWalkthroughSelect() {
+        if (recording) return;
+        fetch('/terminal/' + encodeURIComponent(nodeName) + '/walkthroughs', { credentials: 'same-origin' })
+          .then(r => r.ok ? r.json() : null)
+          .then(data => {
+            if (!data || !Array.isArray(data.walkthroughs) || !recWalkthroughSettingsSelect) return;
+            let current = recWalkthroughSettingsSelect.value;
+            try { current = localStorage.getItem('ctlabs_active_walkthrough') || current; } catch (e) {}
+            if (!current) current = data.active || '';
+            recWalkthroughSettingsSelect.innerHTML = '';
+            if (data.walkthroughs.length === 0) {
+              const opt = document.createElement('option');
+              opt.value = '';
+              opt.textContent = 'Walkthrough 1 (auto)';
+              recWalkthroughSettingsSelect.appendChild(opt);
+            } else {
+              data.walkthroughs.forEach(wk => {
+                const opt = document.createElement('option');
+                opt.value = wk.slug;
+                opt.textContent = wk.name || wk.slug;
+                recWalkthroughSettingsSelect.appendChild(opt);
+              });
+            }
+            syncWalkthroughSelect(current, false);
+          })
+          .catch(() => {});
+      }
+
+      initWalkthroughSelect();
+      if (recWalkthroughSettingsSelect) {
+        recWalkthroughSettingsSelect.addEventListener('focus', refreshWalkthroughSelect);
+        recWalkthroughSettingsSelect.addEventListener('change', () => {
+          syncWalkthroughSelect(recWalkthroughSettingsSelect.value, true);
+        });
+      }
+      window.addEventListener('storage', (e) => {
+        if (e.key === 'ctlabs_active_walkthrough' && !recording) {
+          syncWalkthroughSelect(e.newValue || '', false);
+        }
+      });
+
       function recNow() {
         return (performance.now() - recStartTime) / 1000.0;
       }
@@ -3937,6 +4025,7 @@
         recLabel.textContent = 'REC';
         recBtn.firstElementChild.className = 'fas fa-circle';
         if (recTimer) recTimer.style.display = 'none';
+        if (recWalkthroughSettingsSelect) recWalkthroughSettingsSelect.disabled = false;
 
         const tabRecDot = document.getElementById('settings-tab-rec-dot');
         if (tabRecDot) tabRecDot.style.display = 'none';
@@ -3947,13 +4036,31 @@
         const fname = 'term_' + nodeName.replace(/[^a-zA-Z0-9]/g, '_') + '_' + Date.now() + '.cast';
         form.append('file', blob, fname);
         form.append('node', nodeName);
-        try {
-          const activeWalkthrough = localStorage.getItem('ctlabs_active_walkthrough');
-          if (activeWalkthrough) {
-            form.append('walkthrough', activeWalkthrough);
-          }
-        } catch (e) {}
+        let selectedWalkthrough = recWalkthroughSettingsSelect ? recWalkthroughSettingsSelect.value : '';
+        if (!selectedWalkthrough) {
+          try { selectedWalkthrough = localStorage.getItem('ctlabs_active_walkthrough') || ''; } catch (e) {}
+        }
+        if (selectedWalkthrough) {
+          form.append('walkthrough', selectedWalkthrough);
+        }
         fetch('/recordings/upload', { method: 'POST', body: form, credentials: 'same-origin' })
+          .then(r => r.ok ? r.json() : null)
+          .then(data => {
+            if (data && data.ok && data.walkthrough) {
+              refreshWalkthroughSelect();
+              syncWalkthroughSelect(data.walkthrough, true);
+              if (!recording && recLabel) {
+                recLabel.textContent = 'SAVED';
+                recBtn.style.borderColor = '#10b981';
+                setTimeout(() => {
+                  if (!recording) {
+                    recLabel.textContent = 'REC';
+                    recBtn.style.borderColor = '#475569';
+                  }
+                }, 1800);
+              }
+            }
+          })
           .catch(() => {});
       };
 
@@ -3997,6 +4104,7 @@
             }
 
             recording = true;
+            if (recWalkthroughSettingsSelect) recWalkthroughSettingsSelect.disabled = true;
             const tabRecDot = document.getElementById('settings-tab-rec-dot');
             if (tabRecDot) tabRecDot.style.display = 'inline-block';
             recBtn.style.borderColor = '#ef4444';

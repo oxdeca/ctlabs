@@ -30,8 +30,17 @@ class TerminalController < BaseController
     else
       @node_name = params[:node_name]
       @is_controller = TerminalService.is_controller?(@node_name)
+      @walkthroughs = defined?(RecordingService) ? (RecordingService.load_walkthroughs rescue {}) : {}
+      @active_walkthrough = session[:walkthrough].to_s
       erb :terminal, layout: false
     end
+  end
+
+  get '/terminal/:node_name/walkthroughs' do
+    content_type :json
+    wks = defined?(RecordingService) ? (RecordingService.load_walkthroughs rescue {}) : {}
+    list = wks.map { |slug, wk| { slug: slug.to_s, name: (wk.is_a?(Hash) && wk['name']) ? wk['name'].to_s : slug.to_s } }
+    { walkthroughs: list, active: session[:walkthrough].to_s }.to_json
   end
 
   get '/terminal/:node_name/sessions' do
