@@ -116,6 +116,11 @@
   background: rgba(30, 41, 59, 0.9) !important;
   border-left-color: #f59e0b !important;
 }
+.folder-header.active {
+  background: linear-gradient(90deg, rgba(245, 158, 11, 0.22) 0%, rgba(245, 158, 11, 0.06) 100%) !important;
+  border-left-color: #f59e0b !important;
+  box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.3);
+}
 .folder-header.folder-drop-target {
   background: rgba(56, 189, 248, 0.18) !important;
   border-left-color: #38bdf8 !important;

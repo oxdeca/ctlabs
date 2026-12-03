@@ -49,7 +49,9 @@ class RecordingsController < BaseController
     path = File.join(target_dir, "#{id}#{RecordingService::EXT}")
     FileUtils.cp(f[:tempfile].path, path)
 
-    RecordingService.add_to_walkthrough(target_slug, [id])
+    after_id = params[:after_id].to_s.strip
+    after_id = session["last_recording_#{target_slug}"].to_s.strip if after_id.empty?
+    RecordingService.add_to_walkthrough(target_slug, [id], after_id: after_id.empty? ? nil : after_id)
 
     { ok: true, success: true, id: id, walkthrough: target_slug }.to_json
   rescue StandardError => e
@@ -102,7 +104,9 @@ class RecordingsController < BaseController
       RecordingService.inject_webm_duration!(path, duration) if duration > 0
     end
 
-    RecordingService.add_to_walkthrough(target_slug, [id])
+    after_id = params[:after_id].to_s.strip
+    after_id = session["last_recording_#{target_slug}"].to_s.strip if after_id.empty?
+    RecordingService.add_to_walkthrough(target_slug, [id], after_id: after_id.empty? ? nil : after_id)
 
     { ok: true, success: true, id: id, walkthrough: target_slug }.to_json
   rescue StandardError => e
@@ -1498,7 +1502,7 @@ class RecordingsController < BaseController
     slug = params[:walkthrough].to_s
     session.delete("last_recording_#{slug}") if session["last_recording_#{slug}"] == params[:id]
 
-    if request.xhr? || request.accept?('application/json') || request.media_type == 'application/json'
+    if request.xhr? || request.media_type == 'application/json' || request.env['HTTP_ACCEPT'].to_s.strip.start_with?('application/json')
       content_type :json
       return { ok: true, id: params[:id] }.to_json
     end
@@ -1562,7 +1566,9 @@ class RecordingsController < BaseController
     slug = params[:slug].to_s
     title = params[:title].to_s.strip
     title = 'Step Note' if title.empty?
-    id = RecordingService.create_markdown_step(slug, title: title)
+    after_id = params[:after_id].to_s.strip
+    after_id = session["last_recording_#{slug}"].to_s.strip if after_id.empty?
+    id = RecordingService.create_markdown_step(slug, title: title, after_id: after_id.empty? ? nil : after_id)
     redirect "/demo?walkthrough=#{slug}&recording=#{id}"
   end
 
@@ -1570,7 +1576,9 @@ class RecordingsController < BaseController
     slug = params[:slug].to_s
     title = params[:title].to_s.strip
     title = 'New Folder' if title.empty?
-    id = RecordingService.create_folder_step(slug, title: title)
+    after_id = params[:after_id].to_s.strip
+    after_id = session["last_recording_#{slug}"].to_s.strip if after_id.empty?
+    id = RecordingService.create_folder_step(slug, title: title, after_id: after_id.empty? ? nil : after_id)
     if request.xhr? || request.media_type == 'application/json'
       content_type :json
       return { ok: true, id: id, title: title }.to_json

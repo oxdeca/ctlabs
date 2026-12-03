@@ -1567,7 +1567,7 @@
 
       fetch(`/recordings/${encodeURIComponent(folderId)}/delete?walkthrough=${encodeURIComponent(activeWalkthrough)}`, {
         method: 'POST',
-        headers: { 'Accept': 'application/json' },
+        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
         credentials: 'same-origin'
       })
       .then(res => res.json())
@@ -3837,6 +3837,7 @@ if (metaForm) {
         formData.append('title', title);
         formData.append('duration', currentRecordingDuration);
         formData.append('walkthrough', activeWalkthrough);
+        if (activeId) formData.append('after_id', activeId);
 
         const resp = await fetch('/recordings/upload-video', {
           method: 'POST',
@@ -3885,6 +3886,10 @@ if (metaForm) {
     window.activeDataType = activeDataType;
     const formRecInput = document.getElementById('walkthrough-form-recording');
     if (formRecInput) formRecInput.value = id || '';
+    const newNoteAfterId = document.getElementById('new-note-after-id');
+    if (newNoteAfterId) newNoteAfterId.value = id || '';
+    const newFolderAfterId = document.getElementById('new-folder-after-id');
+    if (newFolderAfterId) newFolderAfterId.value = id || '';
 
     if (player && typeof player.dispose === 'function') {
       try { player.dispose(); } catch (e) {}
@@ -4112,9 +4117,20 @@ if (metaForm) {
     if (!btn) return;
     if (btn.classList.contains('folder-item') || btn.getAttribute('data-type') === 'folder') {
       const folderWrapper = btn.closest('.folder-wrapper');
+      const folderId = btn.getAttribute('data-id') || '';
       if (folderWrapper) {
         const currentlyCollapsed = folderWrapper.getAttribute('data-collapsed') === 'true';
         setFolderCollapsed(folderWrapper, !currentlyCollapsed, true);
+      }
+      document.querySelectorAll('.rec-item').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      if (folderId) {
+        activeId = folderId;
+        window.activeId = folderId;
+        const newNoteAfterId = document.getElementById('new-note-after-id');
+        if (newNoteAfterId) newNoteAfterId.value = folderId;
+        const newFolderAfterId = document.getElementById('new-folder-after-id');
+        if (newFolderAfterId) newFolderAfterId.value = folderId;
       }
       return;
     }

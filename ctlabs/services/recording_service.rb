@@ -2218,7 +2218,7 @@ class RecordingService
     false
   end
 
-  def self.create_markdown_step(slug, title: 'Step Note', content: nil)
+  def self.create_markdown_step(slug, title: 'Step Note', content: nil, after_id: nil)
     clean_title = title.to_s.strip
     clean_title = 'Step Note' if clean_title.empty?
     id = new_markdown_id(clean_title, walkthrough: slug)
@@ -2236,12 +2236,12 @@ class RecordingService
     }
     File.write(meta_file, JSON.pretty_generate(meta_data))
 
-    add_to_walkthrough(slug, [id])
+    add_to_walkthrough(slug, [id], after_id: after_id)
     RecordingGitService.commit("Create note '#{clean_title}' (#{id}) in '#{slug}'", files: [path, meta_file, File.join(target_dir, MANIFEST)], slug: slug) rescue nil
     id
   end
 
-  def self.create_folder_step(slug, title: 'New Folder')
+  def self.create_folder_step(slug, title: 'New Folder', after_id: nil)
     clean_title = title.to_s.strip
     clean_title = 'New Folder' if clean_title.empty?
     key, entry = walkthrough_entry(slug)
@@ -2252,8 +2252,7 @@ class RecordingService
       'collapsed'     => false,
       'recording_ids' => []
     }
-    entry['recording_ids'] = Array(entry['recording_ids']).map(&:to_s)
-    entry['recording_ids'] << id unless entry['recording_ids'].include?(id)
+    insert_ids_after(entry, [id], after_id: after_id, allow_inside_folder: false)
     save_walkthrough(key, entry)
     RecordingGitService.commit("Create folder '#{clean_title}' (#{id}) in '#{key}'", files: [File.join(walkthrough_dir(key), MANIFEST)], slug: key) rescue nil
     id
@@ -2638,9 +2637,62 @@ class RecordingService
     base
   end
 
-  # Appends ids to a set's steps without duplicating membership.
-  # Moves files into target walkthrough directory if they live elsewhere.
-  def self.add_to_walkthrough(slug, recording_ids)
+  def self.insert_ids_after(entry, new_ids, after_id: nil, allow_inside_folder: true)
+    current = Array(entry['recording_ids']).map(&:to_s)
+    existing_all = (current + folder_child_ids(entry)).uniq
+    to_add = Array(new_ids).map(&:to_s).uniq - existing_all
+    return if to_add.empty?
+
+    target = after_id.to_s.strip
+    if !target.empty?
+      if allow_inside_folder && entry['folders'].is_a?(Hash) && entry['folders'].key?(target)
+        fdata = entry['folders'][target]
+        if fdata.is_a?(Hash)
+          f_recs = Array(fdata['recording_ids']).map(&:to_s)
+          fdata['recording_ids'] = f_recs + to_add
+          fdata['collapsed'] = false
+          entry['recording_ids'] = current
+          return
+        end
+      end
+
+      top_idx = current.index(target)
+      if top_idx
+        current[top_idx + 1, 0] = to_add
+        entry['recording_ids'] = current
+        return
+      end
+
+      if entry['folders'].is_a?(Hash)
+        entry['folders'].each do |fid, fdata|
+          next unless fdata.is_a?(Hash)
+          f_recs = Array(fdata['recording_ids']).map(&:to_s)
+          f_idx = f_recs.index(target)
+          next unless f_idx
+
+          if allow_inside_folder
+            f_recs[f_idx + 1, 0] = to_add
+            fdata['recording_ids'] = f_recs
+            entry['recording_ids'] = current
+            return
+          else
+            parent_idx = current.index(fid.to_s)
+            if parent_idx
+              current[parent_idx + 1, 0] = to_add
+              entry['recording_ids'] = current
+              return
+            end
+          end
+        end
+      end
+    end
+
+    entry['recording_ids'] = current + to_add
+  end
+
+  # Inserts ids into a set's steps (after after_id if given, otherwise at the end)
+  # without duplicating membership. Moves files into target walkthrough directory if they live elsewhere.
+  def self.add_to_walkthrough(slug, recording_ids, after_id: nil)
     key, entry, wks = walkthrough_entry(slug)
     wanted  = Array(recording_ids).map(&:to_s)
     target_dir = walkthrough_dir(key)
@@ -2669,8 +2721,7 @@ class RecordingService
       save_walkthrough(k, other_entry)
     end
 
-    current = Array(entry['recording_ids']).map(&:to_s)
-    entry['recording_ids'] = current + (wanted - current)
+    insert_ids_after(entry, wanted, after_id: after_id, allow_inside_folder: true)
     unint = (Array(entry['unintegrated_ids']) + Array(entry['excluded_ids'])).map(&:to_s)
     entry['unintegrated_ids'] = unint - wanted
     entry.delete('excluded_ids')

@@ -169,6 +169,7 @@
 
                   <!-- Markdown Note Option -->
                   <form id="new-note-form" method="post" action="/walkthroughs/<%= ERB::Util.url_encode(@active_walkthrough.to_s) %>/markdown" style="margin: 0;">
+                    <input type="hidden" name="after_id" id="new-note-after-id" value="<%= ERB::Util.html_escape(@selected_recording.to_s) %>" />
                     <button type="submit" id="new-note-btn" style="width: 100%; text-align: left; background: transparent; border: none; border-top: 1px solid #334155; padding: 9px 12px; display: flex; align-items: center; gap: 10px; cursor: pointer; color: #f8fafc; transition: background 0.15s ease;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
                       <div style="width: 28px; height: 28px; border-radius: 4px; background: rgba(56, 189, 248, 0.15); display: flex; align-items: center; justify-content: center; color: #38bdf8; flex-shrink: 0; font-size: 0.95em;">
                         <i class="fab fa-markdown"></i>
@@ -182,6 +183,7 @@
 
                   <!-- Folder Option -->
                   <form id="new-folder-form" method="post" action="/walkthroughs/<%= ERB::Util.url_encode(@active_walkthrough.to_s) %>/folder" style="margin: 0;">
+                    <input type="hidden" name="after_id" id="new-folder-after-id" value="<%= ERB::Util.html_escape(@selected_recording.to_s) %>" />
                     <button type="submit" id="new-folder-btn" style="width: 100%; text-align: left; background: transparent; border: none; border-top: 1px solid #334155; padding: 9px 12px; display: flex; align-items: center; gap: 10px; cursor: pointer; color: #f8fafc; transition: background 0.15s ease;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
                       <div style="width: 28px; height: 28px; border-radius: 4px; background: rgba(245, 158, 11, 0.15); display: flex; align-items: center; justify-content: center; color: #f59e0b; flex-shrink: 0; font-size: 0.95em;">
                         <i class="fas fa-folder"></i>
