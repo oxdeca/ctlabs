@@ -1472,8 +1472,8 @@ class RecordingsController < BaseController
 
   get '/recordings/:id/info' do
     halt 403, { ok: false, error: 'Invalid recording id' }.to_json unless RecordingService.valid_id?(params[:id])
-    info = RecordingService.video_info(params[:id])
-    halt 404, { ok: false, error: 'Video recording not found' }.to_json unless info
+    info = RecordingService.step_info(params[:id])
+    halt 404, { ok: false, error: 'Recording not found' }.to_json unless info
     content_type :json
     { ok: true, info: info }.to_json
   end

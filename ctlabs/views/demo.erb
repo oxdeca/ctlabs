@@ -1984,11 +1984,24 @@
       <button type="button" id="step-context-edit" style="width: 100%; display: none; align-items: center; gap: 8px; padding: 8px 12px; background: transparent; border: none; color: #f8fafc; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
         <i class="fas fa-edit" style="color: #38bdf8; width: 14px; text-align: center;"></i> Edit markdown
       </button>
-      <button type="button" id="step-context-video-info" style="width: 100%; display: none; align-items: center; gap: 8px; padding: 8px 12px; background: transparent; border: none; color: #f8fafc; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
-        <i class="fas fa-film" style="color: #f43f5e; width: 14px; text-align: center;"></i> Video Inspector
-      </button>
       <button type="button" id="step-context-copy-link" style="width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: transparent; border: none; color: #f8fafc; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
         <i class="fas fa-link" style="color: #38bdf8; width: 14px; text-align: center;"></i> Copy step link
+      </button>
+      <div id="step-context-add-folder-section" style="display: none;">
+        <div style="height: 1px; background: #334155; margin: 4px 0;"></div>
+        <div style="padding: 4px 12px 2px; font-size: 0.70em; text-transform: uppercase; letter-spacing: 0.5px; color: #64748b; font-weight: 700;">Add Step in Folder</div>
+        <button type="button" id="step-context-add-cast" style="width: 100%; display: flex; align-items: center; gap: 8px; padding: 7px 12px; background: transparent; border: none; color: #f8fafc; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
+          <i class="fas fa-terminal" style="color: #10b981; width: 14px; text-align: center;"></i> Terminal Cast
+        </button>
+        <button type="button" id="step-context-add-video" style="width: 100%; display: flex; align-items: center; gap: 8px; padding: 7px 12px; background: transparent; border: none; color: #f8fafc; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
+          <i class="fas fa-video" style="color: #f43f5e; width: 14px; text-align: center;"></i> Screen Video
+        </button>
+        <button type="button" id="step-context-add-note" style="width: 100%; display: flex; align-items: center; gap: 8px; padding: 7px 12px; background: transparent; border: none; color: #f8fafc; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
+          <i class="fab fa-markdown" style="color: #38bdf8; width: 14px; text-align: center;"></i> Markdown Note
+        </button>
+      </div>
+      <button type="button" id="step-context-delete-step" style="width: 100%; display: none; align-items: center; gap: 8px; padding: 8px 12px; background: transparent; border: none; color: #f87171; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
+        <i class="fas fa-trash-alt" style="color: #f87171; width: 14px; text-align: center;"></i> Remove step
       </button>
       <button type="button" id="step-context-delete-folder" style="width: 100%; display: none; align-items: center; gap: 8px; padding: 8px 12px; background: transparent; border: none; color: #f87171; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
         <i class="fas fa-folder-minus" style="color: #f87171; width: 14px; text-align: center;"></i> Remove folder (keep steps)
@@ -2013,6 +2026,9 @@
         <i class="fas fa-check step-status-active-check" style="color: #94a3b8; font-size: 0.8em; display: none;"></i>
       </button>
       </div>
+      <button type="button" id="step-context-video-info" style="width: 100%; display: none; align-items: center; gap: 8px; padding: 8px 12px; margin-top: 4px; background: transparent; border: none; border-top: 1px solid #334155; color: #f8fafc; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
+        <i class="fas fa-info-circle" style="color: #38bdf8; width: 14px; text-align: center;"></i> Properties
+      </button>
     </div>
 
     <!-- Picture / Diagram Context Menu (right-click an image or diagram) -->
@@ -2034,19 +2050,19 @@
       </a>
     </div>
 
-    <!-- Video Inspector Modal -->
+    <!-- Step Properties Modal -->
     <div id="video-inspector-modal" class="w3-modal" style="z-index: 10003;">
       <div class="w3-modal-content w3-round-large w3-card-4" style="background-color: #1e293b; color: #f8fafc; max-width: 500px; overflow: hidden; border: 1px solid #334155;">
         <header class="w3-container" style="background-color: #0f172a; border-top-left-radius: 8px; border-top-right-radius: 8px; padding: 12px 18px; border-bottom: 1px solid #334155; display: flex; justify-content: space-between; align-items: center;">
           <h3 style="margin: 0; font-size: 1.05em; font-weight: 600; color: #f8fafc; display: flex; align-items: center; gap: 8px;">
-            <i class="fas fa-film" style="color: #f43f5e;"></i>
-            <span>Video Inspector</span>
+            <i id="step-properties-icon" class="fas fa-info-circle" style="color: #38bdf8;"></i>
+            <span>Properties</span>
           </h3>
           <span id="close-video-inspector-modal" class="w3-button w3-display-topright w3-hover-red" style="cursor: pointer; background: transparent; color: #94a3b8; font-size: 1.2em; padding: 10px 16px; border-top-right-radius: 8px;">&times;</span>
         </header>
         <div id="video-inspector-body" style="padding: 16px 18px; font-size: 0.86em;">
           <div style="color: #94a3b8; text-align: center; padding: 20px 0;">
-            <i class="fas fa-spinner fa-spin"></i> Inspecting video stream...
+            <i class="fas fa-spinner fa-spin"></i> Loading properties...
           </div>
         </div>
         <footer style="padding: 10px 18px; background: #0f172a; border-top: 1px solid #334155; display: flex; justify-content: flex-end; gap: 8px;">

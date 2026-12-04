@@ -37,10 +37,16 @@
   const stepContextEdit = document.getElementById('step-context-edit');
   const stepContextVideoInfo = document.getElementById('step-context-video-info');
   const stepContextCopyLink = document.getElementById('step-context-copy-link');
+  const stepContextAddFolderSection = document.getElementById('step-context-add-folder-section');
+  const stepContextAddCast = document.getElementById('step-context-add-cast');
+  const stepContextAddVideo = document.getElementById('step-context-add-video');
+  const stepContextAddNote = document.getElementById('step-context-add-note');
+  const stepContextDeleteStep = document.getElementById('step-context-delete-step');
   const stepContextDeleteFolder = document.getElementById('step-context-delete-folder');
   const stepContextStatusSection = document.getElementById('step-context-status-section');
   let stepContextBtn = null;
   let pendingMdEditMode = false;
+  let pendingInsertAfterId = null;
 
   const mdImgContextMenu = document.getElementById('md-img-context-menu');
   const mdImgContextTitle = document.getElementById('md-img-context-title');
@@ -1103,16 +1109,22 @@
       if (stepContextEdit) {
         stepContextEdit.style.display = (dataType === 'markdown') ? 'flex' : 'none';
       }
-      if (stepContextVideoInfo) {
-        stepContextVideoInfo.style.display = (dataType === 'video') ? 'flex' : 'none';
-      }
       const isFolder = (dataType === 'folder');
+      if (stepContextVideoInfo) {
+        stepContextVideoInfo.style.display = isFolder ? 'none' : 'flex';
+      }
       if (stepContextEditTitle) {
         const txtNode = Array.from(stepContextEditTitle.childNodes).find(n => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
         if (txtNode) txtNode.textContent = isFolder ? ' Edit folder title' : ' Edit step title';
       }
       if (stepContextCopyLink) {
         stepContextCopyLink.style.display = isFolder ? 'none' : 'flex';
+      }
+      if (stepContextAddFolderSection) {
+        stepContextAddFolderSection.style.display = isFolder ? 'block' : 'none';
+      }
+      if (stepContextDeleteStep) {
+        stepContextDeleteStep.style.display = isFolder ? 'none' : 'flex';
       }
       if (stepContextDeleteFolder) {
         stepContextDeleteFolder.style.display = isFolder ? 'flex' : 'none';
@@ -1398,19 +1410,99 @@
   async function openVideoInspector(targetBtn) {
     if (!videoInspectorModal || !videoInspectorBody || !targetBtn) return;
     const id = targetBtn.getAttribute('data-id') || '';
+    const dataType = targetBtn.getAttribute('data-type') || 'cast';
+    const stepStatus = (targetBtn.getAttribute('data-status') || 'none').toLowerCase();
     const titleNode = targetBtn.querySelector('.item-title');
     const stepTitle = (targetBtn.getAttribute('data-title') || (titleNode ? titleNode.textContent : '') || id).trim();
 
-    videoInspectorBody.innerHTML = '<div style="color: #94a3b8; text-align: center; padding: 20px 0;"><i class="fas fa-spinner fa-spin"></i> Inspecting video stream...</div>';
+    const propIcon = document.getElementById('step-properties-icon');
+    const setPropIcon = (type) => {
+      if (!propIcon) return;
+      if (type === 'video') {
+        propIcon.className = 'fas fa-film';
+        propIcon.style.color = '#f43f5e';
+      } else if (type === 'markdown') {
+        propIcon.className = 'fab fa-markdown';
+        propIcon.style.color = '#38bdf8';
+      } else {
+        propIcon.className = 'fas fa-terminal';
+        propIcon.style.color = '#10b981';
+      }
+    };
+    setPropIcon(dataType);
+
+    videoInspectorBody.innerHTML = '<div style="color: #94a3b8; text-align: center; padding: 20px 0;"><i class="fas fa-spinner fa-spin"></i> Loading properties...</div>';
     videoInspectorModal.style.display = 'block';
 
     try {
       const resp = await fetch(`/recordings/${encodeURIComponent(id)}/info`, { credentials: 'same-origin' });
       const data = await resp.json();
       if (!resp.ok || !data.ok || !data.info) {
-        throw new Error(data.error || 'Failed to read video metadata');
+        throw new Error(data.error || 'Failed to read step properties');
       }
       const info = data.info;
+      const resolvedType = info.type || dataType;
+      setPropIcon(resolvedType);
+
+      const modText = info.modified_at ? new Date(info.modified_at).toLocaleString() : 'N/A';
+      const statusLabels = { done: 'Done', in_progress: 'In Progress', open: 'Open', none: 'None' };
+      const statusLabel = statusLabels[stepStatus] || 'None';
+
+      const row = (label, valHtml) => `
+        <div style="display: flex; justify-content: space-between; align-items: baseline; padding: 7px 0; border-bottom: 1px solid #1e293b;">
+          <span style="color: #94a3b8; font-size: 0.9em;">${label}</span>
+          <span style="color: #f8fafc; font-weight: 500; text-align: right;">${valHtml}</span>
+        </div>`;
+
+      const headerBlock = (badgeText, badgeBg, badgeColor, badgeBorder) => `
+        <div style="margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+          <div style="min-width: 0;">
+            <div style="font-weight: 600; color: #f8fafc; font-size: 1.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeInspectorHtml(info.title || stepTitle)}</div>
+            <div style="color: #64748b; font-size: 0.8em; font-family: ui-monospace, monospace; margin-top: 2px;">${escapeInspectorHtml(info.filename || id)}</div>
+          </div>
+          <span style="flex-shrink: 0; padding: 4px 10px; border-radius: 12px; font-size: 0.82em; font-weight: 700; font-family: ui-monospace, monospace; background: ${badgeBg}; color: ${badgeColor}; border: 1px solid ${badgeBorder};">
+            ${escapeInspectorHtml(badgeText)}
+          </span>
+        </div>`;
+
+      if (resolvedType === 'markdown') {
+        videoInspectorBody.innerHTML = `
+          ${headerBlock('MARKDOWN', 'rgba(56, 189, 248, 0.16)', '#38bdf8', 'rgba(56, 189, 248, 0.4)')}
+          <div style="background: #0f172a; border: 1px solid #334155; border-radius: 6px; padding: 4px 12px;">
+            ${row('Status', escapeInspectorHtml(statusLabel))}
+            ${row('Words', escapeInspectorHtml(String(info.words ?? 0)))}
+            ${row('Lines', escapeInspectorHtml(String(info.lines ?? 0)))}
+            ${row('Characters', escapeInspectorHtml(String(info.chars ?? 0)))}
+            ${row('Reading Time', escapeInspectorHtml(info.read_time_label || '0 min'))}
+            ${row('Headings', escapeInspectorHtml(String(info.headings_count ?? 0)))}
+            ${row('Images / Diagrams', escapeInspectorHtml(String(info.images_count ?? 0)))}
+            ${row('File Size', escapeInspectorHtml(info.size_label || 'N/A'))}
+            ${row('Modified', escapeInspectorHtml(modText))}
+          </div>
+        `;
+        return;
+      }
+
+      if (resolvedType === 'cast') {
+        const dimsText = (info.cols && info.rows) ? `${info.cols} &times; ${info.rows}` : 'Unknown';
+        const recText = info.recorded_at ? new Date(info.recorded_at).toLocaleString() : null;
+        videoInspectorBody.innerHTML = `
+          ${headerBlock('CAST', 'rgba(16, 185, 129, 0.16)', '#34d399', 'rgba(16, 185, 129, 0.4)')}
+          <div style="background: #0f172a; border: 1px solid #334155; border-radius: 6px; padding: 4px 12px;">
+            ${row('Status', escapeInspectorHtml(statusLabel))}
+            ${row('Duration', escapeInspectorHtml(info.duration_label || 'Unknown'))}
+            ${row('Terminal Size', dimsText)}
+            ${row('Events', escapeInspectorHtml(String(info.events_count ?? 0)))}
+            ${info.cast_version ? row('Format Version', escapeInspectorHtml(`Asciicast v${info.cast_version}`)) : ''}
+            ${info.shell ? row('Shell', `<span style="font-family:ui-monospace,monospace;font-size:0.88em;">${escapeInspectorHtml(info.shell)}</span>`) : ''}
+            ${info.term ? row('TERM', `<span style="font-family:ui-monospace,monospace;font-size:0.88em;">${escapeInspectorHtml(info.term)}</span>`) : ''}
+            ${row('File Size', escapeInspectorHtml(info.size_label || 'N/A'))}
+            ${recText ? row('Recorded', escapeInspectorHtml(recText)) : ''}
+            ${row('Modified', escapeInspectorHtml(modText))}
+          </div>
+        `;
+        return;
+      }
 
       // Fallback resolution/duration from live <video> if currently loaded
       let width = info.width;
@@ -1436,25 +1528,11 @@
       const audioText = audioParts.length > 0 ? audioParts.join(' \u00B7 ') : 'No audio track';
       const bitrateText = info.bitrate_kbps ? `${info.bitrate_kbps} kbps` : 'N/A';
       const cuesText = info.has_cues === true ? 'Yes (Cues present)' : (info.has_cues === false ? 'No' : 'N/A');
-      const modText = info.modified_at ? new Date(info.modified_at).toLocaleString() : 'N/A';
-
-      const row = (label, valHtml) => `
-        <div style="display: flex; justify-content: space-between; align-items: baseline; padding: 7px 0; border-bottom: 1px solid #1e293b;">
-          <span style="color: #94a3b8; font-size: 0.9em;">${label}</span>
-          <span style="color: #f8fafc; font-weight: 500; text-align: right;">${valHtml}</span>
-        </div>`;
 
       videoInspectorBody.innerHTML = `
-        <div style="margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px;">
-          <div style="min-width: 0;">
-            <div style="font-weight: 600; color: #f8fafc; font-size: 1.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeInspectorHtml(info.title || stepTitle)}</div>
-            <div style="color: #64748b; font-size: 0.8em; font-family: ui-monospace, monospace; margin-top: 2px;">${escapeInspectorHtml(info.filename || id)}</div>
-          </div>
-          <span style="flex-shrink: 0; padding: 4px 10px; border-radius: 12px; font-size: 0.82em; font-weight: 700; font-family: ui-monospace, monospace; background: ${badgeBg}; color: ${badgeColor}; border: 1px solid ${badgeBorder};">
-            ${escapeInspectorHtml(vcodec)}
-          </span>
-        </div>
+        ${headerBlock(vcodec, badgeBg, badgeColor, badgeBorder)}
         <div style="background: #0f172a; border: 1px solid #334155; border-radius: 6px; padding: 4px 12px;">
+          ${row('Status', escapeInspectorHtml(statusLabel))}
           ${row('Video Codec', `${escapeInspectorHtml(vcodec)}${info.video_codec_id ? ` <span style="color:#64748b;font-family:ui-monospace,monospace;font-size:0.85em;">(${escapeInspectorHtml(info.video_codec_id)})</span>` : ''}`)}
           ${row('Audio Track', escapeInspectorHtml(audioText))}
           ${row('Resolution', resText)}
@@ -1551,6 +1629,73 @@
     })
     .catch(err => {
       console.error('Failed to update step status:', err);
+    });
+  }
+
+  if (stepContextAddCast) {
+    stepContextAddCast.addEventListener('click', (e) => {
+      e.stopPropagation();
+      hideStepContextMenu();
+      if (recordCastModal) recordCastModal.style.display = 'block';
+    });
+  }
+
+  if (stepContextAddVideo) {
+    stepContextAddVideo.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const folderId = stepContextBtn ? stepContextBtn.getAttribute('data-id') : null;
+      hideStepContextMenu();
+      pendingInsertAfterId = folderId || null;
+      if (recordScreenBtn) recordScreenBtn.click();
+    });
+  }
+
+  if (stepContextAddNote) {
+    stepContextAddNote.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!stepContextBtn) return;
+      const folderId = stepContextBtn.getAttribute('data-id');
+      hideStepContextMenu();
+      if (!folderId) return;
+      const newNoteAfterId = document.getElementById('new-note-after-id');
+      const newNoteForm = document.getElementById('new-note-form');
+      if (newNoteAfterId && newNoteForm) {
+        newNoteAfterId.value = folderId;
+        newNoteForm.submit();
+      }
+    });
+  }
+
+  if (stepContextDeleteStep) {
+    stepContextDeleteStep.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!stepContextBtn) return;
+      const targetBtn = stepContextBtn;
+      const stepId = targetBtn.getAttribute('data-id');
+      hideStepContextMenu();
+      if (!stepId) return;
+      if (!confirm('Delete this step? This cannot be undone.')) return;
+
+      fetch(`/recordings/${encodeURIComponent(stepId)}/delete?walkthrough=${encodeURIComponent(activeWalkthrough)}`, {
+        method: 'POST',
+        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        credentials: 'same-origin'
+      })
+      .then(res => res.json())
+      .then(data => {
+        if (data && data.ok) {
+          if (stepId === activeId || stepId === window.activeId) {
+            window.location.href = activeWalkthrough ? `/demo?walkthrough=${encodeURIComponent(activeWalkthrough)}` : '/demo';
+            return;
+          }
+          const wrapper = targetBtn.closest('.rec-item-wrapper');
+          if (wrapper) wrapper.remove();
+          updateOrderAndSync();
+          updateListMeta();
+          updateStepNav();
+        }
+      })
+      .catch(err => console.error('Failed to remove step:', err));
     });
   }
 
@@ -3328,7 +3473,8 @@ if (metaForm) {
   });
 
   if (recordScreenBtn) {
-    recordScreenBtn.addEventListener('click', () => {
+    recordScreenBtn.addEventListener('click', (e) => {
+      if (e && e.isTrusted) pendingInsertAfterId = null;
       if (recordDropdownMenu) recordDropdownMenu.style.display = 'none';
       switchRecScreenTab('rec-tab-general');
       syncCodecSelectUI();
@@ -3837,7 +3983,9 @@ if (metaForm) {
         formData.append('title', title);
         formData.append('duration', currentRecordingDuration);
         formData.append('walkthrough', activeWalkthrough);
-        if (activeId) formData.append('after_id', activeId);
+        const insertAfterId = pendingInsertAfterId || activeId;
+        if (insertAfterId) formData.append('after_id', insertAfterId);
+        pendingInsertAfterId = null;
 
         const resp = await fetch('/recordings/upload-video', {
           method: 'POST',
@@ -4117,20 +4265,9 @@ if (metaForm) {
     if (!btn) return;
     if (btn.classList.contains('folder-item') || btn.getAttribute('data-type') === 'folder') {
       const folderWrapper = btn.closest('.folder-wrapper');
-      const folderId = btn.getAttribute('data-id') || '';
       if (folderWrapper) {
         const currentlyCollapsed = folderWrapper.getAttribute('data-collapsed') === 'true';
         setFolderCollapsed(folderWrapper, !currentlyCollapsed, true);
-      }
-      document.querySelectorAll('.rec-item').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      if (folderId) {
-        activeId = folderId;
-        window.activeId = folderId;
-        const newNoteAfterId = document.getElementById('new-note-after-id');
-        if (newNoteAfterId) newNoteAfterId.value = folderId;
-        const newFolderAfterId = document.getElementById('new-folder-after-id');
-        if (newFolderAfterId) newFolderAfterId.value = folderId;
       }
       return;
     }

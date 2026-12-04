@@ -1583,6 +1583,90 @@ class RecordingService
       false
     end
 
+  def self.step_info(id)
+    path = path_for(id)
+    return nil unless path && File.file?(path)
+
+    if VIDEO_EXTS.any? { |e| path.end_with?(e) }
+      info = video_info(id)
+      return info.is_a?(Hash) ? info.merge(type: 'video') : info
+    end
+
+    size_bytes = File.size(path)
+    meta_file = File.join(File.dirname(path), "#{id}.json")
+    meta_file = File.join(dir, "#{id}.json") unless File.file?(meta_file)
+    meta = (File.file?(meta_file) ? JSON.parse(File.read(meta_file)) : {}) rescue {}
+    meta = {} unless meta.is_a?(Hash)
+
+    if path.end_with?('.md')
+      content = File.read(path, encoding: 'UTF-8')
+      lines = content.lines.size
+      words = content.scan(/\S+/).size
+      chars = content.length
+      read_minutes = [(words / 200.0).ceil, 1].max
+      images_count = content.scan(/!\[[^\]]*\]\([^)]+\)/).size
+      headings_count = content.scan(/^\s*\#{1,6}\s+/).size
+
+      return {
+        id: id,
+        type: 'markdown',
+        title: meta['title'] || id,
+        filename: File.basename(path),
+        size_bytes: size_bytes,
+        size_label: format_bytes(size_bytes),
+        lines: lines,
+        words: words,
+        chars: chars,
+        read_time_label: words.zero? ? '0 min' : "#{read_minutes} min read",
+        headings_count: headings_count,
+        images_count: images_count,
+        modified_at: File.mtime(path).iso8601
+      }
+    end
+
+    # Terminal cast (.cast / asciinema v2)
+    header = {}
+    events_count = 0
+    last_time = 0.0
+    File.foreach(path, encoding: 'UTF-8').with_index do |line, idx|
+      stripped = line.strip
+      next if stripped.empty?
+      if idx == 0
+        parsed_hdr = (JSON.parse(stripped) rescue {})
+        header = parsed_hdr if parsed_hdr.is_a?(Hash)
+      else
+        events_count += 1
+        arr = (JSON.parse(stripped) rescue nil)
+        last_time = arr[0].to_f if arr.is_a?(Array) && arr[0].is_a?(Numeric)
+      end
+    end
+
+    dur = meta['duration'].to_f
+    dur = last_time if dur <= 0 && last_time > 0
+    env = header['env'].is_a?(Hash) ? header['env'] : {}
+
+    {
+      id: id,
+      type: 'cast',
+      title: meta['title'] || header['title'] || id,
+      filename: File.basename(path),
+      size_bytes: size_bytes,
+      size_label: format_bytes(size_bytes),
+      cast_version: header['version'],
+      cols: header['width'],
+      rows: header['height'],
+      events_count: events_count,
+      duration: dur > 0 ? dur.round(2) : nil,
+      duration_label: dur > 0 ? duration_label(dur) : 'Unknown',
+      shell: env['SHELL'],
+      term: env['TERM'],
+      recorded_at: header['timestamp'] ? Time.at(header['timestamp'].to_i).utc.iso8601 : nil,
+      modified_at: File.mtime(path).iso8601
+    }
+  rescue StandardError => e
+    { id: id, error: e.message }
+  end
+
   def self.video_info(id)
     path = path_for(id)
     return nil unless path && File.file?(path)
