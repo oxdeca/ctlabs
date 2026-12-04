@@ -30,8 +30,18 @@ class RecordingService
   REPO_SLUG_RE    = /\A[a-zA-Z0-9_-]{1,120}\z/
   EXT             = '.cast'
   MD_EXT          = '.md'
+  FC_EXT          = '.fc.json'
   VIDEO_EXTS      = ['.webm', '.mp4'].freeze
   VIDEO_EXT       = '.webm'
+  DOC_TYPES       = %w[walkthrough runbook writeup notes product-documentation].freeze
+  DEFAULT_DOC_TYPE = 'walkthrough'
+  DOC_TYPE_LABELS = {
+    'walkthrough'           => 'Walkthrough',
+    'runbook'               => 'Runbook',
+    'writeup'               => 'Writeup',
+    'notes'                 => 'Notes',
+    'product-documentation' => 'Product Documentation'
+  }.freeze
   IMAGE_EXTS      = ['.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.jxl'].freeze
   DIAGRAM_EXTS    = ['.svg', '.png'].freeze
   DOT_EXT         = '.dot'
@@ -832,7 +842,7 @@ class RecordingService
     candidate_dirs.uniq!
 
     # Direct match if extension already provided
-    if base.end_with?(EXT) || base.end_with?(MD_EXT) || VIDEO_EXTS.any? { |e| base.end_with?(e) } || IMAGE_EXTS.any? { |e| base.end_with?(e) }
+    if base.end_with?(EXT) || base.end_with?(MD_EXT) || base.end_with?(FC_EXT) || VIDEO_EXTS.any? { |e| base.end_with?(e) } || IMAGE_EXTS.any? { |e| base.end_with?(e) }
       candidate_dirs.each do |cdir|
         p = File.join(cdir, base)
         return p if File.file?(p)
@@ -844,13 +854,16 @@ class RecordingService
       return nil
     end
 
-    # Check candidate dirs for .cast, .md, and video extensions
+    # Check candidate dirs for .cast, .md, .fc.json, and video extensions
     candidate_dirs.each do |cdir|
       cast_p = File.join(cdir, "#{base}#{EXT}")
       return cast_p if File.file?(cast_p)
 
       md_p = File.join(cdir, "#{base}#{MD_EXT}")
       return md_p if File.file?(md_p)
+
+      fc_p = File.join(cdir, "#{base}#{FC_EXT}")
+      return fc_p if File.file?(fc_p)
 
       VIDEO_EXTS.each do |vext|
         v_p = File.join(cdir, "#{base}#{vext}")
@@ -958,6 +971,27 @@ class RecordingService
     unique_step_id(base, walkthrough: walkthrough)
   end
 
+  def self.new_flashcard_id(label_or_title = 'flashcards', walkthrough: nil)
+    slug = title_slug(label_or_title, 'flashcards')
+    base = slug.start_with?('fc_') ? slug : "fc_#{slug}"
+    unique_step_id(base, walkthrough: walkthrough)
+  end
+
+  def self.step_id_from_path(path)
+    p = path.to_s
+    return File.basename(p, FC_EXT) if p.end_with?(FC_EXT)
+    File.basename(p, File.extname(p))
+  end
+
+  def self.normalize_doc_type(val)
+    s = val.to_s.strip.downcase.tr(' _', '-')
+    DOC_TYPES.include?(s) ? s : DEFAULT_DOC_TYPE
+  end
+
+  def self.doc_type_label(val)
+    DOC_TYPE_LABELS[normalize_doc_type(val)] || 'Walkthrough'
+  end
+
   def self.new_folder_id(label_or_title = 'folder', walkthrough: nil)
     slug = title_slug(label_or_title, 'folder')
     base = slug.start_with?('fld_') ? slug : "fld_#{slug}"
@@ -979,11 +1013,11 @@ class RecordingService
     cur_dir = ensure_dir
     patterns = if slug
                  sdir = walkthrough_dir(slug)
-                 [File.join(sdir, "*#{EXT}"), File.join(sdir, "*#{MD_EXT}")] +
+                 [File.join(sdir, "*#{EXT}"), File.join(sdir, "*#{MD_EXT}"), File.join(sdir, "*#{FC_EXT}")] +
                    VIDEO_EXTS.map { |ext| File.join(sdir, "*#{ext}") }
                else
-                 [File.join(cur_dir, '*', "*#{EXT}"), File.join(cur_dir, '*', "*#{MD_EXT}"),
-                  File.join(cur_dir, "*#{EXT}"), File.join(cur_dir, "*#{MD_EXT}")] +
+                 [File.join(cur_dir, '*', "*#{EXT}"), File.join(cur_dir, '*', "*#{MD_EXT}"), File.join(cur_dir, '*', "*#{FC_EXT}"),
+                  File.join(cur_dir, "*#{EXT}"), File.join(cur_dir, "*#{MD_EXT}"), File.join(cur_dir, "*#{FC_EXT}")] +
                    VIDEO_EXTS.flat_map { |ext| [File.join(cur_dir, '*', "*#{ext}"), File.join(cur_dir, "*#{ext}")] }
                end
     patterns.flat_map { |pat| Dir.glob(pat) }
@@ -1099,6 +1133,58 @@ class RecordingService
         duration:   0.0,
         size:       size,
         status:     status
+      }
+    end
+
+    if path.end_with?(FC_EXT)
+      id   = File.basename(path, FC_EXT)
+      size = File.size(path)
+      meta_file = File.join(File.dirname(path), "#{id}.json")
+      meta_file = File.join(dir, "#{id}.json") unless File.file?(meta_file)
+      meta_data = {}
+      if File.file?(meta_file)
+        begin
+          meta_data = JSON.parse(File.read(meta_file))
+        rescue StandardError
+          meta_data = {}
+        end
+      end
+      meta_data = {} unless meta_data.is_a?(Hash)
+
+      fc_data = (JSON.parse(File.read(path, encoding: 'UTF-8')) rescue {})
+      fc_set  = fc_data.is_a?(Hash) ? (fc_data['set'].is_a?(Hash) ? fc_data['set'] : fc_data) : {}
+      cards   = fc_set.is_a?(Hash) && fc_set['cards'].is_a?(Array) ? fc_set['cards'] : []
+      fc_name = fc_set.is_a?(Hash) && fc_set['meta'].is_a?(Hash) ? fc_set['meta']['name'].to_s.strip : ''
+
+      title = meta_data['title'].to_s.strip
+      title = fc_name if title.empty? && !fc_name.empty?
+      title = 'Flashcards' if title.empty?
+
+      created_at = meta_data['created_at'] ? Time.at(meta_data['created_at'].to_i) : File.mtime(path)
+      status = meta_data['status'].to_s.strip
+      status = nil if status.empty? || status == 'none'
+
+      cards_preview = cards.each_with_index.map do |c, idx|
+        q = c.is_a?(Hash) ? c['question'].to_s.strip.gsub(/\s+/, ' ') : ''
+        q = q[0, 80] + (q.length > 80 ? '...' : '') unless q.empty?
+        {
+          id:       (c.is_a?(Hash) && c['id']) ? c['id'].to_s : idx.to_s,
+          question: q.empty? ? "(Card #{idx + 1})" : q
+        }
+      end
+
+      return {
+        id:            id,
+        path:          path,
+        node:          'Flashcards',
+        title:         title,
+        type:          :flashcards,
+        created_at:    created_at,
+        duration:      0.0,
+        size:          size,
+        status:        status,
+        cards_count:   cards.size,
+        cards_preview: cards_preview
       }
     end
 
@@ -1328,7 +1414,7 @@ class RecordingService
     File.delete(path) rescue nil
 
     # Clean up sidecar metadata if present
-    base_id = File.basename(path, File.extname(path))
+    base_id = step_id_from_path(path)
     sidecar = File.join(fdir, "#{base_id}.json")
     File.delete(sidecar) if File.file?(sidecar)
     root_sidecar = File.join(dir, "#{base_id}.json")
@@ -1597,6 +1683,22 @@ class RecordingService
     meta_file = File.join(dir, "#{id}.json") unless File.file?(meta_file)
     meta = (File.file?(meta_file) ? JSON.parse(File.read(meta_file)) : {}) rescue {}
     meta = {} unless meta.is_a?(Hash)
+
+    if path.end_with?(FC_EXT)
+      fc_data = (JSON.parse(File.read(path, encoding: 'UTF-8')) rescue {})
+      fc_set  = fc_data.is_a?(Hash) ? (fc_data['set'].is_a?(Hash) ? fc_data['set'] : fc_data) : {}
+      cards   = fc_set.is_a?(Hash) && fc_set['cards'].is_a?(Array) ? fc_set['cards'] : []
+      return {
+        id: id,
+        type: 'flashcards',
+        title: meta['title'] || id,
+        filename: File.basename(path),
+        size_bytes: size_bytes,
+        size_label: format_bytes(size_bytes),
+        cards_count: cards.size,
+        modified_at: File.mtime(path).iso8601
+      }
+    end
 
     if path.end_with?('.md')
       content = File.read(path, encoding: 'UTF-8')
@@ -1987,6 +2089,40 @@ class RecordingService
     path = path_for(id)
     return false unless path
 
+    if path.end_with?(FC_EXT)
+      id_clean = File.basename(path, FC_EXT)
+      dir = File.dirname(path)
+      meta_file = File.join(dir, "#{id_clean}.json")
+      meta_data = {}
+      if File.file?(meta_file)
+        begin
+          meta_data = JSON.parse(File.read(meta_file))
+        rescue StandardError
+          meta_data = {}
+        end
+      end
+      meta_data = {} unless meta_data.is_a?(Hash)
+      clean_title = title.to_s.strip
+      clean_title = 'Flashcards' if clean_title.empty?
+      meta_data['title'] = clean_title
+      meta_data['type'] ||= 'flashcards'
+      meta_data['created_at'] ||= File.mtime(path).to_i
+      File.write(meta_file, JSON.pretty_generate(meta_data))
+      begin
+        fc_data = JSON.parse(File.read(path, encoding: 'UTF-8'))
+        if fc_data.is_a?(Hash)
+          fc_set = fc_data['set'].is_a?(Hash) ? fc_data['set'] : fc_data
+          if fc_set.is_a?(Hash) && fc_set['meta'].is_a?(Hash)
+            fc_set['meta']['name'] = clean_title
+            File.write(path, JSON.pretty_generate(fc_data))
+          end
+        end
+      rescue StandardError
+      end
+      RecordingGitService.commit("Update flashcards '#{id}' title to '#{clean_title}'", files: [meta_file, path]) rescue nil
+      return true
+    end
+
     if path.end_with?(MD_EXT)
       id_clean = File.basename(path, MD_EXT)
       dir = File.dirname(path)
@@ -2088,11 +2224,13 @@ class RecordingService
       end
     end
 
-    ext = File.extname(old_path).downcase
+    ext = old_path.end_with?(FC_EXT) ? FC_EXT : File.extname(old_path).downcase
     t_slug = title_slug(clean_title)
 
     new_base_prefix = if ext == MD_EXT
                         t_slug.start_with?('md_') ? t_slug : "md_#{t_slug}"
+                      elsif ext == FC_EXT
+                        t_slug.start_with?('fc_') ? t_slug : "fc_#{t_slug}"
                       elsif VIDEO_EXTS.include?(ext)
                         t_slug.start_with?('vid_') ? t_slug : "vid_#{t_slug}"
                       elsif ext == EXT
@@ -2196,6 +2334,31 @@ class RecordingService
 
     path = path_for(id)
     return false unless path
+
+    if path.end_with?(FC_EXT)
+      id_clean = File.basename(path, FC_EXT)
+      dir = File.dirname(path)
+      meta_file = File.join(dir, "#{id_clean}.json")
+      meta_data = {}
+      if File.file?(meta_file)
+        begin
+          meta_data = JSON.parse(File.read(meta_file))
+        rescue StandardError
+          meta_data = {}
+        end
+      end
+      meta_data = {} unless meta_data.is_a?(Hash)
+      if clean_status == 'none'
+        meta_data.delete('status')
+      else
+        meta_data['status'] = clean_status
+      end
+      meta_data['type'] ||= 'flashcards'
+      meta_data['created_at'] ||= File.mtime(path).to_i
+      File.write(meta_file, JSON.pretty_generate(meta_data))
+      RecordingGitService.commit("Update flashcards '#{id}' status to '#{clean_status}'", files: [meta_file]) rescue nil
+      return true
+    end
 
     if path.end_with?(MD_EXT)
       id_clean = File.basename(path, MD_EXT)
@@ -2345,6 +2508,46 @@ class RecordingService
     id
   end
 
+  def self.create_flashcard_step(slug, title: 'Flashcards', content: nil, after_id: nil)
+    clean_title = title.to_s.strip
+    clean_title = 'Flashcards' if clean_title.empty?
+    id = new_flashcard_id(clean_title, walkthrough: slug)
+    target_dir = walkthrough_dir(slug)
+    FileUtils.mkdir_p(target_dir)
+    path = File.join(target_dir, "#{id}#{FC_EXT}")
+    now_iso = Time.now.utc.iso8601
+    initial_payload = if content.is_a?(String) && !content.strip.empty?
+                        content
+                      else
+                        JSON.pretty_generate({
+                          'set' => {
+                            'meta' => {
+                              'name'      => clean_title,
+                              'filename'  => "#{id}.json",
+                              'createdAt' => now_iso,
+                              'loadedAt'  => now_iso
+                            },
+                            'cards' => [],
+                            'index' => 0
+                          },
+                          'version' => '2.1.0'
+                        })
+                      end
+    File.write(path, initial_payload, encoding: 'UTF-8')
+
+    meta_file = File.join(target_dir, "#{id}.json")
+    meta_data = {
+      'title'      => clean_title,
+      'type'       => 'flashcards',
+      'created_at' => File.mtime(path).to_i
+    }
+    File.write(meta_file, JSON.pretty_generate(meta_data))
+
+    add_to_walkthrough(slug, [id], after_id: after_id)
+    RecordingGitService.commit("Create flashcards '#{clean_title}' (#{id}) in '#{slug}'", files: [path, meta_file, File.join(target_dir, MANIFEST)], slug: slug) rescue nil
+    id
+  end
+
   def self.create_folder_step(slug, title: 'New Folder', after_id: nil)
     clean_title = title.to_s.strip
     clean_title = 'New Folder' if clean_title.empty?
@@ -2412,7 +2615,7 @@ class RecordingService
 
   def self.read_content(id)
     path = path_for(id)
-    return nil unless path && path.end_with?(MD_EXT)
+    return nil unless path && (path.end_with?(MD_EXT) || path.end_with?(FC_EXT))
     File.read(path, encoding: 'UTF-8')
   rescue StandardError
     nil
@@ -2420,11 +2623,11 @@ class RecordingService
 
   def self.update_content(id, content, commit: false, commit_message: nil)
     path = path_for(id)
-    return false unless path && path.end_with?(MD_EXT)
+    return false unless path && (path.end_with?(MD_EXT) || path.end_with?(FC_EXT))
     File.write(path, content.to_s, encoding: 'UTF-8')
     if commit
       msg = commit_message.to_s.strip
-      msg = "Update note '#{id}'" if msg.empty?
+      msg = path.end_with?(FC_EXT) ? "Update flashcards '#{id}'" : "Update note '#{id}'" if msg.empty?
       RecordingGitService.commit(msg, files: [path]) rescue nil
     end
     true
@@ -2598,6 +2801,7 @@ class RecordingService
           if parsed.is_a?(Hash)
             data[slug] = {
               'name'             => parsed['name'].to_s,
+              'doc_type'         => normalize_doc_type(parsed['doc_type']),
               'created_at'       => parsed['created_at'] || File.mtime(manifest_file).to_f,
               'recording_ids'    => Array(parsed['recording_ids']).map(&:to_s),
               'unintegrated_ids' => Array(parsed['unintegrated_ids']).map(&:to_s),
@@ -2612,6 +2816,7 @@ class RecordingService
       unless data.key?(slug)
         manifest_data = {
           'name'             => slug.tr('_-', ' ').capitalize,
+          'doc_type'         => DEFAULT_DOC_TYPE,
           'created_at'       => File.mtime(File.join(cur_dir, slug)).to_f,
           'recording_ids'    => [],
           'unintegrated_ids' => []
@@ -2623,7 +2828,7 @@ class RecordingService
 
     # Auto-adopt any files sitting in DIR/<slug> that aren't listed in recording_ids, folders, or unintegrated_ids
     data.each do |slug, entry|
-      disk_ids = all_disk_files(slug).map { |f| File.basename(f, File.extname(f)) }
+      disk_ids = all_disk_files(slug).map { |f| step_id_from_path(f) }
       known = (Array(entry['recording_ids']) + folder_child_ids(entry) + Array(entry['unintegrated_ids'])).map(&:to_s)
       unclaimed = disk_ids - known
       if unclaimed.any?
@@ -2655,6 +2860,7 @@ class RecordingService
     active_ids = Array(entry['recording_ids']).map(&:to_s) + folders.values.flat_map { |f| Array(f['recording_ids']).map(&:to_s) }
     cleaned = {
       'name'             => entry['name'].to_s,
+      'doc_type'         => normalize_doc_type(entry['doc_type']),
       'created_at'       => entry['created_at'] || Time.now.to_f,
       'recording_ids'    => Array(entry['recording_ids']).map(&:to_s),
       'unintegrated_ids' => (Array(entry['unintegrated_ids']) + Array(entry['excluded_ids'])).map(&:to_s).uniq - active_ids
@@ -2701,14 +2907,23 @@ class RecordingService
     clean = name.to_s.strip[0, NAME_MAX]
     entry['name'] = clean unless clean.empty?
     save_walkthrough(key, entry)
-    RecordingGitService.commit("Rename walkthrough '#{key}' to '#{entry['name']}'", files: [File.join(walkthrough_dir(key), MANIFEST)], slug: key) rescue nil
+    RecordingGitService.commit("Rename notebook '#{key}' to '#{entry['name']}'", files: [File.join(walkthrough_dir(key), MANIFEST)], slug: key) rescue nil
     [key, entry['name'].to_s]
   end
 
-  def self.create_walkthrough(name, recording_ids: [], unintegrated_ids: [], folders: nil, unique: false, overwrite: false, slug: nil)
+  def self.set_walkthrough_doc_type(slug, doc_type)
+    key, entry = walkthrough_entry(slug)
+    norm = normalize_doc_type(doc_type)
+    entry['doc_type'] = norm
+    save_walkthrough(key, entry)
+    RecordingGitService.commit("Set notebook '#{key}' type to '#{norm}'", files: [File.join(walkthrough_dir(key), MANIFEST)], slug: key) rescue nil
+    [key, norm]
+  end
+
+  def self.create_walkthrough(name, recording_ids: [], unintegrated_ids: [], folders: nil, unique: false, overwrite: false, slug: nil, doc_type: nil)
     wks   = load_walkthroughs
     clean = name.to_s.strip[0, NAME_MAX]
-    clean = 'New Walkthrough' if clean.empty?
+    clean = 'New Notebook' if clean.empty?
     base  = slug.to_s.strip.empty? ? slug_for(clean) : slug_for(slug)
 
     if wks.key?(base)
@@ -2733,6 +2948,7 @@ class RecordingService
 
     entry = {
       'name'             => clean,
+      'doc_type'         => normalize_doc_type(doc_type),
       'recording_ids'    => recs,
       'unintegrated_ids' => unints,
       'folders'          => norm_flds,
@@ -3183,6 +3399,7 @@ class RecordingService
     {
       slug:         key,
       name:         entry['name'].to_s,
+      doc_type:     normalize_doc_type(entry['doc_type']),
       sealed:       false,
       recordings:   list_for_walkthrough(key),
       unintegrated: list_unintegrated_for_walkthrough(key),
@@ -3536,19 +3753,21 @@ class RecordingService
     doc = []
     set_title = bundle[:name].to_s.strip
     set_title = bundle[:slug] if set_title.empty?
+    type_heading = doc_type_label(bundle[:doc_type])
     total_playable_steps = steps.sum { |s| s[:type] == :folder ? Array(s[:children]).size : 1 }
 
-    doc << "# Walkthrough: #{set_title}\n"
-    doc << "**Set:** `#{bundle[:slug]}` &nbsp;|&nbsp; **Total Steps:** #{total_playable_steps} &nbsp;|&nbsp; **Exported:** #{Time.now.strftime('%Y-%m-%d %H:%M')}\n"
+    doc << "# #{type_heading}: #{set_title}\n"
+    doc << "**Set:** `#{bundle[:slug]}` &nbsp;|&nbsp; **Type:** #{type_heading} &nbsp;|&nbsp; **Total Steps:** #{total_playable_steps} &nbsp;|&nbsp; **Exported:** #{Time.now.strftime('%Y-%m-%d %H:%M')}\n"
     doc << "---\n"
     doc << "## Table of Contents\n"
 
     step_type_label = lambda do |s|
       case s[:type]
-      when :markdown then 'Markdown Note'
-      when :cast     then "Terminal (#{s[:node] || 'Console'})"
-      when :video    then 'Screen Recording'
-      when :folder   then 'Folder'
+      when :markdown   then 'Markdown Note'
+      when :flashcards then "Flashcards (#{s[:cards_count].to_i} cards)"
+      when :cast       then "Terminal (#{s[:node] || 'Console'})"
+      when :video      then 'Screen Recording'
+      when :folder     then 'Folder'
       else s[:type].to_s.capitalize
       end
     end
@@ -3631,6 +3850,24 @@ class RecordingService
         end
       elsif step[:type] == :video
         doc << "> [!INFO]\n> **Screen Video Recording**\n>\n> *Recorded screen session: #{step[:title]} (Duration: #{step[:duration].to_f >= 60 ? "#{step[:duration].to_i / 60}m #{step[:duration].to_i % 60}s" : "#{step[:duration].to_f.round(1)}s"})*.\n"
+      elsif step[:type] == :flashcards
+        fc_data = (JSON.parse(File.read(step[:path], encoding: 'UTF-8')) rescue {})
+        fc_set  = fc_data.is_a?(Hash) ? (fc_data['set'].is_a?(Hash) ? fc_data['set'] : fc_data) : {}
+        cards   = fc_set.is_a?(Hash) && fc_set['cards'].is_a?(Array) ? fc_set['cards'] : []
+        if cards.empty?
+          doc << "> *No flashcards in this set.*\n"
+        else
+          cards.each_with_index do |c, cidx|
+            q = c['question'].to_s.strip
+            ans = Array(c['answers']).select { |a| a.is_a?(Hash) && a['correct'] }.map { |a| a['text'].to_s.strip }.reject(&:empty?)
+            ans = Array(c['answers']).map { |a| a.is_a?(Hash) ? a['text'].to_s.strip : a.to_s.strip }.reject(&:empty?) if ans.empty?
+            doc << "**Q#{cidx + 1}.** #{q}\n"
+            doc << "- **Answer:** #{ans.join('; ')}\n" unless ans.empty?
+            info = c['info'].to_s.strip
+            doc << "- *Note:* #{info}\n" unless info.empty?
+            doc << ""
+          end
+        end
       end
 
       doc << "\n<div style=\"page-break-before: always;\"></div>\n"

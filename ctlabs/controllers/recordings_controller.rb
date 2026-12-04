@@ -1347,7 +1347,16 @@ class RecordingsController < BaseController
                        disposition: 'attachment'
     end
 
-    content_type_str = is_md ? 'text/markdown; charset=utf-8' : (params[:download] ? 'application/x-asciicast' : 'application/x-asciicast; charset=utf-8')
+    is_fc = path.end_with?(RecordingService::FC_EXT)
+    content_type_str = if is_fc
+                         'application/json; charset=utf-8'
+                       elsif is_md
+                         'text/markdown; charset=utf-8'
+                       elsif params[:download]
+                         'application/x-asciicast'
+                       else
+                         'application/x-asciicast; charset=utf-8'
+                       end
     disposition = params[:download] ? 'attachment' : 'inline'
 
     download_filename = File.basename(path)
@@ -1357,7 +1366,7 @@ class RecordingsController < BaseController
         custom_name = File.basename(custom_name)
         custom_name = custom_name.gsub(/[^a-zA-Z0-9_.-]+/, '_').sub(/\A_+/, '').sub(/_+\z/, '')
         if !custom_name.empty?
-          ext = is_md ? RecordingService::MD_EXT : RecordingService::EXT
+          ext = is_fc ? '.json' : (is_md ? RecordingService::MD_EXT : RecordingService::EXT)
           download_filename = custom_name.downcase.end_with?(ext) ? custom_name : "#{custom_name}#{ext}"
         end
       else
@@ -1366,7 +1375,7 @@ class RecordingsController < BaseController
         if title && !title.empty?
           slug = title.gsub(/[^a-zA-Z0-9_.-]+/, '_').sub(/\A_+/, '').sub(/_+\z/, '')
           if !slug.empty?
-            ext = is_md ? RecordingService::MD_EXT : RecordingService::EXT
+            ext = is_fc ? '.json' : (is_md ? RecordingService::MD_EXT : RecordingService::EXT)
             download_filename = "#{slug}#{ext}"
           end
         end
@@ -1549,9 +1558,21 @@ class RecordingsController < BaseController
 
   post '/walkthroughs/create' do
     name = params[:name].to_s.strip
-    name = "New Walkthrough" if name.empty?
-    slug = RecordingService.create_walkthrough(name)
+    name = "New Notebook" if name.empty?
+    doc_type = params[:doc_type].to_s.strip
+    slug = RecordingService.create_walkthrough(name, doc_type: doc_type.empty? ? nil : doc_type)
     redirect "/demo?walkthrough=#{slug}"
+  end
+
+  post '/walkthroughs/:slug/doc_type' do
+    content_type :json
+    data = json_or_form_params
+    doc_type = data['doc_type'].to_s.strip
+    slug, norm = RecordingService.set_walkthrough_doc_type(params[:slug].to_s, doc_type)
+    { ok: true, slug: slug, doc_type: norm, label: RecordingService.doc_type_label(norm) }.to_json
+  rescue StandardError => e
+    status 500
+    { ok: false, error: e.message }.to_json
   end
 
   post '/walkthroughs/:slug/rename' do
@@ -1577,6 +1598,20 @@ class RecordingsController < BaseController
     after_id = params[:after_id].to_s.strip
     after_id = session["last_recording_#{slug}"].to_s.strip if after_id.empty?
     id = RecordingService.create_markdown_step(slug, title: title, after_id: after_id.empty? ? nil : after_id)
+    redirect "/demo?walkthrough=#{slug}&recording=#{id}"
+  end
+
+  post '/walkthroughs/:slug/flashcards' do
+    slug = params[:slug].to_s
+    title = params[:title].to_s.strip
+    title = 'Flashcards' if title.empty?
+    after_id = params[:after_id].to_s.strip
+    after_id = session["last_recording_#{slug}"].to_s.strip if after_id.empty?
+    id = RecordingService.create_flashcard_step(slug, title: title, after_id: after_id.empty? ? nil : after_id)
+    if request.xhr? || request.media_type == 'application/json'
+      content_type :json
+      return { ok: true, id: id, title: title }.to_json
+    end
     redirect "/demo?walkthrough=#{slug}&recording=#{id}"
   end
 

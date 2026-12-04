@@ -67,6 +67,8 @@ class FlashCardsView {
     this.marked = marked;
     this.marked.use({ gfm: true, breaks: true, headerIds: false, mangle: false });
     this.previewStates = { q: false, ans: false, info: false };
+    const fcEl = document.getElementById('flashcards-container');
+    this.stepMode = fcEl ? (fcEl.dataset.stepMode === 'true') : false;
   }
   autoExpand(el) {
     if (!el) return;
@@ -87,16 +89,59 @@ class FlashCardsView {
     
     document.querySelectorAll('.admin-tool').forEach(btn => {
       const alwaysActive = ['btn-add', 'btn-import', 'btn-newset', 'btn-raw'];
-      btn.disabled = (total === 0 && !alwaysActive.includes(btn.id)) || isQuiz || isEdit;
+      if (alwaysActive.includes(btn.id)) {
+        btn.disabled = isQuiz;
+      } else {
+        btn.disabled = (total === 0) || isQuiz || isEdit;
+      }
     });
-    document.getElementById('btn-prev').disabled = (total === 0 || isEdit || isQuiz);
-    document.getElementById('btn-quiz').disabled = (total === 0 || isEdit);
-    document.getElementById('btn-quiz').classList.toggle('quiz-active', isQuiz);
-    document.getElementById('quiz-timer').style.display = isQuiz ? 'block' : 'none';
-    document.getElementById('btn-stats').style.display = isQuiz ? 'block' : 'none';
+    const prevBtn = document.getElementById('btn-prev');
+    const nextBtn = document.getElementById('btn-next');
+    if (prevBtn) {
+      prevBtn.disabled = (total === 0 || isEdit || isQuiz);
+      if (this.stepMode) prevBtn.style.display = (isEdit || isQuiz || total === 0) ? 'none' : 'inline-flex';
+    }
+    if (nextBtn && this.stepMode) {
+      nextBtn.style.display = (isEdit || total === 0) ? 'none' : 'inline-flex';
+      if (isQuiz && total > 0 && index === total - 1) {
+        nextBtn.innerHTML = 'Finish Quiz<i class="fa fa-flag-checkered" style="color: #10b981; margin-left: 6px;"></i>';
+      } else {
+        nextBtn.innerHTML = 'Next Card<i class="fa fa-chevron-right" style="color: #38bdf8; margin-left: 5px;"></i>';
+      }
+    }
+    const quizBtn = document.getElementById('btn-quiz');
+    if (quizBtn) {
+      quizBtn.disabled = (total === 0 || isEdit);
+      quizBtn.classList.toggle('quiz-active', isQuiz);
+      quizBtn.title = isQuiz ? 'Stop Quiz Mode' : 'Quiz Mode';
+      quizBtn.style.background = isQuiz ? 'rgba(245, 158, 11, 0.2)' : '#1e293b';
+      quizBtn.style.borderColor = isQuiz ? '#f59e0b' : '#475569';
+    }
+    const quizTimer = document.getElementById('quiz-timer');
+    if (quizTimer) quizTimer.style.display = isQuiz ? 'inline-flex' : 'none';
+    const statsBtn = document.getElementById('btn-stats');
+    if (statsBtn) statsBtn.style.display = isQuiz ? 'block' : 'none';
+    const fcContainer = document.getElementById('flashcards-container');
+    if (fcContainer && this.stepMode) {
+      fcContainer.setAttribute('data-editing', isEdit ? 'true' : 'false');
+    }
+    const wsBody = document.getElementById('fc-workspace-body');
+    if (wsBody && this.stepMode) {
+      wsBody.style.padding = isEdit ? '0' : '14px 18px';
+    }
+    const statsPanel = document.getElementById('fc-quiz-stats-panel');
+    if (statsPanel) statsPanel.style.display = (isQuiz && !isEdit) ? 'flex' : 'none';
   }
   renderStudy(card, isQuiz, isAnswered) {
-    document.getElementById('display-area').style.display = 'block';
+    const displayArea = document.getElementById('display-area');
+    displayArea.style.display = this.stepMode ? 'flex' : 'block';
+    displayArea.style.overflowY = this.stepMode ? 'hidden' : 'auto';
+    const splitWrap = document.getElementById('fc-edit-split-wrap');
+    if (splitWrap) splitWrap.style.display = 'none';
+    const qHeader = document.getElementById('qheader');
+    const pAnswers = document.getElementById('panswers');
+    if (qHeader) qHeader.style.display = 'flex';
+    if (pAnswers) pAnswers.style.display = 'block';
     document.getElementById('qfooter').style.display = 'flex';
     document.querySelectorAll('.results-screen').forEach(r => r.remove());
     const oldCancel = document.getElementById('btn-cancel'); if(oldCancel) oldCancel.remove();
@@ -107,6 +152,9 @@ class FlashCardsView {
     if (!card) {
       header.innerHTML = "<div class='w3-center' style='width:100%'>No cardset loaded.</div>";
       container.innerHTML = "";
+      if (this.stepMode) {
+        document.getElementById('qfooter').style.display = 'none';
+      }
       return;
     }
     header.innerHTML = `<div class="w3-container">${this.marked.parse(card.question)}</div>`;
@@ -142,7 +190,7 @@ class FlashCardsView {
     });
     this.highlightCode(container);
     const btnMain = document.getElementById('btn-main');
-    btnMain.innerText = "Check";
+    btnMain.innerText = this.stepMode ? "Check Answer" : "Check";
     btnMain.disabled = isAnswered;
     document.getElementById('btn-next').disabled = (isQuiz && !isAnswered);
   }
@@ -158,24 +206,225 @@ class FlashCardsView {
       infoBox.innerHTML = `<div class="w3-container">${this.marked.parse(infoText)}</div>`;
       this.highlightCode(infoBox);
       infoBox.style.display = 'block';
+      infoBox.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
     document.getElementById('btn-main').disabled = true;
   }
   renderEdit(card) {
+    const displayArea = document.getElementById('display-area');
+    displayArea.style.display = 'block';
+    displayArea.style.overflowY = 'auto';
     const infoBox = document.getElementById('cinfo');
     infoBox.style.display = 'none';
     infoBox.innerHTML = '';
-    document.getElementById('btn-next').disabled = true;
-    document.getElementById('btn-prev').disabled = true;
-    const btnMain = document.getElementById('btn-main');
-    btnMain.innerText = "Save";
-    btnMain.className = "w3-button w3-green";
-    btnMain.disabled = false;
-    const footer = document.getElementById('ccard');
-    if(!document.getElementById('btn-cancel')) {
-      const cancel = document.createElement('button'); cancel.id = "btn-cancel"; cancel.innerText = "Cancel Edit";
-      cancel.onclick = () => app.cancelEdit();
-      footer.appendChild(cancel);
+    if (this.stepMode) {
+      displayArea.style.display = 'flex';
+      displayArea.style.overflowY = 'hidden';
+      const qHeader = document.getElementById('qheader');
+      const pAnswers = document.getElementById('panswers');
+      if (qHeader) qHeader.style.display = 'none';
+      if (pAnswers) pAnswers.style.display = 'none';
+      const splitWrap = document.getElementById('fc-edit-split-wrap');
+      const editPane = document.getElementById('fc-edit-pane');
+      const previewPane = document.getElementById('fc-preview-pane');
+      const splitter = document.getElementById('fc-splitter');
+      if (splitWrap) splitWrap.style.display = 'flex';
+      if (previewPane) previewPane.style.display = (this.splitMode !== false) ? 'flex' : 'none';
+      if (splitter) splitter.style.display = (this.splitMode !== false) ? 'flex' : 'none';
+
+      document.getElementById('qfooter').style.display = 'none';
+      const oldCancel = document.getElementById('btn-cancel');
+      if (oldCancel) oldCancel.remove();
+
+      if (editPane) {
+        const savedQH = parseInt(localStorage.getItem('ctlabs_fc_q_height'), 10);
+        const qH = (!isNaN(savedQH) && savedQH >= 70) ? savedQH : 130;
+        const savedAnsH = parseInt(localStorage.getItem('ctlabs_fc_ans_height'), 10);
+        const ansStyle = (!isNaN(savedAnsH) && savedAnsH >= 80)
+          ? `flex: 0 0 ${savedAnsH}px; min-height: 80px; overflow-y: auto;`
+          : `flex: 0 1 auto; min-height: 80px; max-height: 45%; overflow-y: auto;`;
+
+        editPane.style.overflowY = 'hidden';
+        editPane.innerHTML = `
+          <div id="fc-sec-q" style="flex: 0 0 ${qH}px; min-height: 70px; background: rgba(59, 130, 246, 0.05); padding: 12px 18px; display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box;">
+            <div style="font-size: 0.72em; text-transform: uppercase; letter-spacing: 0.05em; color: #94a3b8; font-weight: 700; margin-bottom: 6px; flex-shrink: 0;">Question</div>
+            <div class="fc-cm-wrap fc-cm-wrap-q">
+              <textarea id="edit-q" class="w3-input" rows="2" placeholder="Question (Markdown supported)" style="width: 100%; box-sizing: border-box;">${card.question}</textarea>
+            </div>
+          </div>
+          <div id="fc-hsplit-1" title="Drag up/down to resize Question / Answers" style="height: 8px; cursor: row-resize; background: #0f172a; border-top: 1px solid #334155; border-bottom: 1px solid #334155; display: flex; align-items: center; justify-content: center; flex-shrink: 0; user-select: none;">
+            <div style="width: 36px; height: 2px; background: #64748b; border-radius: 2px; pointer-events: none;"></div>
+          </div>
+          <div id="fc-sec-ans" style="${ansStyle} padding: 12px 18px; box-sizing: border-box;">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+              <span style="font-size: 0.72em; text-transform: uppercase; letter-spacing: 0.05em; color: #94a3b8; font-weight: 700;">Answers (check correct)</span>
+              <button type="button" class="w3-button w3-round" onclick="app.addAnswerRow()" style="background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.35); color: #38bdf8; padding: 3px 10px; font-size: 0.78em; font-weight: 600;">
+                <i class="fa fa-plus" style="margin-right: 4px;"></i>Add Choice
+              </button>
+            </div>
+            <div id="edit-rows-container"></div>
+          </div>
+          <div id="fc-hsplit-2" title="Drag up/down to resize Answers / Explanation" style="height: 8px; cursor: row-resize; background: #0f172a; border-top: 1px solid #334155; border-bottom: 1px solid #334155; display: flex; align-items: center; justify-content: center; flex-shrink: 0; user-select: none;">
+            <div style="width: 36px; height: 2px; background: #64748b; border-radius: 2px; pointer-events: none;"></div>
+          </div>
+          <div id="fc-sec-info" style="padding: 12px 18px 14px 18px; flex: 1; min-height: 90px; display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box;">
+            <div style="font-size: 0.72em; text-transform: uppercase; letter-spacing: 0.05em; color: #94a3b8; font-weight: 700; margin-bottom: 6px; flex-shrink: 0;">Explanation / Info</div>
+            <div class="fc-cm-wrap fc-cm-wrap-info">
+              <textarea id="edit-info" class="w3-input" rows="3" placeholder="Info/Hint (Use \${answer1} for dynamic text)" style="width: 100%; box-sizing: border-box; flex: 1;">${card.info}</textarea>
+            </div>
+          </div>
+        `;
+      }
+      const rowContainer = document.getElementById('edit-rows-container');
+      card.answers.forEach((ans, i) => {
+        rowContainer.insertAdjacentHTML('beforeend', `
+        <div class="ans-row-container w3-cell-row edit-row" style="align-items: center;">
+        <div class="w3-cell ans-id-badge" title="ID: ${ans.id}" style="flex-shrink: 0;">${ans.id}</div>
+        <div class="w3-cell" style="width: 24px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; margin-left: 8px;">
+        <input type="checkbox" id="edit-type-${i}" class="w3-check" style="top: 0; margin: 0; cursor: pointer;" ${ans.type === "true" ? "checked" : ""}>
+        </div>
+        <div class="w3-cell ans-text-cell fc-cm-wrap" style="padding-left: 8px; min-width: 0;">
+        <textarea class="w3-input" id="edit-txt-${i}" data-id="${ans.id}" rows="1" placeholder="Choice">${ans.txt}</textarea>
+        </div>
+        <div class="w3-cell" style="width: 34px; flex-shrink: 0; display: flex; align-items: center; justify-content: flex-end;">
+        <button class="w3-button" style="padding: 4px 8px;" onclick="app.removeRow(${ans.id})"><i class="fa fa-trash btn-red"></i></button>
+        </div>
+        </div>`);
+      });
+      this.cmInstances = [];
+      const attachCm = (ta, isInfo = false) => {
+        if (!ta) return;
+        if (typeof CodeMirror !== 'undefined') {
+          const cm = CodeMirror.fromTextArea(ta, {
+            mode: 'markdown',
+            theme: 'material-ocean',
+            keyMap: this.vimMode ? 'vim' : 'default',
+            lineWrapping: true,
+            tabSize: 2,
+            viewportMargin: Infinity,
+            extraKeys: {
+              'Ctrl-S': () => { if (window.flashcardsApp) window.flashcardsApp.saveFromToolbar(); },
+              'Cmd-S': () => { if (window.flashcardsApp) window.flashcardsApp.saveFromToolbar(); }
+            }
+          });
+          cm.on('change', () => {
+            cm.save();
+            this.updatePreviews();
+          });
+          cm.on('vim-mode-change', (ev) => {
+            const modeEl = document.getElementById('fc-vim-status-mode');
+            if (modeEl && ev && ev.mode) {
+              modeEl.textContent = `-- ${String(ev.mode).toUpperCase()} --`;
+            }
+          });
+          cm.on('vim-keypress', (key) => {
+            const keyEl = document.getElementById('fc-vim-status-key');
+            if (keyEl) keyEl.textContent = key || '';
+          });
+          if (isInfo || ta.id === 'edit-q') {
+            cm.setSize('100%', '100%');
+          } else {
+            cm.setSize('100%', 'auto');
+          }
+          this.cmInstances.push(cm);
+          setTimeout(() => cm.refresh(), 0);
+        } else {
+          ta.oninput = () => { this.autoExpand(ta); this.updatePreviews(); };
+          this.autoExpand(ta);
+        }
+      };
+      attachCm(document.getElementById('edit-q'));
+      attachCm(document.getElementById('edit-info'), true);
+      document.querySelectorAll('textarea[id^="edit-txt-"]').forEach(el => attachCm(el));
+      document.querySelectorAll('input[id^="edit-type-"]').forEach(el => { el.addEventListener('change', () => this.updatePreviews()); });
+      const vimBar = document.getElementById('fc-vim-status-bar');
+      if (vimBar) vimBar.style.display = this.vimMode ? 'flex' : 'none';
+
+      const secQ = document.getElementById('fc-sec-q');
+      const secAns = document.getElementById('fc-sec-ans');
+      const hSplit1 = document.getElementById('fc-hsplit-1');
+      const hSplit2 = document.getElementById('fc-hsplit-2');
+      const refreshCms = () => {
+        if (Array.isArray(this.cmInstances)) {
+          this.cmInstances.forEach(cm => { try { cm.refresh(); } catch (e) {} });
+        }
+      };
+      if (hSplit1 && secQ && editPane) {
+        hSplit1.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          const startY = e.clientY;
+          const startH = secQ.getBoundingClientRect().height;
+          document.body.style.cursor = 'row-resize';
+          const onMove = (ev) => {
+            const maxH = Math.max(120, editPane.getBoundingClientRect().height - 200);
+            const nextH = Math.min(maxH, Math.max(70, startH + (ev.clientY - startY)));
+            secQ.style.flex = `0 0 ${nextH}px`;
+            localStorage.setItem('ctlabs_fc_q_height', String(Math.round(nextH)));
+            refreshCms();
+          };
+          const onUp = () => {
+            document.body.style.cursor = '';
+            document.removeEventListener('mousemove', onMove);
+            document.removeEventListener('mouseup', onUp);
+          };
+          document.addEventListener('mousemove', onMove);
+          document.addEventListener('mouseup', onUp);
+        });
+      }
+      if (hSplit2 && secAns && editPane) {
+        hSplit2.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          const startY = e.clientY;
+          const startH = secAns.getBoundingClientRect().height;
+          document.body.style.cursor = 'row-resize';
+          const onMove = (ev) => {
+            const maxH = Math.max(140, editPane.getBoundingClientRect().height - 180);
+            const nextH = Math.min(maxH, Math.max(80, startH + (ev.clientY - startY)));
+            secAns.style.maxHeight = 'none';
+            secAns.style.flex = `0 0 ${nextH}px`;
+            localStorage.setItem('ctlabs_fc_ans_height', String(Math.round(nextH)));
+            refreshCms();
+          };
+          const onUp = () => {
+            document.body.style.cursor = '';
+            document.removeEventListener('mousemove', onMove);
+            document.removeEventListener('mouseup', onUp);
+          };
+          document.addEventListener('mousemove', onMove);
+          document.addEventListener('mouseup', onUp);
+        });
+      }
+
+      this.updatePreviews();
+      return;
+    }
+
+    displayArea.style.display = 'block';
+    displayArea.style.overflowY = 'auto';
+    if (false) {
+      document.getElementById('qfooter').style.display = 'none';
+      const oldCancel = document.getElementById('btn-cancel');
+      if (oldCancel) oldCancel.remove();
+    } else {
+      const splitWrap = document.getElementById('fc-edit-split-wrap');
+    if (splitWrap) splitWrap.style.display = 'none';
+    const qHeader = document.getElementById('qheader');
+    const pAnswers = document.getElementById('panswers');
+    if (qHeader) qHeader.style.display = 'flex';
+    if (pAnswers) pAnswers.style.display = 'block';
+    document.getElementById('qfooter').style.display = 'flex';
+      document.getElementById('btn-next').disabled = true;
+      document.getElementById('btn-prev').disabled = true;
+      const btnMain = document.getElementById('btn-main');
+      btnMain.innerText = "Save";
+      btnMain.disabled = false;
+      btnMain.className = "w3-button w3-green";
+      const footer = document.getElementById('ccard');
+      if(!document.getElementById('btn-cancel')) {
+        const cancel = document.createElement('button'); cancel.id = "btn-cancel"; cancel.innerText = "Cancel Edit";
+        cancel.onclick = () => app.cancelEdit();
+        footer.appendChild(cancel);
+      }
     }
     document.getElementById('qheader').innerHTML = `<textarea id="edit-q" class="w3-input" rows="1" placeholder="Question">${card.question}</textarea>`;
     const qClass = this.previewStates.q ? '' : 'collapsed';
@@ -230,9 +479,23 @@ class FlashCardsView {
     this.highlightCode(iBox);
     const ansBox = document.getElementById('preview-ans-box');
     ansBox.innerHTML = "";
-    document.querySelectorAll('.edit-row').forEach(row => {
+    document.querySelectorAll('.edit-row').forEach((row, idx) => {
       const txt = row.querySelector('textarea').value;
-      if(txt.trim()) ansBox.insertAdjacentHTML('beforeend', `<div class="preview-answer-item w3-container">${this.marked.parse(txt)}</div>`);
+      const chk = row.querySelector('input[type="checkbox"]');
+      const isCorrect = !!(chk && chk.checked);
+      if (txt.trim()) {
+        if (this.stepMode) {
+          const badgeStyle = isCorrect ? 'border-color: #10b981; background: rgba(16, 185, 129, 0.12);' : '';
+          ansBox.insertAdjacentHTML('beforeend', `
+            <div class="ans-row-container w3-cell-row" style="cursor: default; ${badgeStyle}">
+              <div class="w3-cell ans-id-badge">${idx + 1}</div>
+              <div class="w3-cell ans-text-cell">${this.marked.parse(txt).replace(/<p>/g,'').replace(/<\/p>/g,'')}</div>
+            </div>
+          `);
+        } else {
+          ansBox.insertAdjacentHTML('beforeend', `<div class="preview-answer-item w3-container">${this.marked.parse(txt)}</div>`);
+        }
+      }
     });
     this.highlightCode(ansBox);
   }
@@ -243,6 +506,7 @@ class FlashCardsView {
     this.updatePreviews();
   }
   renderResults(correct, total, chartHTML, title = "Results", subtext = "") {
+    document.querySelectorAll('.results-screen').forEach(r => r.remove());
     document.getElementById('display-area').style.display = 'none';
     document.getElementById('qfooter').style.display = 'none';
     const pct = total > 0 ? Math.round((correct/total)*100) : 0;
@@ -278,7 +542,10 @@ class FlashCardsController {
     this.isQuiz               = false;
     this.quizScores           = [];
     this.timer                = { seconds: 0, interval: null };
-    this.readOnly             = document.getElementById('flashcards-container').dataset.readOnly === "true";  //"<%= @read_only %>" === "true";
+    const container           = document.getElementById('flashcards-container');
+    this.stepMode             = container ? (container.dataset.stepMode === "true") : false;
+    this.stepId               = null;
+    this.readOnly             = this.stepMode ? false : (container ? container.dataset.readOnly === "true" : false);
     this.editBuffer           = null;
     this.autoSaveTimer        = null;
     this.serverDataLoaded     = false;
@@ -287,8 +554,13 @@ class FlashCardsController {
   }
 
   init() {
-    const container = document.getElementById('flashcards-container');
-    document.getElementById('file-input').onchange = (e) => this.handleFileImport(e);
+    const fileInput = document.getElementById('file-input');
+    if (fileInput) fileInput.onchange = (e) => this.handleFileImport(e);
+    if (this.stepMode) {
+      this.setupStepToolbar();
+      this.setupAutoSave();
+      return;
+    }
     this.loadFromServer().then((serverLoaded) => {
       this.serverDataLoaded = serverLoaded;
       if(!serverLoaded) {
@@ -297,6 +569,66 @@ class FlashCardsController {
       this.update();
       this.setupAutoSave();
      });
+  }
+
+  async loadStep(stepId, editOrOpts = false) {
+    if (!stepId) return;
+    const opts = (typeof editOrOpts === 'object' && editOrOpts !== null)
+      ? editOrOpts
+      : { edit: !!editOrOpts };
+    clearTimeout(this.autoSaveTimer);
+    this.stepId = stepId;
+    this.readOnly = false;
+    this.isEditing = false;
+    this.isQuiz = false;
+    this.editBuffer = null;
+    this.shuffledAnswersCache = [];
+    if (this.timer && this.timer.interval) {
+      clearInterval(this.timer.interval);
+      this.timer.interval = null;
+    }
+    try {
+      const res = await fetch('/recordings/' + encodeURIComponent(stepId) + '/content?t=' + Date.now(), {
+        credentials: 'same-origin'
+      });
+      if (res.ok) {
+        const rawText = await res.text();
+        const rawData = JSON.parse(rawText);
+        const data = rawData.set ? rawData : { set: rawData };
+        if (data.set) {
+          const meta = data.set.meta || {};
+          this.cardset        = new CardSet(meta.name || 'Flashcards', meta.filename || (stepId + '.json'));
+          this.cardset.meta   = meta;
+          this.cardset.cards  = Array.isArray(data.set.cards)
+            ? data.set.cards.map(c => new Card(c.id, c.question, c.answers, c.info))
+            : [];
+          if (typeof opts.cardIndex === 'number' && opts.cardIndex >= 0 && opts.cardIndex < this.cardset.cards.length) {
+            this.cardset.index = opts.cardIndex;
+          } else {
+            this.cardset.index = data.set.index || 0;
+          }
+          this.serverDataLoaded = true;
+          if (opts.addCard) {
+            this.addCard();
+          } else if (opts.edit) {
+            this.enterEditMode();
+          } else {
+            this.update();
+          }
+          return;
+        }
+      }
+    } catch (e) {
+      console.warn('Failed to load flashcard step:', e);
+    }
+    this.cardset = new CardSet('Flashcards', stepId + '.json');
+    if (opts.addCard) {
+      this.addCard();
+    } else if (opts.edit) {
+      this.enterEditMode();
+    } else {
+      this.update();
+    }
   }
 
   async loadFromServer() {
@@ -323,12 +655,218 @@ class FlashCardsController {
     return false;
   }
 
+  setupStepToolbar() {
+    const gitBtn = document.getElementById('fc-git-btn');
+    const gitMenu = document.getElementById('fc-git-menu');
+    const gitCommitBtn = document.getElementById('fc-git-commit-btn');
+    const gitHistoryBtn = document.getElementById('fc-git-history-btn');
+    const settingsBtn = document.getElementById('fc-settings-btn');
+    const settingsMenu = document.getElementById('fc-settings-menu');
+    const shuffleCb = document.getElementById('fc-setting-shuffle-checkbox');
+    const splitCb = document.getElementById('fc-setting-split-checkbox');
+    const vimCb = document.getElementById('fc-setting-vim-checkbox');
+    const splitter = document.getElementById('fc-splitter');
+    const editPane = document.getElementById('fc-edit-col') || document.getElementById('fc-edit-pane');
+    const previewPane = document.getElementById('fc-preview-pane');
+    const splitWrap = document.getElementById('fc-edit-split-wrap');
+
+    if (vimCb) {
+      const savedVim = localStorage.getItem('ctlabs_fc_vim_mode');
+      const fallbackMdVim = localStorage.getItem('ctlabs_md_vim_mode');
+      this.view.vimMode = (savedVim !== null) ? (savedVim === 'true') : (fallbackMdVim === 'true');
+      vimCb.checked = this.view.vimMode;
+    }
+
+    if (splitter && editPane && previewPane && splitWrap) {
+      let dragging = false;
+      splitter.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        dragging = true;
+        document.body.style.cursor = 'col-resize';
+      });
+      document.addEventListener('mousemove', (e) => {
+        if (!dragging) return;
+        const rect = splitWrap.getBoundingClientRect();
+        const pct = Math.min(75, Math.max(25, ((e.clientX - rect.left) / rect.width) * 100));
+        editPane.style.flex = `0 0 ${pct}%`;
+        previewPane.style.flex = '1 1 0';
+      });
+      document.addEventListener('mouseup', () => {
+        if (dragging) {
+          dragging = false;
+          document.body.style.cursor = '';
+        }
+      });
+      splitter.addEventListener('dblclick', () => {
+        editPane.style.flex = '1';
+        previewPane.style.flex = '1';
+      });
+    }
+
+    if (splitCb) {
+      const savedSplit = localStorage.getItem('ctlabs_fc_split_mode');
+      this.view.splitMode = (savedSplit === null) ? true : (savedSplit === 'true');
+      splitCb.checked = this.view.splitMode;
+    } else {
+      this.view.splitMode = true;
+    }
+
+    if (shuffleCb) {
+      const savedShuffle = localStorage.getItem('ctlabs_fc_shuffle');
+      this.shuffleAnswers = (savedShuffle === null) ? true : (savedShuffle === 'true');
+      shuffleCb.checked = this.shuffleAnswers;
+      shuffleCb.addEventListener('change', () => {
+        this.shuffleAnswers = shuffleCb.checked;
+        localStorage.setItem('ctlabs_fc_shuffle', this.shuffleAnswers ? 'true' : 'false');
+        this.shuffledAnswersCache = null;
+        this.update();
+      });
+    } else {
+      this.shuffleAnswers = true;
+    }
+
+    if (gitBtn && gitMenu) {
+      gitBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (settingsMenu) settingsMenu.style.display = 'none';
+        gitMenu.style.display = (gitMenu.style.display === 'block') ? 'none' : 'block';
+      });
+    }
+    if (settingsBtn && settingsMenu) {
+      settingsBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (gitMenu) gitMenu.style.display = 'none';
+        settingsMenu.style.display = (settingsMenu.style.display === 'block') ? 'none' : 'block';
+      });
+    }
+    if (settingsMenu) {
+      settingsMenu.addEventListener('click', (e) => e.stopPropagation());
+    }
+    if (gitMenu) {
+      gitMenu.addEventListener('click', (e) => e.stopPropagation());
+    }
+    document.addEventListener('click', () => {
+      if (gitMenu) gitMenu.style.display = 'none';
+      if (settingsMenu) settingsMenu.style.display = 'none';
+    });
+
+    if (gitCommitBtn) {
+      gitCommitBtn.addEventListener('click', async () => {
+        if (gitMenu) gitMenu.style.display = 'none';
+        if (!this.stepId) return;
+        const msg = prompt('Git commit message:', `Update flashcards '${this.cardset && this.cardset.meta ? this.cardset.meta.name : this.stepId}'`);
+        if (msg === null) return;
+        if (this.isEditing && this.editBuffer) {
+          this.syncBufferFromDOM();
+          this.editBuffer.isDraft = false;
+          this.cardset.cards[this.cardset.index] = this.editBuffer;
+        }
+        const data = { set: this.cardset, version: VERSION };
+        try {
+          const res = await fetch('/recordings/' + encodeURIComponent(this.stepId) + '/content', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({ content: JSON.stringify(data, null, 2), commit: true, message: msg })
+          });
+          if (res.ok) this.flashSaveBtn('Committed');
+        } catch (err) {
+          console.warn('Commit failed:', err);
+        }
+      });
+    }
+
+    if (gitHistoryBtn) {
+      gitHistoryBtn.addEventListener('click', () => {
+        if (gitMenu) gitMenu.style.display = 'none';
+        if (typeof window.openGitHistoryModal === 'function') {
+          window.openGitHistoryModal(window.activeWalkthrough || '', this.stepId || '');
+        }
+      });
+    }
+  }
+
+  toggleSplitMode(enabled) {
+    this.view.splitMode = !!enabled;
+    localStorage.setItem('ctlabs_fc_split_mode', this.view.splitMode ? 'true' : 'false');
+    const previewPaneEl = document.getElementById('fc-preview-pane');
+    const splitterEl = document.getElementById('fc-splitter');
+    const editPaneEl = document.getElementById('fc-edit-col') || document.getElementById('fc-edit-pane');
+    if (previewPaneEl) previewPaneEl.style.display = this.view.splitMode ? 'flex' : 'none';
+    if (splitterEl) splitterEl.style.display = this.view.splitMode ? 'flex' : 'none';
+    if (editPaneEl && !this.view.splitMode) editPaneEl.style.flex = '1';
+    if (Array.isArray(this.view.cmInstances)) {
+      setTimeout(() => this.view.cmInstances.forEach(cm => { try { cm.refresh(); } catch (e) {} }), 0);
+    }
+  }
+
+  toggleVimMode(enabled) {
+    this.view.vimMode = !!enabled;
+    localStorage.setItem('ctlabs_fc_vim_mode', this.view.vimMode ? 'true' : 'false');
+    const vimBar = document.getElementById('fc-vim-status-bar');
+    if (vimBar) vimBar.style.display = this.view.vimMode ? 'flex' : 'none';
+    if (Array.isArray(this.view.cmInstances)) {
+      this.view.cmInstances.forEach(cm => {
+        try {
+          cm.setOption('keyMap', this.view.vimMode ? 'vim' : 'default');
+          cm.refresh();
+        } catch (e) {}
+      });
+    }
+  }
+
+  flashSaveBtn(labelText) {
+    const saveBtn = document.getElementById('fc-save-btn');
+    const saveText = document.getElementById('fc-save-btn-text');
+    if (!saveBtn || !saveText) return;
+    const prevBg = saveBtn.style.background;
+    const prevBorder = saveBtn.style.borderColor;
+    saveBtn.style.background = '#065f46';
+    saveBtn.style.borderColor = '#10b981';
+    saveText.textContent = labelText || 'Saved';
+    setTimeout(() => {
+      saveBtn.style.background = prevBg || '#1e293b';
+      saveBtn.style.borderColor = prevBorder || '#475569';
+      saveText.textContent = 'Save';
+    }, 1200);
+  }
+
+  async saveFromToolbar() {
+    if (!this.stepMode || !this.stepId) return;
+    if (this.isEditing && this.editBuffer) {
+      this.syncBufferFromDOM();
+      this.editBuffer.isDraft = false;
+      this.cardset.cards[this.cardset.index] = this.editBuffer;
+      if (!this.cardset.meta) this.cardset.meta = {};
+      this.cardset.meta.modified = getISOString();
+    }
+    await this.saveToServer();
+    this.flashSaveBtn('Saved');
+  }
+
   async saveToServer() {
     if (this.readOnly) return;
-    if (!this.cardset || this.cardset.cards.length === 0) return;
+    if (!this.cardset) return;
+    if (!this.stepMode && this.cardset.cards.length === 0) return;
 
     try {
       const data = { set: this.cardset, version: VERSION };
+      if (this.stepMode) {
+        if (!this.stepId) return;
+        const res = await fetch('/recordings/' + encodeURIComponent(this.stepId) + '/content', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ content: JSON.stringify(data, null, 2) })
+        });
+        if (res.ok) {
+          if (typeof window.syncFlashcardsSidebar === 'function') {
+            window.syncFlashcardsSidebar(this.stepId, this.cardset.cards, this.cardset.index);
+          }
+        }
+        return;
+      }
+
       const res = await fetch('/flashcards/data', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -345,7 +883,7 @@ class FlashCardsController {
   }
 
   setupAutoSave() {
-    if (this.cardset.cards.length > 0 && !this.readOnly) {
+    if (this.cardset.cards.length > 0 && !this.readOnly && !this.stepMode) {
       this.saveToServer();
     }
     this.originalSaveSession = this.saveSession.bind(this);
@@ -354,11 +892,14 @@ class FlashCardsController {
       clearTimeout(this.autoSaveTimer);
       this.autoSaveTimer = setTimeout(() => {
         this.saveToServer();
-      }, 2000);
+      }, this.stepMode ? 100 : 2000);
     };
   }
 
-  saveSession() { localStorage.setItem('flashcards_mvc_session', JSON.stringify({ set: this.cardset })); }
+  saveSession() {
+    if (this.stepMode) return;
+    localStorage.setItem('flashcards_mvc_session', JSON.stringify({ set: this.cardset }));
+  }
   
   loadSession() {
     const stored = localStorage.getItem('flashcards_mvc_session');
@@ -392,13 +933,27 @@ class FlashCardsController {
     if (this.cardset.index >= total && total > 0) this.cardset.index = 0;
     const card = total > 0 ? this.cardset.cards[this.cardset.index] : null;
     this.view.updateStatus(this.cardset.index, total, this.isQuiz, this.isEditing);
+    if (this.stepMode) {
+      const fcTabEdit = document.getElementById('fc-tab-edit');
+      const fcEditorToolbar = document.getElementById('fc-editor-toolbar');
+      const fcQuizBtn = document.getElementById('btn-quiz');
+      if (fcTabEdit) fcTabEdit.style.display = this.isEditing ? 'none' : 'inline-flex';
+      if (fcQuizBtn) fcQuizBtn.style.display = this.isEditing ? 'none' : 'inline-flex';
+      if (fcEditorToolbar) fcEditorToolbar.style.display = this.isEditing ? 'flex' : 'none';
+      if (typeof window.syncFlashcardsSidebar === 'function' && this.stepId) {
+        window.syncFlashcardsSidebar(this.stepId, this.cardset.cards, this.cardset.index);
+      }
+      this.updateLiveStatsPanel();
+    }
     if (this.isEditing && this.editBuffer) {
       this.view.renderEdit(this.editBuffer);
     } else if (card) {
       const isAnswered = this.isQuiz ? (this.quizScores[this.cardset.index] !== undefined) : false;
       if (!this.shuffledAnswersCache || this.shuffledAnswersCache.cardId !== card.id) {
-        const shuffled = [...card.answers].sort(() => Math.random() - 0.5);
-        this.shuffledAnswersCache = { cardId: card.id, answers: shuffled };
+        const answersCopy = [...card.answers];
+        const shouldShuffle = (this.shuffleAnswers !== false);
+        const arranged = shouldShuffle ? answersCopy.sort(() => Math.random() - 0.5) : answersCopy.sort((a, b) => a.id - b.id);
+        this.shuffledAnswersCache = { cardId: card.id, answers: arranged };
       }
       const renderCard = new Card(card.id, card.question, this.shuffledAnswersCache.answers, card.info);
       this.view.renderStudy(renderCard, this.isQuiz, isAnswered);
@@ -427,6 +982,7 @@ class FlashCardsController {
     if (this.isQuiz && !isReplay) {
       this.quizScores[this.cardset.index] = perfect;
       if(this.cardset.index < this.cardset.cards.length) document.getElementById('btn-next').disabled = false;
+      if (this.stepMode) this.updateLiveStatsPanel();
     }
     let expandedInfo = card.info || "";
     if (expandedInfo) {
@@ -481,7 +1037,10 @@ class FlashCardsController {
       alert('Cannot edit lab-associated flashcards in read-only mode');
       return;
     }
-    if(this.cardset.cards.length === 0) return;
+    if(this.cardset.cards.length === 0) {
+      this.addCard();
+      return;
+    }
     const card = this.cardset.cards[this.cardset.index];
     this.editBuffer = new Card(card.id, card.question, [...card.answers].sort((a,b)=>a.id-b.id), card.info);
     this.editBuffer.isDraft = card.isDraft;
@@ -489,8 +1048,72 @@ class FlashCardsController {
     this.update();
   }
 
+  enterEditMode() {
+    if (!this.isEditing) {
+      this.toggleEditMode();
+    }
+  }
+
+  exitEditMode() {
+    if (this.isEditing) {
+      this.cancelEdit();
+    }
+  }
+
+  goToCard(index, edit = false) {
+    if (index < 0 || index >= this.cardset.cards.length) return;
+    if (this.isEditing) {
+      const originalCard = this.cardset.cards[this.cardset.index];
+      if (originalCard && originalCard.isDraft) {
+        this.cardset.cards.splice(this.cardset.index, 1);
+        if (index > this.cardset.index) index--;
+      }
+      this.isEditing = false;
+      this.editBuffer = null;
+    }
+    this.cardset.index = Math.max(0, Math.min(index, this.cardset.cards.length - 1));
+    this.shuffledAnswersCache = null;
+    if (edit) {
+      this.enterEditMode();
+    } else {
+      this.update();
+    }
+  }
+
+  deleteCardAt(index) {
+    if (this.readOnly) return;
+    if (index < 0 || index >= this.cardset.cards.length) return;
+    if (!confirm('Delete this card?')) return;
+    this.cardset.cards.splice(index, 1);
+    if (this.cardset.index >= this.cardset.cards.length) {
+      this.cardset.index = Math.max(0, this.cardset.cards.length - 1);
+    }
+    this.isEditing = false;
+    this.editBuffer = null;
+    this.shuffledAnswersCache = null;
+    this.saveSession();
+    if (this.stepMode) this.saveToServer();
+    this.update();
+  }
+
+  moveCard(fromIndex, toIndex) {
+    if (this.readOnly) return;
+    const len = this.cardset.cards.length;
+    if (fromIndex < 0 || fromIndex >= len || toIndex < 0 || toIndex >= len || fromIndex === toIndex) return;
+    const [moved] = this.cardset.cards.splice(fromIndex, 1);
+    this.cardset.cards.splice(toIndex, 0, moved);
+    this.cardset.index = toIndex;
+    this.shuffledAnswersCache = null;
+    this.saveSession();
+    if (this.stepMode) this.saveToServer();
+    this.update();
+  }
+
   syncBufferFromDOM() {
     if(!this.editBuffer) return;
+    if (Array.isArray(this.view.cmInstances)) {
+      this.view.cmInstances.forEach(cm => { try { cm.save(); } catch (e) {} });
+    }
     this.editBuffer.question = document.getElementById('edit-q').value;
     this.editBuffer.info = document.getElementById('edit-info').value;
     const domRows = document.querySelectorAll('.edit-row');
@@ -521,6 +1144,7 @@ class FlashCardsController {
     this.cardset.cards[this.cardset.index] = this.editBuffer;
     this.cardset.meta.modified = getISOString();
     this.saveSession();
+    if (this.stepMode) this.saveToServer();
     this.isEditing = false;
     this.editBuffer = null;
     this.shuffledAnswersCache = null;
@@ -542,6 +1166,12 @@ class FlashCardsController {
     if(this.readOnly) {
       alert('Cannot add cards in read-only mode');
       return;
+    }
+    if (this.isEditing && this.editBuffer) {
+      this.syncBufferFromDOM();
+      this.editBuffer.isDraft = false;
+      this.cardset.cards[this.cardset.index] = this.editBuffer;
+      if (this.stepMode) this.saveToServer();
     }
     const newCard = new Card(Date.now(), "", [
       new Answer(1, "", "false"), new Answer(2, "", "false"), new Answer(3, "", "false"), new Answer(4, "", "false")
@@ -569,7 +1199,7 @@ class FlashCardsController {
   
   toggleQuiz() {
     if(this.isQuiz) {
-      this.showQuizResults(true);
+      this.exitQuiz();
     } else {
       this.isQuiz = true;
       this.cardset.cards = this.cardset.cards.sort(() => Math.random() - 0.5);
@@ -649,6 +1279,7 @@ class FlashCardsController {
           if (sourceMeta.modified) this.cardset.meta.modified = convertTo24h(sourceMeta.modified);
         }
         this.saveSession();
+        if (this.stepMode) this.saveToServer();
         this.update();
       } catch(err) { alert("Invalid JSON: " + err.message); console.error(err); }
     };
@@ -713,6 +1344,47 @@ class FlashCardsController {
     this.view.showModal("Set Info", h, `<button class="w3-button w3-blue w3-round" onclick="app.closeModal()">Close</button>`);
   }
 
+  updateLiveStatsPanel() {
+    const panel = document.getElementById('fc-quiz-stats-panel');
+    if (!panel || !this.isQuiz || this.isEditing) return;
+    const total = this.cardset.cards.length;
+    const answered = this.quizScores.filter(s => s !== undefined).length;
+    const correct = this.quizScores.filter(s => s === true).length;
+    const wrong = answered - correct;
+    const pct = answered > 0 ? Math.round((correct / answered) * 100) : 0;
+
+    const pctEl = document.getElementById('fc-live-pct');
+    const ansEl = document.getElementById('fc-live-answered');
+    const barsEl = document.getElementById('fc-live-bars');
+    const dotsEl = document.getElementById('fc-live-dots');
+    if (pctEl) pctEl.textContent = `${pct}%`;
+    if (ansEl) ansEl.textContent = `${answered} / ${total}`;
+    if (barsEl) barsEl.innerHTML = this.getChartHTML(correct, wrong, answered);
+    if (dotsEl) {
+      dotsEl.innerHTML = this.cardset.cards.map((_, idx) => {
+        const score = this.quizScores[idx];
+        const isCurrent = (idx === this.cardset.index);
+        let bg = '#0f172a';
+        let border = '#475569';
+        let color = '#94a3b8';
+        if (score === true) {
+          bg = 'rgba(16, 185, 129, 0.2)';
+          border = '#10b981';
+          color = '#34d399';
+        } else if (score === false) {
+          bg = 'rgba(239, 68, 68, 0.2)';
+          border = '#ef4444';
+          color = '#f87171';
+        }
+        if (isCurrent) {
+          border = '#f59e0b';
+          if (score === undefined) color = '#fbbf24';
+        }
+        return `<span style="width: 24px; height: 24px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; font-size: 0.76em; font-weight: 700; background: ${bg}; border: 1.5px solid ${border}; color: ${color};">${idx + 1}</span>`;
+      }).join('');
+    }
+  }
+
   showLiveStats() {
     const correct = this.quizScores.filter(s => s === true).length;
     const answered = this.quizScores.filter(s => s !== undefined).length;
@@ -727,11 +1399,13 @@ class FlashCardsController {
 }
 
 let app;
-document.addEventListener('DOMContentLoaded', () => {
+function initFlashcardsApp() {
   if (document.getElementById('card-app') && typeof FlashCardsController !== 'undefined') {
     if (!window.flashcardsApp) {
       window.flashcardsApp = new FlashCardsController(new FlashCardsView());
       app = window.flashcardsApp;
     }
   }
-});
+}
+initFlashcardsApp();
+document.addEventListener('DOMContentLoaded', initFlashcardsApp);

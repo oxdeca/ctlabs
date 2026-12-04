@@ -10,9 +10,14 @@
 <link rel="stylesheet" href="/css/codemirror-foldgutter.min.css">
 <link rel="stylesheet" href="/css/demo-view.css">
 <link rel="stylesheet" href="/css/screenshot-editor.css">
+<link rel="stylesheet" href="/css/flashcards.css">
 
     <div class="w3-panel w3-green" style="margin-top: 0; margin-bottom: 0;">
-      <h2><i class="fas fa-video"></i> Walkthrough <span style="font-size: 0.55em; opacity: 0.8;">&mdash; <%= ERB::Util.html_escape(@walkthrough_name.to_s) %></span></h2>
+      <h2 style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+        <span><i class="fas fa-book-open"></i> Notebooks</span>
+        <span style="font-size: 0.55em; opacity: 0.8;">&mdash; <%= ERB::Util.html_escape(@walkthrough_name.to_s) %></span>
+        <span id="notebook-type-badge" style="font-size: 0.42em; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; background: rgba(15, 23, 42, 0.55); color: #e2e8f0; border: 1px solid rgba(255,255,255,0.2); padding: 3px 9px; border-radius: 12px;"><%= ERB::Util.html_escape(RecordingService.doc_type_label(@doc_type)) %></span>
+      </h2>
     </div>
 
     <div class="w3-container" style="height: calc(100vh - 120px); display: flex; flex-direction: column; overflow: hidden;">
@@ -72,36 +77,47 @@
             <!-- Set Header & Set Management Actions -->
             <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0;">
               <div style="font-weight: 600; color: #cbd5e1; font-size: 0.78em; text-transform: uppercase; letter-spacing: 0.05em; display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap;">
-                <i class="fas fa-folder-open" style="color: #38bdf8; flex-shrink: 0;"></i>
-                <span class="sidebar-title-text" style="overflow: hidden; text-overflow: ellipsis;">Walkthrough Set</span>
+                <i class="fas fa-book" style="color: #38bdf8; flex-shrink: 0;"></i>
+                <span class="sidebar-title-text" style="overflow: hidden; text-overflow: ellipsis;">Notebook</span>
               </div>
               <div class="sidebar-btn-group" style="display: flex; align-items: center; gap: 4px; flex-shrink: 0;">
                 <!-- New Set Button -->
                 <form method="post" action="/walkthroughs/create" style="margin: 0; display: inline-flex;">
                   <input type="hidden" name="name" id="new-set-name" />
-                  <button type="button" id="new-set-btn" title="Create a new walkthrough set in this repository" class="sidebar-icon-btn" style="background: #1e293b; color: #f8fafc; border: 1px solid #475569; padding: 3px 8px; border-radius: 4px; font-weight: 600; font-size: 0.76em; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px;">
-                    <i class="fas fa-plus" style="color: #38bdf8; font-size: 0.85em;"></i><span class="sidebar-btn-label">New Set</span>
+                  <button type="button" id="new-set-btn" title="Create a new notebook in this repository" class="sidebar-icon-btn" style="background: #1e293b; color: #f8fafc; border: 1px solid #475569; padding: 3px 8px; border-radius: 4px; font-weight: 600; font-size: 0.76em; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px;">
+                    <i class="fas fa-plus" style="color: #38bdf8; font-size: 0.85em;"></i><span class="sidebar-btn-label">New</span>
                   </button>
                 </form>
                 <!-- Rename Set Toggle Button -->
-                <button type="button" id="rename-set-toggle-btn" title="Rename current walkthrough set" class="sidebar-icon-btn" style="background: #1e293b; color: #cbd5e1; border: 1px solid #475569; padding: 3px 7px; border-radius: 4px; font-size: 0.76em; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;">
+                <button type="button" id="rename-set-toggle-btn" title="Rename current notebook" class="sidebar-icon-btn" style="background: #1e293b; color: #cbd5e1; border: 1px solid #475569; padding: 3px 7px; border-radius: 4px; font-size: 0.76em; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;">
                   <i class="fas fa-pen"></i>
                 </button>
                 <!-- Delete Set Button -->
-                <button type="button" id="delete-set-btn" title="Delete current walkthrough set" onclick="document.getElementById('delete-set-modal').style.display='block'" class="sidebar-icon-btn" style="background: rgba(239, 68, 68, 0.14); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35); padding: 3px 7px; border-radius: 4px; font-size: 0.76em; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;">
+                <button type="button" id="delete-set-btn" title="Delete current notebook" onclick="document.getElementById('delete-set-modal').style.display='block'" class="sidebar-icon-btn" style="background: rgba(239, 68, 68, 0.14); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35); padding: 3px 7px; border-radius: 4px; font-size: 0.76em; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;">
                   <i class="fas fa-trash-alt"></i>
                 </button>
               </div>
             </div>
 
             <!-- Full-Width Set Selector Dropdown -->
-            <select id="walkthrough-select" onchange="window.location.href='/demo?walkthrough=' + encodeURIComponent(this.value);" style="width: 100%; min-width: 0; background: #1e293b; border: 1px solid #475569; color: #f8fafc; padding: 6px 10px; border-radius: 5px; font-size: 0.86em; font-weight: 500; cursor: pointer; box-sizing: border-box;">
+            <select id="walkthrough-select" onchange="window.location.href='/notebooks?walkthrough=' + encodeURIComponent(this.value);" style="width: 100%; min-width: 0; background: #1e293b; border: 1px solid #475569; color: #f8fafc; padding: 6px 10px; border-radius: 5px; font-size: 0.86em; font-weight: 500; cursor: pointer; box-sizing: border-box;">
               <% (@walkthroughs || {}).each do |slug, data| %>
+                <% dtype_lbl = RecordingService.doc_type_label(data['doc_type']) %>
                 <option value="<%= ERB::Util.html_escape(slug) %>"<%= ' selected' if slug == @active_walkthrough %>>
-                  <%= ERB::Util.html_escape(data['name'] || slug) %> (<%= RecordingService.step_count_for_entry(data) %>)
+                  [<%= ERB::Util.html_escape(dtype_lbl) %>] <%= ERB::Util.html_escape(data['name'] || slug) %> (<%= RecordingService.step_count_for_entry(data) %>)
                 </option>
               <% end %>
             </select>
+
+            <!-- Document Type Selector -->
+            <div style="display: flex; align-items: center; gap: 6px; min-width: 0;">
+              <label for="doc-type-select" style="font-size: 0.73em; color: #94a3b8; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap;">Type:</label>
+              <select id="doc-type-select" title="Document type for this notebook" style="flex: 1; min-width: 0; background: #131d31; border: 1px solid #334155; color: #cbd5e1; padding: 4px 8px; border-radius: 4px; font-size: 0.8em; cursor: pointer;">
+                <% RecordingService::DOC_TYPES.each do |dt| %>
+                  <option value="<%= dt %>"<%= ' selected' if dt == @doc_type %>><%= ERB::Util.html_escape(RecordingService.doc_type_label(dt)) %></option>
+                <% end %>
+              </select>
+            </div>
 
             <!-- Collapsible Inline Rename Drawer -->
             <form id="walkthrough-form" method="post" action="/walkthroughs/<%= ERB::Util.url_encode(@active_walkthrough.to_s) %>/rename" style="display: none; align-items: center; gap: 6px; padding: 6px 8px; background: #131d31; border: 1px solid #334155; border-radius: 5px; margin: 0;">
@@ -181,6 +197,20 @@
                     </button>
                   </form>
 
+                  <!-- Flashcards Option -->
+                  <form id="new-flashcards-form" method="post" action="/walkthroughs/<%= ERB::Util.url_encode(@active_walkthrough.to_s) %>/flashcards" style="margin: 0;">
+                    <input type="hidden" name="after_id" id="new-flashcards-after-id" value="<%= ERB::Util.html_escape(@selected_recording.to_s) %>" />
+                    <button type="submit" id="new-flashcards-btn" style="width: 100%; text-align: left; background: transparent; border: none; border-top: 1px solid #334155; padding: 9px 12px; display: flex; align-items: center; gap: 10px; cursor: pointer; color: #f8fafc; transition: background 0.15s ease;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
+                      <div style="width: 28px; height: 28px; border-radius: 4px; background: rgba(236, 72, 153, 0.15); display: flex; align-items: center; justify-content: center; color: #ec4899; flex-shrink: 0; font-size: 0.95em;">
+                        <i class="fas fa-layer-group"></i>
+                      </div>
+                      <div>
+                        <div style="font-weight: 600; font-size: 0.82em; color: #ec4899;">Flashcards</div>
+                        <div style="color: #94a3b8; font-size: 0.72em;">Interactive study card set</div>
+                      </div>
+                    </button>
+                  </form>
+
                   <!-- Folder Option -->
                   <form id="new-folder-form" method="post" action="/walkthroughs/<%= ERB::Util.url_encode(@active_walkthrough.to_s) %>/folder" style="margin: 0;">
                     <input type="hidden" name="after_id" id="new-folder-after-id" value="<%= ERB::Util.html_escape(@selected_recording.to_s) %>" />
@@ -205,10 +235,13 @@
               render_step_card = lambda do |r, step_label|
                 is_md = (r[:type] == :markdown)
                 is_vid = (r[:type] == :video)
+                is_fc = (r[:type] == :flashcards)
                 display_title = if r[:title] && !r[:title].strip.empty?
                                   r[:title]
                                 elsif is_md
                                   'Step Note'
+                                elsif is_fc
+                                  'Flashcards'
                                 elsif is_vid
                                   'Browser Recording'
                                 else
@@ -216,6 +249,8 @@
                                 end
                 data_type_str = if is_md
                                   'markdown'
+                                elsif is_fc
+                                  'flashcards'
                                 elsif is_vid
                                   'video'
                                 else
@@ -223,6 +258,8 @@
                                 end
                 fext = if is_md
                          RecordingService::MD_EXT
+                       elsif is_fc
+                         RecordingService::FC_EXT
                        elsif is_vid
                          RecordingService::VIDEO_EXT
                        else
@@ -233,13 +270,15 @@
                 size_str = RecordingService.size_label(fsize)
                 node_str = if is_md
                              'Markdown'
+                           elsif is_fc
+                             "#{r[:cards_count].to_i} cards"
                            elsif is_vid
                              'Screen'
                            else
                              r[:node].to_s.split(' - ').first.strip
                            end
             %>
-                <div class="rec-item-wrapper" id="step-<%= ERB::Util.html_escape(r[:id]) %>" draggable="true" data-id="<%= ERB::Util.html_escape(r[:id]) %>" style="border-bottom: 1px solid #334155; cursor: grab;">
+                <div class="rec-item-wrapper<%= is_fc ? ' fc-container-wrapper' : '' %>" id="step-<%= ERB::Util.html_escape(r[:id]) %>" draggable="true" data-id="<%= ERB::Util.html_escape(r[:id]) %>"<%= is_fc ? ' data-fc-collapsed="true"' : '' %> style="border-bottom: 1px solid #334155; cursor: grab;">
                   <button class="rec-item" 
                         data-src="/recordings/<%= ERB::Util.url_encode(r[:id]) %>" 
                         data-id="<%= ERB::Util.html_escape(r[:id]) %>"
@@ -251,18 +290,34 @@
                         data-annotations="<%= ERB::Util.html_escape((r[:annotations] || []).to_json) %>"
                         style="width: 100%; text-align: left; background: transparent; border: none; padding: 10px 14px 10px 10px; color: #e2e8f0; cursor: pointer; display: flex; flex-direction: column; gap: 4px;">
                     <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-                      <div style="font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                        <span class="step-num" style="color: #38bdf8; margin-right: 4px;">#<%= ERB::Util.html_escape(step_label) %></span> 
-                        <% if is_md %>
-                          <i class="fab fa-markdown" style="color: #38bdf8; margin-right: 3px; font-size: 0.95em;"></i>
-                        <% elsif is_vid %>
-                          <i class="fas fa-video" style="color: #f43f5e; margin-right: 3px; font-size: 0.95em;"></i>
-                        <% else %>
-                          <i class="fas fa-terminal" style="color: #10b981; margin-right: 3px; font-size: 0.95em;"></i>
+                      <div style="font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; min-width: 0;">
+                        <% if is_fc %>
+                          <span class="fc-chevron-toggle" role="button" tabindex="0" title="Expand / collapse cards" style="display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-right: 4px; color: #94a3b8; border-radius: 3px; flex-shrink: 0;">
+                            <i class="fas fa-chevron-right fc-chevron" style="font-size: 0.78em;"></i>
+                          </span>
                         <% end %>
-                        <span class="item-title"><%= ERB::Util.html_escape(display_title) %></span>
+                        <span class="step-num" style="color: #38bdf8; margin-right: 4px; flex-shrink: 0;">#<%= ERB::Util.html_escape(step_label) %></span> 
+                        <% if is_md %>
+                          <i class="fab fa-markdown" style="color: #38bdf8; margin-right: 4px; font-size: 0.95em; flex-shrink: 0;"></i>
+                        <% elsif is_fc %>
+                          <i class="fas fa-layer-group" style="color: #ec4899; margin-right: 4px; font-size: 0.95em; flex-shrink: 0;"></i>
+                        <% elsif is_vid %>
+                          <i class="fas fa-video" style="color: #f43f5e; margin-right: 4px; font-size: 0.95em; flex-shrink: 0;"></i>
+                        <% else %>
+                          <i class="fas fa-terminal" style="color: #10b981; margin-right: 4px; font-size: 0.95em; flex-shrink: 0;"></i>
+                        <% end %>
+                        <span class="item-title" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"><%= ERB::Util.html_escape(display_title) %></span>
                       </div>
-                      <div style="color: #94a3b8; font-size: 0.8em; white-space: nowrap;"><%= is_md ? 'Text' : RecordingService.duration_label(r[:duration]) %></div>
+                      <% if is_fc %>
+                        <div style="display: flex; align-items: center; gap: 5px; flex-shrink: 0;">
+                          <span class="fc-count-badge" style="background: rgba(236, 72, 153, 0.16); color: #f472b6; border: 1px solid rgba(236, 72, 153, 0.35); padding: 1px 7px; border-radius: 10px; font-size: 0.74em; font-weight: 600;"><%= r[:cards_count].to_i %></span>
+                          <span class="fc-quick-add-btn" role="button" tabindex="0" title="Add card to this deck" style="display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 4px; background: rgba(236, 72, 153, 0.15); color: #f472b6; border: 1px solid rgba(236, 72, 153, 0.3); font-size: 0.75em; cursor: pointer;">
+                            <i class="fas fa-plus"></i>
+                          </span>
+                        </div>
+                      <% else %>
+                        <div style="color: #94a3b8; font-size: 0.8em; white-space: nowrap;"><%= is_md ? 'Text' : RecordingService.duration_label(r[:duration]) %></div>
+                      <% end %>
                     </div>
                     <div style="display: flex; align-items: center; justify-content: space-between; color: #94a3b8; font-size: 0.8em;">
                       <div style="display: flex; align-items: center;">
@@ -278,6 +333,8 @@
                         </span>
                         <% if is_md %>
                           <span style="display: inline-flex; align-items: center; gap: 5px;"><i class="fas fa-file-alt" style="color: #38bdf8;"></i> Markdown</span>
+                        <% elsif is_fc %>
+                          <span style="display: inline-flex; align-items: center; gap: 5px;"><i class="fas fa-layer-group" style="color: #ec4899;"></i> Flashcards</span>
                         <% elsif is_vid %>
                           <span style="display: inline-flex; align-items: center; gap: 5px;"><i class="fas fa-video" style="color: #f43f5e;"></i> Screen</span>
                         <% else %>
@@ -290,6 +347,28 @@
                       </div>
                     </div>
                   </button>
+                  <% if is_fc %>
+                    <% cards_preview = Array(r[:cards_preview]) %>
+                    <div class="fc-cards-children" data-fc-id="<%= ERB::Util.html_escape(r[:id]) %>" style="display: none; padding-left: 14px; border-left: 2px solid rgba(236, 72, 153, 0.35); margin-left: 10px; background: rgba(15, 23, 42, 0.25);">
+                      <% if cards_preview.empty? %>
+                        <div class="fc-cards-empty" style="padding: 8px 10px; color: #64748b; font-size: 0.78em; font-style: italic;">No cards yet &mdash; click + to add</div>
+                      <% else %>
+                        <% cards_preview.each_with_index do |c, cidx| %>
+                          <div class="fc-card-item" draggable="true" data-fc-id="<%= ERB::Util.html_escape(r[:id]) %>" data-card-index="<%= cidx %>" style="display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 8px; border-bottom: 1px solid rgba(51, 65, 85, 0.5); cursor: pointer; font-size: 0.8em; color: #cbd5e1;" onmouseover="this.style.background='rgba(236, 72, 153, 0.1)'" onmouseout="this.style.background='transparent'">
+                            <div style="display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1;">
+                              <i class="fas fa-grip-vertical" style="color: #475569; font-size: 0.85em; cursor: grab; flex-shrink: 0;"></i>
+                              <span style="color: #f472b6; font-weight: 600; font-size: 0.88em; flex-shrink: 0;">Q<%= cidx + 1 %></span>
+                              <span class="fc-card-q" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"><%= ERB::Util.html_escape(c[:question].to_s) %></span>
+                            </div>
+                            <div style="display: flex; align-items: center; gap: 4px; flex-shrink: 0;">
+                              <button type="button" class="fc-card-edit-btn" title="Edit card" style="background: transparent; border: none; color: #94a3b8; cursor: pointer; padding: 2px 4px; font-size: 0.85em;" onmouseover="this.style.color='#38bdf8'" onmouseout="this.style.color='#94a3b8'"><i class="fas fa-pen"></i></button>
+                              <button type="button" class="fc-card-del-btn" title="Delete card" style="background: transparent; border: none; color: #94a3b8; cursor: pointer; padding: 2px 4px; font-size: 0.85em;" onmouseover="this.style.color='#f87171'" onmouseout="this.style.color='#94a3b8'"><i class="fas fa-trash-alt"></i></button>
+                            </div>
+                          </div>
+                        <% end %>
+                      <% end %>
+                    </div>
+                  <% end %>
                 </div>
             <%
               end
@@ -384,10 +463,13 @@
                 <% 
                   is_md = (r[:type] == :markdown)
                   is_vid = (r[:type] == :video)
+                  is_fc = (r[:type] == :flashcards)
                   display_title = if r[:title] && !r[:title].strip.empty?
                                     r[:title]
                                   elsif is_md
                                     'Step Note'
+                                  elsif is_fc
+                                    'Flashcards'
                                   elsif is_vid
                                     'Browser Recording'
                                   else
@@ -395,6 +477,8 @@
                                   end
                   data_type_str = if is_md
                                     'markdown'
+                                  elsif is_fc
+                                    'flashcards'
                                   elsif is_vid
                                     'video'
                                   else
@@ -402,6 +486,8 @@
                                   end
                   fext = if is_md
                            RecordingService::MD_EXT
+                         elsif is_fc
+                           RecordingService::FC_EXT
                          elsif is_vid
                            RecordingService::VIDEO_EXT
                          else
@@ -412,6 +498,8 @@
                   size_str = RecordingService.size_label(fsize)
                   node_str = if is_md
                                'Markdown'
+                             elsif is_fc
+                               "#{r[:cards_count].to_i} cards"
                              elsif is_vid
                                'Screen'
                              else
@@ -434,6 +522,8 @@
                         <span class="step-num" style="color: #64748b; margin-right: 4px;">+</span>
                         <% if is_md %>
                           <i class="fab fa-markdown" style="color: #38bdf8; margin-right: 3px; font-size: 0.95em;"></i>
+                        <% elsif is_fc %>
+                          <i class="fas fa-layer-group" style="color: #ec4899; margin-right: 3px; font-size: 0.95em;"></i>
                         <% elsif is_vid %>
                           <i class="fas fa-video" style="color: #f43f5e; margin-right: 3px; font-size: 0.95em;"></i>
                         <% else %>
@@ -441,7 +531,7 @@
                         <% end %>
                         <span class="item-title"><%= ERB::Util.html_escape(display_title) %></span>
                       </div>
-                      <div style="color: #94a3b8; font-size: 0.78em; white-space: nowrap;"><%= is_md ? 'Text' : RecordingService.duration_label(r[:duration]) %></div>
+                      <div style="color: #94a3b8; font-size: 0.78em; white-space: nowrap;"><%= is_md ? 'Text' : (is_fc ? "#{r[:cards_count].to_i}c" : RecordingService.duration_label(r[:duration])) %></div>
                     </div>
                     <div style="display: flex; align-items: center; justify-content: space-between; color: #94a3b8; font-size: 0.76em;">
                       <div style="display: flex; align-items: center;">
@@ -533,6 +623,14 @@
                 <!-- 1. Edit (Markdown document in view mode) -->
                 <button type="button" id="md-tab-edit" title="Edit document" style="display: none; padding: 4px 10px; font-size: 0.85em; border-radius: 4px; border: 1px solid #475569; background: #1e293b; color: #cbd5e1; cursor: pointer; align-items: center; justify-content: center; height: 28px; transition: background 0.15s, border-color 0.15s; flex-shrink: 0;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='#1e293b'">
                   <i class="fas fa-edit" style="color: #38bdf8;"></i>
+                </button>
+
+                <!-- 1b. Quiz & Edit (Flashcards step in study/view mode) -->
+                <button type="button" id="btn-quiz" onclick="if (window.flashcardsApp) window.flashcardsApp.toggleQuiz();" title="Quiz Mode" style="display: none; padding: 4px 10px; font-size: 0.85em; border-radius: 4px; border: 1px solid #475569; background: #1e293b; color: #cbd5e1; cursor: pointer; align-items: center; justify-content: center; height: 28px; transition: background 0.15s, border-color 0.15s; flex-shrink: 0;" onmouseover="if(!this.classList.contains('quiz-active')) this.style.background='#334155'" onmouseout="if(!this.classList.contains('quiz-active')) this.style.background='#1e293b'">
+                  <i class="fa fa-graduation-cap" style="color: #f59e0b;"></i>
+                </button>
+                <button type="button" id="fc-tab-edit" onclick="if (window.flashcardsApp) window.flashcardsApp.enterEditMode();" title="Edit flashcards" style="display: none; padding: 4px 10px; font-size: 0.85em; border-radius: 4px; border: 1px solid #475569; background: #1e293b; color: #cbd5e1; cursor: pointer; align-items: center; justify-content: center; height: 28px; transition: background 0.15s, border-color 0.15s; flex-shrink: 0;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='#1e293b'">
+                  <i class="fas fa-edit" style="color: #ec4899;"></i>
                 </button>
 
                 <!-- 2. Import (Picture Upload / Insert / Markdown Import) -->
@@ -1146,6 +1244,175 @@
               <!-- Preview Pane -->
               <div id="md-preview-pane" class="markdown-body" style="flex: 1; min-width: 0; height: 100%; overflow-y: auto; padding: 24px 32px; color: #e2e8f0; line-height: 1.65; box-sizing: border-box;">
               </div>
+            </div>
+          </div>
+
+          <!-- Flashcards Step Container -->
+          <div id="flashcards-step-container" style="flex: 1; min-height: 0; display: none; flex-direction: column; background: #0f172a;">
+            <!-- Flashcards Editor Toolbar (shown in edit mode, matching md-editor-toolbar) -->
+            <div id="fc-editor-toolbar" style="display: none; align-items: center; justify-content: space-between; padding: 6px 14px; background: #131d31; border-bottom: 1px solid #334155; min-height: 38px; flex-shrink: 0;">
+              <!-- Left Side: View, Add Card, Import / Paste -->
+              <div style="display: flex; align-items: center; gap: 6px;">
+                <button type="button" id="fc-tab-preview" onclick="if (window.flashcardsApp) window.flashcardsApp.exitEditMode();" title="Study flashcards" style="padding: 3px 9px; font-size: 0.82em; border-radius: 4px; border: 1px solid #38bdf8; background: #0284c7; color: #ffffff; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; height: 26px; font-weight: 500; transition: background 0.15s;" onmouseover="this.style.background='#0369a1'" onmouseout="this.style.background='#0284c7'">
+                  <i class="fas fa-eye" style="font-size: 0.9em;"></i>
+                  <span style="font-weight: 500;">View</span>
+                </button>
+                <button type="button" id="btn-add" class="admin-tool" onclick="if (window.flashcardsApp) window.flashcardsApp.addCard();" title="Add new card" style="padding: 3px 9px; font-size: 0.82em; border-radius: 4px; border: 1px solid #475569; background: #1e293b; color: #cbd5e1; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; height: 26px; transition: background 0.15s, border-color 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='#1e293b'">
+                  <i class="fas fa-plus-circle" style="color: #38bdf8; font-size: 0.95em;"></i>
+                  <span style="font-weight: 500;">Add Card</span>
+                </button>
+                <button type="button" id="btn-raw" class="admin-tool" onclick="if (window.flashcardsApp) window.flashcardsApp.openRawImport();" title="Import / Paste flashcards" style="padding: 3px 9px; font-size: 0.82em; border-radius: 4px; border: 1px solid #475569; background: #1e293b; color: #cbd5e1; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; height: 26px; transition: background 0.15s, border-color 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='#1e293b'">
+                  <i class="fas fa-paste" style="color: #ec4899; font-size: 0.95em;"></i>
+                  <span style="font-weight: 500;">Import / Paste</span>
+                </button>
+              </div>
+
+              <!-- Right Side: Save, Git, Settings -->
+              <div style="display: flex; align-items: center; gap: 6px;">
+                <button type="button" id="fc-save-btn" onclick="if (window.flashcardsApp) window.flashcardsApp.saveFromToolbar();" title="Save flashcards to disk" style="padding: 3px 9px; font-size: 0.82em; border-radius: 4px; border: 1px solid #475569; background: #1e293b; color: #cbd5e1; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; height: 26px; transition: all 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='#1e293b'">
+                  <i class="fas fa-save" style="color: #38bdf8; font-size: 0.9em;"></i>
+                  <span id="fc-save-btn-text" style="font-weight: 500;">Save</span>
+                </button>
+
+                <div id="fc-git-wrapper" style="position: relative; display: inline-block;">
+                  <button type="button" id="fc-git-btn" title="Git repository actions (Commit, History)" style="padding: 3px 9px; font-size: 0.82em; border-radius: 4px; border: 1px solid #475569; background: #1e293b; color: #cbd5e1; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; height: 26px; transition: background 0.15s, border-color 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='#1e293b'">
+                    <i class="fas fa-code-branch" style="color: #10b981; font-size: 0.9em;"></i>
+                    <span style="font-weight: 500;">Git</span>
+                    <i class="fas fa-caret-down" style="font-size: 0.75em; opacity: 0.7; margin-left: 1px;"></i>
+                  </button>
+                  <div id="fc-git-menu" style="display: none; position: absolute; top: calc(100% + 6px); right: 0; min-width: 210px; background: #1e293b; border: 1px solid #475569; border-radius: 6px; box-shadow: 0 10px 25px rgba(0,0,0,0.6); z-index: 1000; overflow: hidden; padding: 4px 0;">
+                    <button type="button" id="fc-git-commit-btn" style="width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: transparent; border: none; color: #f8fafc; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
+                      <i class="fas fa-code-branch" style="color: #10b981; width: 14px; text-align: center;"></i> Commit flashcards
+                    </button>
+                    <button type="button" id="fc-git-history-btn" style="width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: transparent; border: none; color: #f8fafc; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
+                      <i class="fas fa-history" style="color: #38bdf8; width: 14px; text-align: center;"></i> Version history &amp; diffs
+                    </button>
+                  </div>
+                </div>
+
+                <div id="fc-settings-wrapper" style="position: relative; display: inline-block;">
+                  <button type="button" id="fc-settings-btn" title="Flashcard editor settings" style="padding: 3px 9px; font-size: 0.82em; border-radius: 4px; border: 1px solid #475569; background: #1e293b; color: #cbd5e1; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; height: 26px; transition: background 0.15s, border-color 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='#1e293b'">
+                    <i class="fas fa-cog" style="color: #94a3b8;"></i>
+                  </button>
+                  <div id="fc-settings-menu" style="display: none; position: absolute; top: calc(100% + 6px); right: 0; min-width: 220px; background: #1e293b; border: 1px solid #475569; border-radius: 6px; box-shadow: 0 10px 25px rgba(0,0,0,0.6); z-index: 1000; overflow: hidden; padding: 4px 0;">
+                    <div style="padding: 6px 12px; font-size: 0.72em; text-transform: uppercase; color: #94a3b8; font-weight: 700; letter-spacing: 0.5px; border-bottom: 1px solid #334155; margin-bottom: 4px;">
+                      Flashcard Settings
+                    </div>
+                    <label style="display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; cursor: pointer; color: #f8fafc; font-size: 0.84em; user-select: none; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
+                      <span style="display: flex; align-items: center; gap: 8px;">
+                        <i class="fas fa-columns" style="color: #38bdf8; width: 14px; text-align: center;"></i> Split preview mode
+                      </span>
+                      <input type="checkbox" id="fc-setting-split-checkbox" onchange="if (window.flashcardsApp) window.flashcardsApp.toggleSplitMode(this.checked);" checked style="cursor: pointer; accent-color: #38bdf8; width: 15px; height: 15px;" />
+                    </label>
+                    <label style="display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; cursor: pointer; color: #f8fafc; font-size: 0.84em; user-select: none; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
+                      <span style="display: flex; align-items: center; gap: 8px;">
+                        <i class="fas fa-terminal" style="color: #22c55e; width: 14px; text-align: center;"></i> Vi / Vim keybindings
+                      </span>
+                      <input type="checkbox" id="fc-setting-vim-checkbox" onchange="if (window.flashcardsApp) window.flashcardsApp.toggleVimMode(this.checked);" style="cursor: pointer; accent-color: #22c55e; width: 15px; height: 15px;" />
+                    </label>
+                    <label style="display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; cursor: pointer; color: #f8fafc; font-size: 0.84em; user-select: none; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
+                      <span style="display: flex; align-items: center; gap: 8px;">
+                        <i class="fas fa-random" style="color: #ec4899; width: 14px; text-align: center;"></i> Shuffle answers
+                      </span>
+                      <input type="checkbox" id="fc-setting-shuffle-checkbox" checked style="cursor: pointer; accent-color: #ec4899; width: 15px; height: 15px;" />
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div id="fc-workspace-body" style="flex: 1; min-height: 0; overflow: hidden; padding: 14px 18px; display: flex; align-items: stretch; gap: 18px;">
+            <div style="flex: 1; min-width: 0; min-height: 0; display: flex; justify-content: center;">
+            <div id="flashcards-container" data-theme="dark" data-read-only="false" data-step-mode="true" style="width: 100%; max-width: 1120px; margin: 0; padding: 0; height: 100%; min-height: 0;">
+              <div id="card-app" style="max-width: 100%; margin-top: 0; flex: 1; height: 100%; min-height: 0;">
+                <div class="progress-container">
+                  <div id="progress-bar"></div>
+                </div>
+                <div class="card-toolbar" style="padding: 8px 14px; display: flex; align-items: center; justify-content: center; gap: 12px;">
+                  <div id="fc-card-indicator-pill" style="display: inline-flex; align-items: center; gap: 7px; background: #0f172a; border: 1px solid #334155; padding: 4px 12px; border-radius: 999px; font-size: 0.85em; color: #cbd5e1; font-weight: 600;">
+                    <i class="fas fa-layer-group" style="color: #ec4899; font-size: 0.9em;"></i>
+                    <span id="counter" style="color: #f8fafc;">0 / 0</span>
+                  </div>
+                  <div id="quiz-timer" style="display: none; align-items: center; gap: 6px; background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.4); padding: 4px 12px; border-radius: 999px; font-size: 0.85em; color: #fbbf24; font-weight: 600; font-family: ui-monospace, monospace;">
+                    <i class="far fa-clock"></i>
+                    <span id="timer-display">00:00</span>
+                  </div>
+                </div>
+                <div id="ccard">
+                  <div id="display-area">
+                    <header id="qheader" class="w3-container"></header>
+                    <div id="panswers" class="w3-container"></div>
+                    <div id="cinfo" class="w3-container" style="display:none"></div>
+                    <div id="fc-edit-split-wrap" style="display: none; flex: 1; min-height: 0; width: 100%; overflow: hidden;">
+                      <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden;" id="fc-edit-col">
+                        <div id="fc-edit-pane" style="flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; background: #0b1120;"></div>
+                        <div id="fc-status-bar" style="display: flex; padding: 4px 12px; background: #0f172a; border-top: 1px solid #334155; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.74em; color: #94a3b8; align-items: center; justify-content: space-between; user-select: none; min-height: 25px; box-sizing: border-box; flex-shrink: 0;">
+                          <div id="fc-vim-status-bar" style="display: none; align-items: center; gap: 8px;">
+                            <span id="fc-vim-status-mode" style="font-weight: 700; color: #38bdf8; letter-spacing: 0.5px;">-- NORMAL --</span>
+                            <span id="fc-vim-status-key" style="color: #cbd5e1;"></span>
+                          </div>
+                          <div style="margin-left: auto; color: #64748b; font-size: 0.9em;">Ctrl+S save</div>
+                        </div>
+                      </div>
+                      <div id="fc-splitter" title="Drag left/right to resize panes (double-click to reset 50/50)" style="width: 8px; background: #0b1120; border-left: 1px solid #334155; border-right: 1px solid #334155; cursor: col-resize; flex: none; display: flex; align-items: center; justify-content: center; user-select: none; touch-action: none;">
+                        <div style="width: 2px; height: 32px; background: #64748b; border-radius: 2px; pointer-events: none;"></div>
+                      </div>
+                      <div id="fc-preview-pane" class="markdown-body" style="flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; background: #0f172a;">
+                        <div id="preview-q-box" style="background: rgba(59, 130, 246, 0.05); border-bottom: 1px solid #334155; padding: 18px 24px; min-height: 76px; flex-shrink: 0; text-align: left; font-size: 1.05em;"></div>
+                        <div id="preview-ans-box" style="padding: 18px 24px; flex: 0 0 auto;"></div>
+                        <div id="preview-i-box" style="margin: 10px 24px 18px 24px; padding: 12px 16px; border-radius: 8px; background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.25); border-left: 4px solid #38bdf8; color: #e2e8f0; font-size: 0.94em; line-height: 1.55; flex: 1; min-height: 60px; overflow-y: auto; text-align: left;"></div>
+                      </div>
+                    </div>
+                  </div>
+                  <footer id="qfooter" style="padding: 12px 18px; gap: 12px; align-items: center; justify-content: space-between;">
+                    <div style="flex: 1 1 0; display: flex; justify-content: flex-start;">
+                      <button id="btn-prev" class="w3-button w3-round" onclick="app.prev()" style="background: #0f172a; border: 1px solid #334155; color: #cbd5e1; padding: 8px 14px; font-size: 0.88em; font-weight: 500;">
+                        <i class="fa fa-chevron-left" style="color: #38bdf8; margin-right: 5px;"></i>Prev Card
+                      </button>
+                    </div>
+                    <div style="flex: 0 0 auto; display: flex; justify-content: center;">
+                      <button id="btn-main" class="w3-button w3-blue w3-round" onclick="app.handleAction()" style="min-width: 180px; padding: 10px 28px; font-size: 0.95em; font-weight: 600;">Check Answer</button>
+                    </div>
+                    <div style="flex: 1 1 0; display: flex; justify-content: flex-end;">
+                      <button id="btn-next" class="w3-button w3-round" onclick="app.next()" style="background: #0f172a; border: 1px solid #334155; color: #cbd5e1; padding: 8px 14px; font-size: 0.88em; font-weight: 500;">
+                        Next Card<i class="fa fa-chevron-right" style="color: #38bdf8; margin-left: 5px;"></i>
+                      </button>
+                    </div>
+                  </footer>
+                </div>
+              </div>
+              <div id="modal-container" class="modal-overlay" onclick="app.closeModal()">
+                <div class="modal-card" onclick="event.stopPropagation()">
+                  <div class="modal-header">
+                    <div id="modal-title" class="modal-title"></div>
+                    <i class="fa fa-times modal-close-x" onclick="app.closeModal()"></i>
+                  </div>
+                  <div id="modal-body" class="modal-body"></div>
+                  <div id="modal-footer" class="modal-footer" style="display:none"></div>
+                </div>
+              </div>
+              <input type="file" id="file-input" style="display:none">
+            </div>
+            </div>
+
+            <!-- Live Quiz Progress / Stats Panel (pinned right, below step function buttons) -->
+            <div id="fc-quiz-stats-panel" style="display: none; width: 250px; flex-shrink: 0; margin-left: auto; background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 14px; flex-direction: column; gap: 12px; box-shadow: 0 4px 16px rgba(0,0,0,0.3);">
+              <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #334155; padding-bottom: 8px;">
+                <span style="font-weight: 600; font-size: 0.85em; color: #f8fafc; display: flex; align-items: center; gap: 6px; text-transform: uppercase; letter-spacing: 0.04em;">
+                  <i class="fas fa-chart-bar" style="color: #10b981;"></i> Quiz Progress
+                </span>
+                <span id="fc-live-answered" style="font-size: 0.78em; color: #94a3b8; font-weight: 600;">0 / 0</span>
+              </div>
+              <div style="text-align: center; padding: 4px 0;">
+                <div id="fc-live-pct" style="font-size: 2.1em; font-weight: 700; color: #38bdf8; line-height: 1.1;">0%</div>
+                <div style="font-size: 0.75em; color: #94a3b8; margin-top: 2px;">Accuracy</div>
+              </div>
+              <div id="fc-live-bars"></div>
+              <div style="border-top: 1px solid #334155; padding-top: 10px;">
+                <div style="font-size: 0.72em; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; margin-bottom: 6px;">Questions</div>
+                <div id="fc-live-dots" style="display: flex; flex-wrap: wrap; gap: 5px;"></div>
+              </div>
+            </div>
             </div>
           </div>
         </main>
@@ -1999,6 +2266,9 @@
         <button type="button" id="step-context-add-note" style="width: 100%; display: flex; align-items: center; gap: 8px; padding: 7px 12px; background: transparent; border: none; color: #f8fafc; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
           <i class="fab fa-markdown" style="color: #38bdf8; width: 14px; text-align: center;"></i> Markdown Note
         </button>
+        <button type="button" id="step-context-add-fc" style="width: 100%; display: flex; align-items: center; gap: 8px; padding: 7px 12px; background: transparent; border: none; color: #f8fafc; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
+          <i class="fas fa-layer-group" style="color: #ec4899; width: 14px; text-align: center;"></i> Flashcards
+        </button>
       </div>
       <button type="button" id="step-context-delete-step" style="width: 100%; display: none; align-items: center; gap: 8px; padding: 8px 12px; background: transparent; border: none; color: #f87171; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
         <i class="fas fa-trash-alt" style="color: #f87171; width: 14px; text-align: center;"></i> Remove step
@@ -2105,4 +2375,5 @@
       };
     </script>
     <script src="/js/video_annotations.js"></script>
+    <script src="/js/flashcards.js"></script>
     <script src="/js/walkthrough_player.js"></script>

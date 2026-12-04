@@ -197,7 +197,7 @@ class MainController < BaseController
 #    erb :demo
 #  end
 
-  get '/demo' do
+  def render_notebooks
     requested_repo = params[:repo].to_s.strip
     if !requested_repo.empty? && RecordingService.respond_to?(:switch_repository)
       if RecordingService.switch_repository(requested_repo)
@@ -221,6 +221,7 @@ class MainController < BaseController
                           end
     session[:walkthrough] = @active_walkthrough
     @walkthrough_name = RecordingService.walkthrough_name(@active_walkthrough)
+    @doc_type = RecordingService.normalize_doc_type((@walkthroughs[@active_walkthrough] || {})['doc_type'])
     @recordings = RecordingService.list_for_walkthrough(@active_walkthrough)
     @other_recordings = RecordingService.list_unintegrated_for_walkthrough(@active_walkthrough)
     selected = params[:recording].to_s
@@ -239,6 +240,14 @@ class MainController < BaseController
     end
 
     erb :demo
+  end
+
+  get '/notebooks' do
+    render_notebooks
+  end
+
+  get '/demo' do
+    render_notebooks
   end
 
   get '/markdown' do

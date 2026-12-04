@@ -6521,6 +6521,10 @@
 
     if (mdInsertImgBtn && mdImgFileInput) {
       mdInsertImgBtn.addEventListener('click', () => {
+        if (window.activeDataType === 'flashcards' && window.flashcardsApp && typeof window.flashcardsApp.triggerFileImport === 'function') {
+          window.flashcardsApp.triggerFileImport();
+          return;
+        }
         mdImgFileInput.click();
       });
 

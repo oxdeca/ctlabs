@@ -19,6 +19,7 @@
   const demoDiv = document.getElementById('demo');
   const demoContainer = document.getElementById('demo-container');
   const mdContainer = document.getElementById('md-container');
+  const fcContainer = document.getElementById('flashcards-step-container');
   const mdPreviewPane = document.getElementById('md-preview-pane');
   const mdEditPane = document.getElementById('md-edit-pane');
   const mdTextarea = document.getElementById('md-textarea');
@@ -41,11 +42,14 @@
   const stepContextAddCast = document.getElementById('step-context-add-cast');
   const stepContextAddVideo = document.getElementById('step-context-add-video');
   const stepContextAddNote = document.getElementById('step-context-add-note');
+  const stepContextAddFc = document.getElementById('step-context-add-fc');
   const stepContextDeleteStep = document.getElementById('step-context-delete-step');
   const stepContextDeleteFolder = document.getElementById('step-context-delete-folder');
   const stepContextStatusSection = document.getElementById('step-context-status-section');
   let stepContextBtn = null;
   let pendingMdEditMode = false;
+  let pendingFcEditMode = false;
+  let pendingFcOptions = null;
   let pendingInsertAfterId = null;
 
   const mdImgContextMenu = document.getElementById('md-img-context-menu');
@@ -1107,7 +1111,15 @@
       if (stepContextTitle) stepContextTitle.textContent = (step ? '#' + step + ' ' : '') + title;
 
       if (stepContextEdit) {
-        stepContextEdit.style.display = (dataType === 'markdown') ? 'flex' : 'none';
+        if (dataType === 'markdown') {
+          stepContextEdit.style.display = 'flex';
+          stepContextEdit.innerHTML = '<i class="fas fa-edit" style="color: #38bdf8; width: 14px; text-align: center;"></i> Edit markdown';
+        } else if (dataType === 'flashcards') {
+          stepContextEdit.style.display = 'flex';
+          stepContextEdit.innerHTML = '<i class="fas fa-edit" style="color: #ec4899; width: 14px; text-align: center;"></i> Edit flashcards';
+        } else {
+          stepContextEdit.style.display = 'none';
+        }
       }
       const isFolder = (dataType === 'folder');
       if (stepContextVideoInfo) {
@@ -1370,6 +1382,18 @@
       hideStepContextMenu();
 
       const currentActive = document.querySelector('.rec-item.active');
+      const targetType = targetBtn.getAttribute('data-type') || 'cast';
+      if (targetType === 'flashcards') {
+        if (targetBtn === currentActive) {
+          if (window.flashcardsApp && typeof window.flashcardsApp.enterEditMode === 'function') {
+            window.flashcardsApp.enterEditMode();
+          }
+        } else {
+          pendingFcEditMode = true;
+          selectRecording(targetBtn);
+        }
+        return;
+      }
       if (targetBtn === currentActive) {
         if (window.MarkdownEditor && typeof window.MarkdownEditor.enterEditMode === 'function') {
           window.MarkdownEditor.enterEditMode();
@@ -1464,6 +1488,19 @@
             ${escapeInspectorHtml(badgeText)}
           </span>
         </div>`;
+
+      if (resolvedType === 'flashcards') {
+        videoInspectorBody.innerHTML = `
+          ${headerBlock('FLASHCARDS', 'rgba(236, 72, 153, 0.16)', '#ec4899', 'rgba(236, 72, 153, 0.4)')}
+          <div style="background: #0f172a; border: 1px solid #334155; border-radius: 6px; padding: 4px 12px;">
+            ${row('Status', escapeInspectorHtml(statusLabel))}
+            ${row('Cards', escapeInspectorHtml(String(info.cards_count ?? 0)))}
+            ${row('File Size', escapeInspectorHtml(info.size_label || 'N/A'))}
+            ${row('Modified', escapeInspectorHtml(modText))}
+          </div>
+        `;
+        return;
+      }
 
       if (resolvedType === 'markdown') {
         videoInspectorBody.innerHTML = `
@@ -1662,6 +1699,51 @@
       if (newNoteAfterId && newNoteForm) {
         newNoteAfterId.value = folderId;
         newNoteForm.submit();
+      }
+    });
+  }
+
+  if (stepContextAddFc) {
+    stepContextAddFc.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!stepContextBtn) return;
+      const folderId = stepContextBtn.getAttribute('data-id');
+      hideStepContextMenu();
+      if (!folderId) return;
+      const newFcAfterId = document.getElementById('new-flashcards-after-id');
+      const newFcForm = document.getElementById('new-flashcards-form');
+      if (newFcAfterId && newFcForm) {
+        newFcAfterId.value = folderId;
+        newFcForm.submit();
+      }
+    });
+  }
+
+  const docTypeSelect = document.getElementById('doc-type-select');
+  if (docTypeSelect) {
+    docTypeSelect.addEventListener('change', async () => {
+      const nextType = docTypeSelect.value;
+      try {
+        const res = await fetch(`/walkthroughs/${encodeURIComponent(activeWalkthrough)}/doc_type`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ doc_type: nextType })
+        });
+        const data = await res.json();
+        if (data && data.ok) {
+          const badge = document.getElementById('notebook-type-badge');
+          if (badge) badge.textContent = data.label || nextType;
+          const wkSelect = document.getElementById('walkthrough-select');
+          if (wkSelect && wkSelect.selectedIndex >= 0) {
+            const opt = wkSelect.options[wkSelect.selectedIndex];
+            if (opt) {
+              opt.text = opt.text.replace(/^\[[^\]]+\]\s*/, `[${data.label || nextType}] `);
+            }
+          }
+        }
+      } catch (err) {
+        console.error('Failed to update doc_type:', err);
       }
     });
   }
@@ -4036,6 +4118,8 @@ if (metaForm) {
     if (formRecInput) formRecInput.value = id || '';
     const newNoteAfterId = document.getElementById('new-note-after-id');
     if (newNoteAfterId) newNoteAfterId.value = id || '';
+    const newFcAfterId = document.getElementById('new-flashcards-after-id');
+    if (newFcAfterId) newFcAfterId.value = id || '';
     const newFolderAfterId = document.getElementById('new-folder-after-id');
     if (newFolderAfterId) newFolderAfterId.value = id || '';
 
@@ -4069,7 +4153,14 @@ if (metaForm) {
       if (window.VideoAnnotations && typeof window.VideoAnnotations.clear === 'function') window.VideoAnnotations.clear();
       if (demoContainer) demoContainer.style.display = 'none';
       if (videoContainer) videoContainer.style.display = 'none';
+      if (fcContainer) fcContainer.style.display = 'none';
       if (videoPlayer) { videoPlayer.pause(); videoPlayer.src = ''; }
+      const fcTabEditMd = document.getElementById('fc-tab-edit');
+      const fcQuizBtnMd = document.getElementById('btn-quiz');
+      const fcEditorToolbarMd = document.getElementById('fc-editor-toolbar');
+      if (fcTabEditMd) fcTabEditMd.style.display = 'none';
+      if (fcQuizBtnMd) fcQuizBtnMd.style.display = 'none';
+      if (fcEditorToolbarMd) fcEditorToolbarMd.style.display = 'none';
       if (mdContainer) mdContainer.style.display = 'flex';
       let mdMode = 'preview';
       if (pendingMdEditMode) {
@@ -4102,9 +4193,49 @@ if (metaForm) {
       } else if (typeof setMdMode === 'function') {
         setMdMode(mdMode);
       }
+    } else if (activeDataType === 'flashcards') {
+      if (demoContainer) demoContainer.style.display = 'none';
+      if (videoContainer) videoContainer.style.display = 'none';
+      if (mdContainer) mdContainer.style.display = 'none';
+      if (videoPlayer) { videoPlayer.pause(); videoPlayer.src = ''; }
+      if (fcContainer) fcContainer.style.display = 'flex';
+      if (mdSettingsWrapper) mdSettingsWrapper.style.display = 'none';
+      if (mdSettingsDivider) mdSettingsDivider.style.display = 'none';
+      if (mdInsertImgBtn) mdInsertImgBtn.title = 'Import flashcards JSON';
+      if (mdGraphvizBtn) mdGraphvizBtn.style.display = 'none';
+      if (mdSaveBtn) mdSaveBtn.style.display = 'none';
+      if (mdGitWrapper) mdGitWrapper.style.display = 'none';
+      const mdTabEditFc = document.getElementById('md-tab-edit');
+      if (mdTabEditFc) mdTabEditFc.style.display = 'none';
+      const mdTabViewFc = document.getElementById('md-tab-preview');
+      if (mdTabViewFc) mdTabViewFc.style.display = 'none';
+      const videoAnnBtn = document.getElementById('video-annotate-toggle-btn');
+      if (videoAnnBtn) videoAnnBtn.style.display = 'none';
+      const videoSettingsMenu = document.getElementById('video-settings-menu');
+      if (videoSettingsMenu) videoSettingsMenu.style.display = 'none';
+      if (window.VideoAnnotations && typeof window.VideoAnnotations.clear === 'function') window.VideoAnnotations.clear();
+      if (titleIcon) {
+        titleIcon.className = 'fas fa-layer-group';
+        titleIcon.style.color = '#ec4899';
+      }
+      const fcEditNow = pendingFcEditMode;
+      const fcOpts = pendingFcOptions || { edit: fcEditNow };
+      pendingFcEditMode = false;
+      pendingFcOptions = null;
+      const fcTabEditBtn = document.getElementById('fc-tab-edit');
+      const fcQuizBtn = document.getElementById('btn-quiz');
+      const fcEditorToolbar = document.getElementById('fc-editor-toolbar');
+      const isFcEdit = !!(fcOpts.edit || fcOpts.addCard);
+      if (fcTabEditBtn) fcTabEditBtn.style.display = isFcEdit ? 'none' : 'inline-flex';
+      if (fcQuizBtn) fcQuizBtn.style.display = isFcEdit ? 'none' : 'inline-flex';
+      if (fcEditorToolbar) fcEditorToolbar.style.display = isFcEdit ? 'flex' : 'none';
+      if (window.flashcardsApp && typeof window.flashcardsApp.loadStep === 'function') {
+        window.flashcardsApp.loadStep(id, fcOpts);
+      }
     } else if (activeDataType === 'video') {
       if (demoContainer) demoContainer.style.display = 'none';
       if (mdContainer) mdContainer.style.display = 'none';
+      if (fcContainer) fcContainer.style.display = 'none';
       if (videoContainer) videoContainer.style.display = 'flex';
       if (mdSettingsWrapper) mdSettingsWrapper.style.display = 'none';
       if (mdSettingsDivider) mdSettingsDivider.style.display = 'none';
@@ -4114,6 +4245,12 @@ if (metaForm) {
       if (mdGitWrapper) mdGitWrapper.style.display = 'none';
       const mdTabEditVideo = document.getElementById('md-tab-edit');
       if (mdTabEditVideo) mdTabEditVideo.style.display = 'none';
+      const fcTabEditVid = document.getElementById('fc-tab-edit');
+      const fcQuizBtnVid = document.getElementById('btn-quiz');
+      const fcEditorToolbarVid = document.getElementById('fc-editor-toolbar');
+      if (fcTabEditVid) fcTabEditVid.style.display = 'none';
+      if (fcQuizBtnVid) fcQuizBtnVid.style.display = 'none';
+      if (fcEditorToolbarVid) fcEditorToolbarVid.style.display = 'none';
       const videoAnnBtn = document.getElementById('video-annotate-toggle-btn');
       if (videoAnnBtn) videoAnnBtn.style.display = 'inline-flex';
       if (window.VideoAnnotations && typeof window.VideoAnnotations.loadForRecording === 'function') {
@@ -4197,6 +4334,7 @@ if (metaForm) {
     } else {
       if (mdContainer) mdContainer.style.display = 'none';
       if (videoContainer) videoContainer.style.display = 'none';
+      if (fcContainer) fcContainer.style.display = 'none';
       if (videoPlayer) { videoPlayer.pause(); videoPlayer.src = ''; }
       if (demoContainer) demoContainer.style.display = 'flex';
       if (mdSettingsWrapper) mdSettingsWrapper.style.display = 'none';
@@ -4205,8 +4343,14 @@ if (metaForm) {
       if (mdGraphvizBtn) mdGraphvizBtn.style.display = 'none';
       if (mdSaveBtn) mdSaveBtn.style.display = 'none';
       if (mdGitWrapper) mdGitWrapper.style.display = 'none';
-      const mdTabEditVideo = document.getElementById('md-tab-edit');
-      if (mdTabEditVideo) mdTabEditVideo.style.display = 'none';
+      const mdTabEditCast = document.getElementById('md-tab-edit');
+      if (mdTabEditCast) mdTabEditCast.style.display = 'none';
+      const fcTabEditCast = document.getElementById('fc-tab-edit');
+      const fcQuizBtnCast = document.getElementById('btn-quiz');
+      const fcEditorToolbarCast = document.getElementById('fc-editor-toolbar');
+      if (fcTabEditCast) fcTabEditCast.style.display = 'none';
+      if (fcQuizBtnCast) fcQuizBtnCast.style.display = 'none';
+      if (fcEditorToolbarCast) fcEditorToolbarCast.style.display = 'none';
       const videoAnnBtn = document.getElementById('video-annotate-toggle-btn');
       if (videoAnnBtn) videoAnnBtn.style.display = 'none';
       const videoSettingsMenu = document.getElementById('video-settings-menu');
@@ -4317,6 +4461,216 @@ if (metaForm) {
   }
   window.selectRecording = selectRecording;
   window.play = play;
+
+  // --- Flashcards Container (Expand/Collapse, Quick Add, Card Jump, Reorder) ---
+  function setFcContainerCollapsed(wrapper, collapsed, persist = true) {
+    if (!wrapper) return;
+    const fcId = wrapper.getAttribute('data-id');
+    const childrenEl = wrapper.querySelector('.fc-cards-children');
+    const chevron = wrapper.querySelector('.fc-chevron');
+    const isCollapsed = !!collapsed;
+    wrapper.setAttribute('data-fc-collapsed', isCollapsed ? 'true' : 'false');
+    if (childrenEl) childrenEl.style.display = isCollapsed ? 'none' : 'block';
+    if (chevron) {
+      chevron.classList.toggle('fa-chevron-right', isCollapsed);
+      chevron.classList.toggle('fa-chevron-down', !isCollapsed);
+    }
+    if (persist && fcId) {
+      try { localStorage.setItem('ctlabs_fc_collapsed_' + fcId, isCollapsed ? 'true' : 'false'); } catch (e) {}
+    }
+  }
+
+  document.querySelectorAll('.fc-container-wrapper').forEach(wrapper => {
+    const fcId = wrapper.getAttribute('data-id');
+    if (!fcId) return;
+    try {
+      const saved = localStorage.getItem('ctlabs_fc_collapsed_' + fcId);
+      if (saved === 'false') setFcContainerCollapsed(wrapper, false, false);
+    } catch (e) {}
+  });
+
+  function syncFlashcardsSidebar(stepId, cards, activeIdx) {
+    if (!stepId) return;
+    const wrapper = document.getElementById('step-' + stepId);
+    if (!wrapper) return;
+    const badge = wrapper.querySelector('.fc-count-badge');
+    const list = Array.isArray(cards) ? cards : [];
+    if (badge) badge.textContent = String(list.length);
+
+    const childrenEl = wrapper.querySelector('.fc-cards-children');
+    const quickAdd = wrapper.querySelector('.fc-quick-add-btn');
+    const inQuizHere = !!(window.flashcardsApp && window.flashcardsApp.isQuiz && window.flashcardsApp.stepId === stepId);
+    if (quickAdd) quickAdd.style.display = inQuizHere ? 'none' : 'inline-flex';
+    if (!childrenEl) return;
+    childrenEl.style.pointerEvents = inQuizHere ? 'none' : '';
+    childrenEl.style.opacity = inQuizHere ? '0.5' : '';
+
+    if (list.length === 0) {
+      childrenEl.innerHTML = '<div class="fc-cards-empty" style="padding: 8px 10px; color: #64748b; font-size: 0.78em; font-style: italic;">No cards yet &mdash; click + to add</div>';
+      return;
+    }
+
+    const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    childrenEl.innerHTML = list.map((c, cidx) => {
+      const qRaw = (c && c.question ? String(c.question) : '').trim().replace(/\s+/g, ' ');
+      const qText = qRaw ? (qRaw.length > 80 ? qRaw.slice(0, 80) + '...' : qRaw) : `(Card ${cidx + 1})`;
+      const isCur = (cidx === activeIdx && activeId === stepId);
+      const rowBg = isCur ? 'rgba(236, 72, 153, 0.14)' : 'transparent';
+      return `
+        <div class="fc-card-item" draggable="true" data-fc-id="${esc(stepId)}" data-card-index="${cidx}" style="display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 8px; border-bottom: 1px solid rgba(51, 65, 85, 0.5); cursor: pointer; font-size: 0.8em; color: #cbd5e1; background: ${rowBg};" onmouseover="this.style.background='rgba(236, 72, 153, 0.1)'" onmouseout="this.style.background='${rowBg}'">
+          <div style="display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1;">
+            <i class="fas fa-grip-vertical" style="color: #475569; font-size: 0.85em; cursor: grab; flex-shrink: 0;"></i>
+            <span style="color: #f472b6; font-weight: 600; font-size: 0.88em; flex-shrink: 0;">Q${cidx + 1}</span>
+            <span class="fc-card-q" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${esc(qText)}</span>
+          </div>
+          <div style="display: flex; align-items: center; gap: 4px; flex-shrink: 0;">
+            <button type="button" class="fc-card-edit-btn" title="Edit card" style="background: transparent; border: none; color: #94a3b8; cursor: pointer; padding: 2px 4px; font-size: 0.85em;" onmouseover="this.style.color='#38bdf8'" onmouseout="this.style.color='#94a3b8'"><i class="fas fa-pen"></i></button>
+            <button type="button" class="fc-card-del-btn" title="Delete card" style="background: transparent; border: none; color: #94a3b8; cursor: pointer; padding: 2px 4px; font-size: 0.85em;" onmouseover="this.style.color='#f87171'" onmouseout="this.style.color='#94a3b8'"><i class="fas fa-trash-alt"></i></button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+  window.syncFlashcardsSidebar = syncFlashcardsSidebar;
+
+  if (recsList) {
+    let draggedFcCard = null;
+
+    recsList.addEventListener('click', (e) => {
+      const chevronBtn = e.target.closest('.fc-chevron-toggle');
+      if (chevronBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const wrapper = chevronBtn.closest('.fc-container-wrapper');
+        if (wrapper) {
+          const collapsed = wrapper.getAttribute('data-fc-collapsed') !== 'false';
+          setFcContainerCollapsed(wrapper, !collapsed, true);
+        }
+        return;
+      }
+
+      const quickAddBtn = e.target.closest('.fc-quick-add-btn');
+      if (quickAddBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const wrapper = quickAddBtn.closest('.fc-container-wrapper');
+        if (!wrapper) return;
+        const fcId = wrapper.getAttribute('data-id');
+        if (window.flashcardsApp && window.flashcardsApp.isQuiz && window.flashcardsApp.stepId === fcId) return;
+        setFcContainerCollapsed(wrapper, false, true);
+        const deckBtn = wrapper.querySelector('.rec-item[data-type="flashcards"]');
+        if (activeId === fcId && window.flashcardsApp) {
+          window.flashcardsApp.addCard();
+        } else if (deckBtn) {
+          pendingFcOptions = { addCard: true };
+          selectRecording(deckBtn);
+        }
+        return;
+      }
+
+      const cardRow = e.target.closest('.fc-card-item');
+      if (cardRow) {
+        e.preventDefault();
+        e.stopPropagation();
+        const fcId = cardRow.getAttribute('data-fc-id');
+        if (window.flashcardsApp && window.flashcardsApp.isQuiz && window.flashcardsApp.stepId === fcId) return;
+        const cardIndex = parseInt(cardRow.getAttribute('data-card-index'), 10);
+        const isDel = !!e.target.closest('.fc-card-del-btn');
+        const isEdit = !!e.target.closest('.fc-card-edit-btn');
+        const wrapper = cardRow.closest('.fc-container-wrapper');
+        const deckBtn = wrapper ? wrapper.querySelector('.rec-item[data-type="flashcards"]') : null;
+
+        if (isDel) {
+          if (activeId === fcId && window.flashcardsApp) {
+            window.flashcardsApp.deleteCardAt(cardIndex);
+          } else if (deckBtn) {
+            pendingFcOptions = { cardIndex: cardIndex };
+            selectRecording(deckBtn);
+            setTimeout(() => {
+              if (window.flashcardsApp) window.flashcardsApp.deleteCardAt(cardIndex);
+            }, 350);
+          }
+          return;
+        }
+
+        if (activeId === fcId && window.flashcardsApp) {
+          window.flashcardsApp.goToCard(cardIndex, isEdit);
+        } else if (deckBtn) {
+          pendingFcOptions = { cardIndex: cardIndex, edit: isEdit };
+          selectRecording(deckBtn);
+        }
+      }
+    });
+
+    recsList.addEventListener('dragstart', (e) => {
+      const cardRow = e.target.closest('.fc-card-item');
+      if (!cardRow) return;
+      const fcId = cardRow.getAttribute('data-fc-id');
+      if (window.flashcardsApp && window.flashcardsApp.isQuiz && window.flashcardsApp.stepId === fcId) {
+        e.preventDefault();
+        return;
+      }
+      e.stopPropagation();
+      draggedFcCard = cardRow;
+      cardRow.style.opacity = '0.45';
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', 'fc-card:' + cardRow.getAttribute('data-card-index'));
+      }
+    });
+
+    recsList.addEventListener('dragend', (e) => {
+      const cardRow = e.target.closest('.fc-card-item');
+      if (!cardRow) return;
+      e.stopPropagation();
+      cardRow.style.opacity = '';
+      draggedFcCard = null;
+      recsList.querySelectorAll('.fc-card-item').forEach(el => {
+        el.style.borderTop = '';
+      });
+    });
+
+    recsList.addEventListener('dragover', (e) => {
+      if (!draggedFcCard) return;
+      const targetRow = e.target.closest('.fc-card-item');
+      if (!targetRow || targetRow === draggedFcCard) return;
+      if (targetRow.getAttribute('data-fc-id') !== draggedFcCard.getAttribute('data-fc-id')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      targetRow.style.borderTop = '2px solid #ec4899';
+    });
+
+    recsList.addEventListener('dragleave', (e) => {
+      const targetRow = e.target.closest('.fc-card-item');
+      if (targetRow) targetRow.style.borderTop = '';
+    });
+
+    recsList.addEventListener('drop', (e) => {
+      if (!draggedFcCard) return;
+      const targetRow = e.target.closest('.fc-card-item');
+      if (!targetRow || targetRow === draggedFcCard) return;
+      const fcId = draggedFcCard.getAttribute('data-fc-id');
+      if (targetRow.getAttribute('data-fc-id') !== fcId) return;
+      e.preventDefault();
+      e.stopPropagation();
+      targetRow.style.borderTop = '';
+
+      const fromIdx = parseInt(draggedFcCard.getAttribute('data-card-index'), 10);
+      const toIdx = parseInt(targetRow.getAttribute('data-card-index'), 10);
+      if (activeId === fcId && window.flashcardsApp) {
+        window.flashcardsApp.moveCard(fromIdx, toIdx);
+      } else {
+        const wrapper = targetRow.closest('.fc-container-wrapper');
+        const deckBtn = wrapper ? wrapper.querySelector('.rec-item[data-type="flashcards"]') : null;
+        if (deckBtn) {
+          selectRecording(deckBtn);
+          setTimeout(() => {
+            if (window.flashcardsApp) window.flashcardsApp.moveCard(fromIdx, toIdx);
+          }, 350);
+        }
+      }
+    });
+  }
 
   // --- Step Navigation Controls ---
   function getStepButtons() {
@@ -4486,7 +4840,12 @@ if (metaForm) {
 
   // Click handlers for selecting items
   document.querySelectorAll('.rec-item').forEach((btn) => {
-    btn.addEventListener('click', () => selectRecording(btn));
+    btn.addEventListener('click', (e) => {
+      if (e && e.target && e.target.closest && (e.target.closest('.fc-chevron-toggle') || e.target.closest('.fc-quick-add-btn'))) {
+        return;
+      }
+      selectRecording(btn);
+    });
   });
 
   // Keep the step the user was editing selected, or restore the last highlighted step, or select the first item
