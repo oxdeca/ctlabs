@@ -18,6 +18,7 @@ Whether you are studying operating systems kernel internals (like **xv6**), anal
 
 ---
 
+
 ![CtLabs Demo](docs/pics/lab_setup.gif)
 
 </div>
@@ -31,7 +32,7 @@ Whether you are studying operating systems kernel internals (like **xv6**), anal
 - [Interactive Network Topology](#-interactive-network-topology)
 - [Integrated Web Terminal](#-integrated-web-terminal)
 - [In-Browser Automation (Ansible & Terraform)](#-in-browser-automation-ansible--terraform)
-- [Interactive Walkthroughs & Documentation Engine](#-interactive-walkthroughs--documentation-engine)
+- [Interactive Notebooks & Documentation Engine](#-interactive-notebooks--documentation-engine)
 - [Managing Labs](#-managing-labs)
 - [Contributing](#-contributing)
 - [License](#-license)
@@ -50,8 +51,8 @@ No single virtualization technology fits every experiment. CTLABS lets you combi
 * **Multi-Architecture Support:** Leverage QEMU's emulation capabilities to run cross-architecture environments (e.g. x86_64, ARM, RISC-V).
 * **Study & Research Labs:** Easily deploy specialized targets such as **xv6** teaching operating systems, exploit testing sandboxes, or multi-node Kubernetes clusters.
 
-### 3. Integrated Learning & Walkthrough Companion
-Never juggle between a terminal, a video recorder, and a separate documentation tool. CTLABS integrates an interactive **Walkthrough Engine** directly alongside your running machines: record terminal sessions (`.cast`), capture screen video with audio, write rich Markdown notes with diagrams and flashcards, and export your findings into standalone PDF and Word documents.
+### 3. Integrated Learning & Documentation Companion
+Never juggle between a terminal, a video recorder, and a separate documentation tool. CTLABS integrates an interactive **Notebooks Engine** directly alongside your running machines: record terminal sessions (`.cast`), capture screen video with multi-lane timeline annotations, write rich Markdown notes with Graphviz diagrams, practice with interactive **Flashcards & Quiz Mode**, and export your findings into standalone PDF and Word documents.
 
 ### 4. A Controlled Sandbox for Autonomous AI Agents & Systems Development
 Autonomous AI coding, DevOps, and security agents need real environments with root privileges, actual network interfaces, and system services—without endangering host stability or sensitive networks. CTLABS is the ideal controlled execution sandbox:
@@ -74,12 +75,13 @@ Autonomous AI coding, DevOps, and security agents need real environments with ro
 * **Zero-Latency Web Terminals:** Full xterm.js terminals with direct container exec, QEMU serial console access, drag-and-drop file upload, directory downloads, and tmux persistence.
 * **In-Browser Automation IDE:** Tabbed editors for Ansible, Terraform, and Dockerfiles with workspace profiles, ad-hoc execution runners, Vim mode, and live unbuffered streaming logs.
 * **Ad-Hoc Runtime DNAT:** Expose lab ports to the host or public internet on the fly with a complete audit trail in operational logs.
-* **Interactive Walkthroughs & Documentation Engine:**
-  * Record terminal sessions (`.cast` with native Asciicast v1, v2, and v3 support).
-  * Record screen videos (`.webm` / `.mp4`) with rectangular crop selection and mic mixing.
-  * Rich Markdown notes with relative image links, Obsidian-style resizing (`|300x200`), and modal lightboxes.
-  * One-click export to standalone Word (`.docx`) and styled, print-ready PDF reports.
-  * Export and import complete lab walkthrough sets as portable zip bundles.
+* **Interactive Notebooks & Documentation Engine:**
+  * Organize typed notebooks (`Walkthrough`, `Runbook`, `Writeup`, `Notes`, `Product`) inside switchable **Git-backed repositories** with collapsible **Folders**.
+  * Record terminal sessions (`.cast` with native Asciicast v1, v2, and v3 support, plus raw `script` transcript auto-conversion).
+  * Record screen videos (`.webm` / `.mp4`) with rectangular crop selection, mic mixing, **multi-lane timeline annotations**, and export as raw video, burned-in `.webm`, or editable `.zip`.
+  * Rich Markdown notes with **CodeMirror + Vim mode**, **Graphviz `.dot` → `.svg` Diagram editor**, callout alerts, relative image links, Obsidian/dimension resizing (`|300x200`, `=300x200`), and modal lightboxes.
+  * Interactive **Flashcard Decks (`.fc.json`)** with expandable sidebar containers, split Vim editor, and **Quiz Mode** with live score/timer stats.
+  * One-click export to standalone Word (`.docx`), styled print-ready PDF reports (with cover page and TOC), or portable `.zip` bundles.
 
 ---
 
@@ -201,7 +203,7 @@ CTLABS automatically renders real-time interactive SVG diagrams directly from yo
 
 * **Dual Plane Views:** Switch seamlessly between **Data Network Topology** and **Management Network Topology**.
 * **Direct Node Interaction:** Right-click any node on the topology canvas to immediately open an interactive Web Terminal or inspect interfaces.
-* **Exportable Diagrams:** Export live lab topologies directly into Graphviz `.dot` or `.svg` assets inside your documentation walkthroughs.
+* **Exportable Diagrams:** Export live lab topologies directly into Graphviz `.dot` or `.svg` assets inside your documentation notebooks.
 
 ![Network Topology](docs/pics/screenshot-topology_data_01.png)
 
@@ -215,7 +217,7 @@ Every container and virtual machine in your lab is directly accessible right fro
 * **Instant Terminal Access:** Launch terminals from the Topology diagram, Connections table, or Nodes inventory:
   1. *Topology View:* Right-click any node and select **Open Web Terminal**.
   2. *Nodes List:* Click the `>_` terminal icon.
-* **Integrated File Transfer:** Drag and drop files directly onto the terminal window to upload, or browse and download node directories on the fly.
+* **Integrated File Transfer & SSH Agent:** Drag and drop files directly onto the terminal window to upload, browse and download node directories on the fly, and manage SSH keys (`Load Key` / `Active Keys`) in the built-in SSH Agent dialog.
 
 ![Web Terminal](docs/pics/screenshot-terminal_02.png)
 
@@ -242,26 +244,32 @@ Configure and automate your lab nodes without leaving the browser:
 
 ---
 
-## 📚 Interactive Walkthroughs & Documentation Engine
+## 📚 Interactive Notebooks & Documentation Engine
 
-Documenting lab experiments, security investigations, tutorials, and post-mortems is built directly into CTLABS:
+Documenting lab experiments, security investigations, runbooks, and study notes is built directly into CTLABS:
 
-![Walkthrough Overview](docs/pics/screenshot-20261101-140107.png)
+![Notebooks Overview](docs/pics/screenshot-20261101-140107.png)
+
+### Git-Backed Repositories, Document Types & Folders
+* **Switchable Git Repositories:** Create, clone, commit, pull, push, and inspect per-file Git history with changed-file summaries directly from the Notebooks sidebar and editor.
+* **Typed Notebooks:** Tag each notebook as a **Walkthrough**, **Runbook**, **Writeup**, **Notes**, or **Product** document with type-aware badges and PDF headers.
+* **Collapsible Folders:** Group related steps into folders (exported as numbered substeps like `3.1`, `3.2` in PDF reports) and inspect metadata across all step types via right-click **Properties**.
 
 ### Multimedia Step Sequence
-Organize procedures into ordered steps combining three rich media types:
-1. **Terminal Recordings (`.cast`):** Record terminal actions with one click (`REC` button). Supports Asciicast v1, v2, and modern macOS Asciicast v3 formats with scrubbing and text selection.
-2. **Screen Video Recordings (`.webm` / `.mp4`):** Capture full screen or interactive rectangular crop areas with Web Audio mic mixing.
-3. **Markdown Notes with Relative Images:** Full GitHub Flavored Markdown editor with live preview, Obsidian-style image sizing (`|300x200`), emoji picker, and modal image lightboxes.
+Organize procedures into ordered steps combining four rich content types:
+1. **Terminal Recordings (`.cast`):** Record terminal actions with one click (`REC` button). Supports Asciicast v1, v2, and modern macOS Asciicast v3 formats (plus raw `script` transcript auto-conversion) with scrubbing and text selection.
+2. **Screen Video Recordings (`.webm` / `.mp4`):** Capture full screen or interactive rectangular crop areas with Web Audio mic mixing, an audio waveform lane, speed/zoom controls, and **multi-lane timeline annotations**—exportable as raw video, burned-in `.webm`, or an editable `.zip` package.
+3. **Markdown Notes (`.md`):** Full GitHub Flavored Markdown split editor with CodeMirror + Vim mode, integrated **Graphviz Diagram Editor**, callout alerts (`> [!NOTE]`, `> [!TIP]`), relative images with `|300x200` / `=300x200` sizing, emoji/symbol picker, and modal image lightboxes.
+4. **Interactive Flashcards (`.fc.json`):** Expandable sidebar deck containers with quick-add and drag-reorder, a split CodeMirror + Vim card editor (supporting diagrams and pasted/dropped images), and **Quiz Mode** with live score/elapsed-time tracking and keyboard shortcuts (`1`–`9`, `Space`, `←`/`→`).
 
 ### Picture Inspector
-Manage all image assets in your walkthrough set with thumbnail previews, used vs. unused section grouping, and batch deletion.
+Manage all image assets in your notebook with thumbnail previews, used vs. unused section grouping, annotation editing, and batch deletion.
 
 ### Export to Word (.docx) & Styled PDF
-Export individual steps or entire walkthrough sets as unified, professionally formatted PDF documents (with cover page, table of contents, and syntax-highlighted code blocks) or Word `.docx` documents.
+Export individual steps or entire notebooks as unified, professionally formatted PDF documents (with cover page, table of contents, and syntax-highlighted code blocks) or Word `.docx` documents.
 
 ![Markdown Split Editor](docs/pics/screenshot-20261101-133934.png)
-![Walkthrough Export](docs/pics/screenshot-20261101-134202.png)
+![Notebooks Export](docs/pics/screenshot-20261101-134202.png)
 
 ---
 
