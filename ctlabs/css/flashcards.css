@@ -406,6 +406,15 @@
 #flashcards-container .chart-fill {
   height: 100%;
   transition: width 0.6s ease;
+  border-radius: 8px;
+}
+
+#flashcards-container .chart-fill-correct {
+  background: linear-gradient(90deg, #059669, #10b981);
+}
+
+#flashcards-container .chart-fill-wrong {
+  background: linear-gradient(90deg, #dc2626, #ef4444);
 }
 
 #flashcards-container .preview-panel {
@@ -608,8 +617,45 @@
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 20px;
+  padding: 24px;
   box-sizing: border-box;
+  overflow-y: auto;
+}
+
+#flashcards-container .results-card {
+  width: 100%;
+  max-width: 440px;
+  background: #0f172a;
+  border: 1px solid #334155;
+  border-radius: 12px;
+  padding: 24px 28px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+#flashcards-container .results-stats-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+
+#flashcards-container .results-stat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.8em;
+  font-weight: 600;
+  background: #1e293b;
+  border: 1px solid #334155;
+  color: #cbd5e1;
 }
 
 #flashcards-container .quiz-active {

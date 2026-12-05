@@ -712,21 +712,45 @@ class FlashCardsView {
     this.updatePreviews();
     this._renderingEdit = false;
   }
-  renderResults(correct, total, chartHTML, title = "Results", subtext = "") {
+  renderResults(correct, total, chartHTML, title = "Results", subtext = "", elapsedLabel = "") {
     document.querySelectorAll('.results-screen').forEach(r => r.remove());
     document.getElementById('display-area').style.display = 'none';
     document.getElementById('qfooter').style.display = 'none';
-    const pct = total > 0 ? Math.round((correct/total)*100) : 0;
+    const pct = total > 0 ? Math.round((correct / total) * 100) : 0;
+    const wrong = Math.max(0, total - correct);
+    const scoreColor = pct >= 80 ? '#10b981' : (pct >= 50 ? '#38bdf8' : '#ef4444');
+    const isPartial = /partial/i.test(title);
+    const iconCls = isPartial ? 'fa-flag-checkered' : 'fa-trophy';
+    const iconColor = isPartial ? '#38bdf8' : '#f59e0b';
+    const timePill = elapsedLabel
+      ? `<span class="results-stat-pill"><i class="fas fa-clock" style="color: #38bdf8;"></i> ${elapsedLabel}</span>`
+      : '';
     document.getElementById('ccard').insertAdjacentHTML('afterbegin', `
     <div class="results-screen">
-    <h2>${title}</h2>
-    <div style="font-size:3.5em; font-weight:bold; color:var(--primary)">${pct}%</div>
-    ${chartHTML}
-    <div class="w3-center w3-padding w3-text-grey">${subtext}</div>
-    <div class="w3-padding-16">
-    <button class="w3-button w3-blue w3-round" onclick="app.restartQuiz()">Restart</button>
-    <button class="w3-button w3-blue w3-round w3-margin-left" onclick="app.exitQuiz()">Exit</button>
-    </div>
+      <div class="results-card">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <span style="width: 36px; height: 36px; border-radius: 10px; background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.28); display: inline-flex; align-items: center; justify-content: center;">
+            <i class="fas ${iconCls}" style="color: ${iconColor}; font-size: 1.05em;"></i>
+          </span>
+          <h2 style="margin: 0; font-size: 1.35em; font-weight: 700; color: #f8fafc;">${title}</h2>
+        </div>
+        <div style="font-size: 3.4em; font-weight: 800; line-height: 1.05; color: ${scoreColor};">${pct}%</div>
+        <div class="results-stats-row">
+          <span class="results-stat-pill" style="border-color: rgba(16, 185, 129, 0.4); background: rgba(16, 185, 129, 0.12); color: #34d399;"><i class="fas fa-check-circle"></i> ${correct} Correct</span>
+          <span class="results-stat-pill" style="border-color: rgba(239, 68, 68, 0.4); background: rgba(239, 68, 68, 0.12); color: #f87171;"><i class="fas fa-times-circle"></i> ${wrong} Wrong</span>
+          ${timePill}
+        </div>
+        ${chartHTML}
+        <div style="color: #94a3b8; font-size: 0.88em; font-weight: 500;">${subtext}</div>
+        <div style="display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 4px; width: 100%;">
+          <button type="button" onclick="app.restartQuiz()" style="padding: 8px 16px; border-radius: 6px; border: 1px solid #38bdf8; background: #0284c7; color: #ffffff; font-size: 0.9em; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 7px;" onmouseover="this.style.background='#0369a1'" onmouseout="this.style.background='#0284c7'">
+            <i class="fas fa-redo" style="font-size: 0.9em;"></i> Restart
+          </button>
+          <button type="button" onclick="app.exitQuiz()" style="padding: 8px 16px; border-radius: 6px; border: 1px solid #475569; background: #1e293b; color: #e2e8f0; font-size: 0.9em; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 7px;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='#1e293b'">
+            <i class="fas fa-times" style="font-size: 0.9em; color: #94a3b8;"></i> Exit
+          </button>
+        </div>
+      </div>
     </div>`);
   }
   showModal(title, bodyHTML, footerHTML = null) {
@@ -773,6 +797,7 @@ class FlashCardsController {
   }
 
   init() {
+    this.setupKeyboardShortcuts();
     const fileInput = document.getElementById('file-input');
     if (fileInput) fileInput.onchange = (e) => this.handleFileImport(e);
     if (this.stepMode) {
@@ -788,6 +813,66 @@ class FlashCardsController {
       this.update();
       this.setupAutoSave();
      });
+  }
+
+  setupKeyboardShortcuts() {
+    if (this._keyboardShortcutsBound) return;
+    this._keyboardShortcutsBound = true;
+    document.addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (this.isEditing) return;
+      const container = document.getElementById('flashcards-container');
+      if (!container || container.offsetParent === null) return;
+      if (container.querySelector('.results-screen')) return;
+
+      const t = e.target;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) {
+        // Allow Space/number keys when focus is on an answer checkbox itself, otherwise skip text inputs
+        if (t.tagName !== 'INPUT' || t.type !== 'checkbox') return;
+      }
+
+      const imageModal = document.getElementById('image-modal');
+      if (imageModal && imageModal.style.display === 'flex') return;
+      const modalContainer = document.getElementById('modal-container');
+      if (modalContainer && modalContainer.style.display === 'flex') return;
+      if (document.querySelector('.w3-modal[style*="display: block"], .w3-modal[style*="display: flex"]')) return;
+
+      if (e.key >= '1' && e.key <= '9') {
+        const idx = parseInt(e.key, 10) - 1;
+        const cb = document.getElementById(`ans-chk-${idx}`);
+        if (cb && !cb.disabled) {
+          e.preventDefault();
+          cb.checked = !cb.checked;
+        }
+        return;
+      }
+
+      if (e.code === 'Space' || e.key === ' ') {
+        e.preventDefault();
+        const btnMain = document.getElementById('btn-main');
+        if (btnMain && !btnMain.disabled && btnMain.offsetParent !== null) {
+          this.check();
+        }
+        return;
+      }
+
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        const btnPrev = document.getElementById('btn-prev');
+        if (btnPrev && !btnPrev.disabled && btnPrev.offsetParent !== null) {
+          this.prev();
+        }
+        return;
+      }
+
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        const btnNext = document.getElementById('btn-next');
+        if (btnNext && !btnNext.disabled && btnNext.offsetParent !== null) {
+          this.next();
+        }
+      }
+    });
   }
 
   async loadStep(stepId, editOrOpts = false) {
@@ -1513,6 +1598,8 @@ class FlashCardsController {
   togglePreview(key) { this.view.togglePreviewClass(key); }
   
   toggleQuiz() {
+    const quizBtn = document.getElementById('btn-quiz');
+    if (quizBtn) quizBtn.blur();
     if(this.isQuiz) {
       this.exitQuiz();
     } else {
@@ -1541,7 +1628,9 @@ class FlashCardsController {
     const chart = this.getChartHTML(correct, base - correct, base);
     const title = earlyExit ? "Partial Results" : "Final Results";
     const subtext = `Answered: ${answered} / ${totalCards}`;
-    this.view.renderResults(correct, base, chart, title, subtext);
+    const min = String(Math.floor(this.timer.seconds / 60)).padStart(2, '0');
+    const sec = String(this.timer.seconds % 60).padStart(2, '0');
+    this.view.renderResults(correct, base, chart, title, subtext, `${min}:${sec}`);
   }
 
   restartQuiz() { this.exitQuiz(); setTimeout(() => this.toggleQuiz(), 100); }
@@ -1559,7 +1648,7 @@ class FlashCardsController {
   getChartHTML(correct, wrong, total) {
     const cPct = total > 0 ? (correct / total) * 100 : 0;
     const wPct = total > 0 ? (wrong / total) * 100 : 0;
-    return `<div class="chart-container"><div class="chart-bar-wrapper"><div class="w3-small" style="width:60px">Correct</div><div class="chart-track"><div class="chart-fill w3-green" style="width:${cPct}%"></div></div><div class="w3-small">${correct}</div></div><div class="chart-bar-wrapper"><div class="w3-small" style="width:60px">Wrong</div><div class="chart-track"><div class="chart-fill w3-red" style="width:${wPct}%"></div></div><div class="w3-small">${wrong}</div></div></div>`;
+    return `<div class="chart-container"><div class="chart-bar-wrapper"><div style="width: 56px; font-size: 0.82em; font-weight: 600; color: #34d399;">Correct</div><div class="chart-track"><div class="chart-fill chart-fill-correct" style="width:${cPct}%"></div></div><div style="width: 24px; text-align: right; font-size: 0.84em; font-weight: 600; color: #e2e8f0;">${correct}</div></div><div class="chart-bar-wrapper"><div style="width: 56px; font-size: 0.82em; font-weight: 600; color: #f87171;">Wrong</div><div class="chart-track"><div class="chart-fill chart-fill-wrong" style="width:${wPct}%"></div></div><div style="width: 24px; text-align: right; font-size: 0.84em; font-weight: 600; color: #e2e8f0;">${wrong}</div></div></div>`;
   }
 
   newSet() { const n = prompt("Set Name:"); if(n) { this.cardset = new CardSet(n); this.saveSession(); this.update(); } }
