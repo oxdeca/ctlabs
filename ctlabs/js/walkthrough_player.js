@@ -2000,13 +2000,6 @@
     }
   });
 
-  if (titleEl) {
-    titleEl.addEventListener('dblclick', () => {
-      const activeBtn = document.querySelector('.rec-item.active');
-      if (activeBtn) openRenameStepModal(activeBtn);
-    });
-  }
-
 // --- Metadata & Note Save Handler ---
 if (metaForm) {
   metaForm.addEventListener('submit', (e) => {

@@ -40,7 +40,7 @@ class RecordingService
     'runbook'               => 'Runbook',
     'writeup'               => 'Writeup',
     'notes'                 => 'Notes',
-    'product-documentation' => 'Product Documentation'
+    'product-documentation' => 'Product'
   }.freeze
   IMAGE_EXTS      = ['.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.jxl'].freeze
   DIAGRAM_EXTS    = ['.svg', '.png'].freeze

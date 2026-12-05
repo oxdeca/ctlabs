@@ -43,64 +43,60 @@
             </div>
           </div>
 
-          <!-- Section 0: Active Repository Control Bar -->
-          <div id="repository-panel" style="display: flex; flex-direction: column; gap: 6px; padding: 8px 12px; border-bottom: 1px solid #334155; background: #0b1120; min-width: 0; flex-shrink: 0;">
-            <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0;">
-              <div style="font-weight: 600; color: #cbd5e1; font-size: 0.76em; text-transform: uppercase; letter-spacing: 0.05em; display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap;">
-                <i class="fas fa-code-branch" style="color: #14b8a6; flex-shrink: 0;"></i>
-                <span class="sidebar-title-text" style="overflow: hidden; text-overflow: ellipsis;">Repository</span>
-              </div>
-              <div class="sidebar-btn-group" style="display: flex; align-items: center; gap: 4px; flex-shrink: 0;">
-                <button type="button" id="new-repo-btn" title="Create or Clone a Repository" onclick="WalkthroughGit.open('<%= ERB::Util.html_escape(@active_walkthrough.to_s) %>', true)" class="sidebar-icon-btn" style="background: #1e293b; color: #f8fafc; border: 1px solid #475569; padding: 2px 7px; border-radius: 4px; font-weight: 600; font-size: 0.74em; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px;">
-                  <i class="fas fa-plus" style="color: #14b8a6; font-size: 0.85em;"></i><span class="sidebar-btn-label">Repo</span>
-                </button>
-                <button type="button" id="git-remote-btn" title="Manage Repository &amp; Git Remote Sync (fetch, pull, push, clone)" onclick="WalkthroughGit.open('<%= ERB::Util.html_escape(@active_walkthrough.to_s) %>')" class="sidebar-icon-btn" style="background: #1e293b; color: #14b8a6; border: 1px solid #475569; padding: 2px 7px; border-radius: 4px; font-weight: 600; font-size: 0.74em; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px;">
-                  <i class="fas fa-sync-alt" style="font-size: 0.85em;"></i><span class="sidebar-btn-label">Git</span>
-                </button>
-                <!-- Collapse Sidebar Button -->
-                <button type="button" id="sidebar-collapse-btn" title="Collapse sidebar" class="sidebar-icon-btn" style="background: transparent; color: #94a3b8; padding: 2px 7px; border-radius: 4px; font-size: 0.78em; border: 1px solid #334155; cursor: pointer; margin-left: 2px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;">
-                  <i class="fas fa-chevron-left"></i>
-                </button>
-              </div>
-            </div>
-            <select id="repo-select" onchange="window.location.href='/demo?repo=' + encodeURIComponent(this.value);" title="Active walkthrough repository (switch to work on another repository's sets)" style="width: 100%; min-width: 0; background: #131d31; border: 1px solid #334155; color: #f8fafc; padding: 5px 10px; border-radius: 5px; font-size: 0.83em; font-weight: 500; cursor: pointer; box-sizing: border-box;">
+          <!-- Section 0: Compact Repository Bar -->
+          <div id="repository-panel" style="display: flex; align-items: center; gap: 5px; padding: 7px 10px; border-bottom: 1px solid #334155; background: #0b1120; min-width: 0; flex-shrink: 0;">
+            <i class="fas fa-code-branch" title="Repository" style="color: #14b8a6; font-size: 0.85em; flex-shrink: 0;"></i>
+            <select id="repo-select" onchange="window.location.href='/demo?repo=' + encodeURIComponent(this.value);" title="Active repository" style="flex: 1; min-width: 0; background: #131d31; border: 1px solid #334155; color: #f8fafc; padding: 4px 8px; border-radius: 5px; font-size: 0.82em; font-weight: 500; cursor: pointer; box-sizing: border-box;">
               <% (@repositories || []).each do |repo| %>
                 <option value="<%= ERB::Util.html_escape(repo['slug']) %>"<%= ' selected' if repo['active'] || repo['slug'] == @active_repo %>>
-                  <%= ERB::Util.html_escape(repo['name'] || repo['slug']) %> (<%= repo['set_count'].to_i %> set<%= repo['set_count'].to_i == 1 ? '' : 's' %>)
+                  <%= ERB::Util.html_escape(repo['name'] || repo['slug']) %> (<%= repo['set_count'].to_i %>)
                 </option>
               <% end %>
             </select>
+            <div class="sidebar-btn-group" style="display: flex; align-items: center; gap: 4px; flex-shrink: 0;">
+              <button type="button" id="new-repo-btn" title="Create or Clone a Repository" onclick="WalkthroughGit.open('<%= ERB::Util.html_escape(@active_walkthrough.to_s) %>', true)" class="sidebar-icon-btn" style="background: #1e293b; color: #f8fafc; border: 1px solid #475569; padding: 4px 7px; border-radius: 4px; font-weight: 600; font-size: 0.74em; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;">
+                <i class="fas fa-plus" style="color: #14b8a6;"></i>
+              </button>
+              <button type="button" id="git-remote-btn" title="Manage Repository &amp; Git Remote Sync (fetch, pull, push, clone)" onclick="WalkthroughGit.open('<%= ERB::Util.html_escape(@active_walkthrough.to_s) %>')" class="sidebar-icon-btn" style="background: #1e293b; color: #14b8a6; border: 1px solid #475569; padding: 4px 7px; border-radius: 4px; font-weight: 600; font-size: 0.74em; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;">
+                <i class="fas fa-sync-alt"></i>
+              </button>
+              <button type="button" id="sidebar-collapse-btn" title="Collapse sidebar" class="sidebar-icon-btn" style="background: transparent; color: #94a3b8; padding: 4px 7px; border-radius: 4px; font-size: 0.76em; border: 1px solid #334155; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;">
+                <i class="fas fa-chevron-left"></i>
+              </button>
+            </div>
           </div>
 
-          <!-- Section 1: Walkthrough Set Control Panel -->
-          <div id="walkthrough-set-panel" style="display: flex; flex-direction: column; gap: 7px; padding: 10px 12px; border-bottom: 1px solid #334155; background: #0f172a; min-width: 0; flex-shrink: 0;">
-            <!-- Set Header & Set Management Actions -->
+          <!-- Section 1: Notebook Control Panel -->
+          <div id="walkthrough-set-panel" style="display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-bottom: 1px solid #334155; background: #0f172a; min-width: 0; flex-shrink: 0;">
+            <!-- Notebook Header, Inline Type Pill & Actions -->
             <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0;">
-              <div style="font-weight: 600; color: #cbd5e1; font-size: 0.78em; text-transform: uppercase; letter-spacing: 0.05em; display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap;">
+              <div style="font-weight: 600; color: #cbd5e1; font-size: 0.76em; text-transform: uppercase; letter-spacing: 0.04em; display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1;">
                 <i class="fas fa-book" style="color: #38bdf8; flex-shrink: 0;"></i>
-                <span class="sidebar-title-text" style="overflow: hidden; text-overflow: ellipsis;">Notebook</span>
+                <span class="sidebar-title-text" style="flex-shrink: 0;">Notebook</span>
+                <select id="doc-type-select" title="Document type for this notebook" style="min-width: 0; max-width: 120px; background: #131d31; border: 1px solid #334155; color: #94a3b8; padding: 1px 6px; border-radius: 999px; font-size: 0.92em; font-weight: 500; text-transform: none; letter-spacing: 0; cursor: pointer; outline: none;">
+                  <% RecordingService::DOC_TYPES.each do |dt| %>
+                    <option value="<%= dt %>"<%= ' selected' if dt == @doc_type %>><%= ERB::Util.html_escape(RecordingService.doc_type_label(dt)) %></option>
+                  <% end %>
+                </select>
               </div>
               <div class="sidebar-btn-group" style="display: flex; align-items: center; gap: 4px; flex-shrink: 0;">
-                <!-- New Set Button -->
                 <form method="post" action="/walkthroughs/create" style="margin: 0; display: inline-flex;">
                   <input type="hidden" name="name" id="new-set-name" />
-                  <button type="button" id="new-set-btn" title="Create a new notebook in this repository" class="sidebar-icon-btn" style="background: #1e293b; color: #f8fafc; border: 1px solid #475569; padding: 3px 8px; border-radius: 4px; font-weight: 600; font-size: 0.76em; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px;">
+                  <button type="button" id="new-set-btn" title="Create a new notebook in this repository" class="sidebar-icon-btn" style="background: #1e293b; color: #f8fafc; border: 1px solid #475569; padding: 3px 7px; border-radius: 4px; font-weight: 600; font-size: 0.74em; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px;">
                     <i class="fas fa-plus" style="color: #38bdf8; font-size: 0.85em;"></i><span class="sidebar-btn-label">New</span>
                   </button>
                 </form>
-                <!-- Rename Set Toggle Button -->
-                <button type="button" id="rename-set-toggle-btn" title="Rename current notebook" class="sidebar-icon-btn" style="background: #1e293b; color: #cbd5e1; border: 1px solid #475569; padding: 3px 7px; border-radius: 4px; font-size: 0.76em; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;">
+                <button type="button" id="rename-set-toggle-btn" title="Rename current notebook" class="sidebar-icon-btn" style="background: #1e293b; color: #cbd5e1; border: 1px solid #475569; padding: 3px 7px; border-radius: 4px; font-size: 0.74em; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;">
                   <i class="fas fa-pen"></i>
                 </button>
-                <!-- Delete Set Button -->
-                <button type="button" id="delete-set-btn" title="Delete current notebook" onclick="document.getElementById('delete-set-modal').style.display='block'" class="sidebar-icon-btn" style="background: rgba(239, 68, 68, 0.14); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35); padding: 3px 7px; border-radius: 4px; font-size: 0.76em; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;">
+                <button type="button" id="delete-set-btn" title="Delete current notebook" onclick="document.getElementById('delete-set-modal').style.display='block'" class="sidebar-icon-btn" style="background: rgba(239, 68, 68, 0.14); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35); padding: 3px 7px; border-radius: 4px; font-size: 0.74em; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;">
                   <i class="fas fa-trash-alt"></i>
                 </button>
               </div>
             </div>
 
-            <!-- Full-Width Set Selector Dropdown -->
-            <select id="walkthrough-select" onchange="window.location.href='/notebooks?walkthrough=' + encodeURIComponent(this.value);" style="width: 100%; min-width: 0; background: #1e293b; border: 1px solid #475569; color: #f8fafc; padding: 6px 10px; border-radius: 5px; font-size: 0.86em; font-weight: 500; cursor: pointer; box-sizing: border-box;">
+            <!-- Full-Width Notebook Selector Dropdown -->
+            <select id="walkthrough-select" onchange="window.location.href='/notebooks?walkthrough=' + encodeURIComponent(this.value);" style="width: 100%; min-width: 0; background: #1e293b; border: 1px solid #475569; color: #f8fafc; padding: 5px 9px; border-radius: 5px; font-size: 0.85em; font-weight: 500; cursor: pointer; box-sizing: border-box;">
               <% (@walkthroughs || {}).each do |slug, data| %>
                 <% dtype_lbl = RecordingService.doc_type_label(data['doc_type']) %>
                 <option value="<%= ERB::Util.html_escape(slug) %>"<%= ' selected' if slug == @active_walkthrough %>>
@@ -109,21 +105,11 @@
               <% end %>
             </select>
 
-            <!-- Document Type Selector -->
-            <div style="display: flex; align-items: center; gap: 6px; min-width: 0;">
-              <label for="doc-type-select" style="font-size: 0.73em; color: #94a3b8; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap;">Type:</label>
-              <select id="doc-type-select" title="Document type for this notebook" style="flex: 1; min-width: 0; background: #131d31; border: 1px solid #334155; color: #cbd5e1; padding: 4px 8px; border-radius: 4px; font-size: 0.8em; cursor: pointer;">
-                <% RecordingService::DOC_TYPES.each do |dt| %>
-                  <option value="<%= dt %>"<%= ' selected' if dt == @doc_type %>><%= ERB::Util.html_escape(RecordingService.doc_type_label(dt)) %></option>
-                <% end %>
-              </select>
-            </div>
-
             <!-- Collapsible Inline Rename Drawer -->
             <form id="walkthrough-form" method="post" action="/walkthroughs/<%= ERB::Util.url_encode(@active_walkthrough.to_s) %>/rename" style="display: none; align-items: center; gap: 6px; padding: 6px 8px; background: #131d31; border: 1px solid #334155; border-radius: 5px; margin: 0;">
               <input type="hidden" name="recording" id="walkthrough-form-recording" value="<%= ERB::Util.html_escape(@selected_recording.to_s) %>" />
-              <input type="text" id="walkthrough-name" name="name" value="<%= ERB::Util.html_escape(@walkthrough_name.to_s) %>" placeholder="Walkthrough set name..." maxlength="<%= RecordingService::NAME_MAX %>" title="Name of this walkthrough set (kept when exporting/importing the ZIP)" style="flex: 1; min-width: 0; background: #0f172a; border: 1px solid #38bdf8; color: #f8fafc; padding: 4px 8px; border-radius: 4px; font-size: 0.84em; outline: none;" />
-              <button type="submit" title="Save walkthrough name" style="background: #38bdf8; color: #0f172a; border: none; padding: 4px 9px; border-radius: 4px; font-weight: 600; font-size: 0.78em; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;">
+              <input type="text" id="walkthrough-name" name="name" value="<%= ERB::Util.html_escape(@walkthrough_name.to_s) %>" placeholder="Notebook name..." maxlength="<%= RecordingService::NAME_MAX %>" title="Name of this notebook (kept when exporting/importing the ZIP)" style="flex: 1; min-width: 0; background: #0f172a; border: 1px solid #38bdf8; color: #f8fafc; padding: 4px 8px; border-radius: 4px; font-size: 0.84em; outline: none;" />
+              <button type="submit" title="Save notebook name" style="background: #38bdf8; color: #0f172a; border: none; padding: 4px 9px; border-radius: 4px; font-weight: 600; font-size: 0.78em; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;">
                 <i class="fas fa-check"></i> Save
               </button>
               <button type="button" id="rename-set-cancel-btn" title="Cancel rename" style="background: #334155; color: #cbd5e1; border: none; padding: 4px 8px; border-radius: 4px; font-size: 0.78em; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;">
@@ -133,14 +119,14 @@
 
             <!-- Set Toolbar (History, Import, Export) -->
             <div class="set-toolbar-grid" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px;">
-              <button type="button" id="git-history-btn" title="Version History (Git revisions, diffs, snapshots &amp; restore)" onclick="openGitHistoryModal('<%= ERB::Util.html_escape(@active_walkthrough.to_s) %>')" class="sidebar-action-btn" style="background: #1e293b; color: #f8fafc; border: 1px solid #334155; padding: 5px 6px; border-radius: 4px; font-weight: 500; font-size: 0.76em; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; overflow: hidden;">
+              <button type="button" id="git-history-btn" title="Version History (Git revisions, diffs, snapshots &amp; restore)" onclick="openGitHistoryModal('<%= ERB::Util.html_escape(@active_walkthrough.to_s) %>')" class="sidebar-action-btn" style="background: #1e293b; color: #f8fafc; border: 1px solid #334155; padding: 4px 6px; border-radius: 4px; font-weight: 500; font-size: 0.75em; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; overflow: hidden;">
                 <i class="fas fa-history" style="color: #38bdf8;"></i><span class="sidebar-btn-label">History</span>
               </button>
-              <button type="button" id="import-btn" title="Import recordings or ZIP archive" class="sidebar-action-btn" style="background: #1e293b; color: #f8fafc; border: 1px solid #334155; padding: 5px 6px; border-radius: 4px; font-weight: 500; font-size: 0.76em; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; overflow: hidden;">
+              <button type="button" id="import-btn" title="Import recordings or ZIP archive" class="sidebar-action-btn" style="background: #1e293b; color: #f8fafc; border: 1px solid #334155; padding: 4px 6px; border-radius: 4px; font-weight: 500; font-size: 0.75em; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; overflow: hidden;">
                 <i class="fas fa-upload" style="color: #38bdf8;"></i><span class="sidebar-btn-label">Import</span>
               </button>
               <input type="file" id="import-file-input" accept=".zip,.cast,.md,.webm,.mp4" multiple style="display: none;" />
-              <button type="button" id="export-btn" onclick="openExportModal()" title="Export this walkthrough set as ZIP (choose file name)" class="sidebar-action-btn" style="background: #1e293b; color: #f8fafc; border: 1px solid #334155; padding: 5px 6px; border-radius: 4px; font-weight: 500; font-size: 0.76em; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; overflow: hidden;">
+              <button type="button" id="export-btn" onclick="openExportModal()" title="Export this notebook as ZIP or PDF" class="sidebar-action-btn" style="background: #1e293b; color: #f8fafc; border: 1px solid #334155; padding: 4px 6px; border-radius: 4px; font-weight: 500; font-size: 0.75em; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; overflow: hidden;">
                 <i class="fas fa-download" style="color: #38bdf8;"></i><span class="sidebar-btn-label">Export</span>
               </button>
             </div>
@@ -587,7 +573,7 @@
               <button type="button" id="sidebar-expand-btn" title="Show sidebar" style="display: none; background: #0284c7; color: #ffffff; border: none; padding: 4px 10px; border-radius: 4px; font-size: 0.82em; font-weight: 600; cursor: pointer; align-items: center; gap: 6px; flex-shrink: 0;">
                 <i class="fas fa-chevron-right"></i> <i class="fas fa-bars"></i> Steps
               </button>
-              <div id="rec-title" style="color: #f8fafc; font-weight: 600; display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; cursor: pointer;" title="Select a recording">
+              <div id="rec-title" style="color: #f8fafc; font-weight: 600; display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; cursor: default;" title="Select a recording">
                 <i id="rec-title-icon" class="fas fa-play-circle w3-text-green" style="flex-shrink: 0;"></i>
                 <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block;">Select a recording</span>
               </div>
