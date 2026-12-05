@@ -384,7 +384,7 @@
                          style="width: 100%; text-align: left; background: rgba(15, 23, 42, 0.45); border: none; padding: 9px 12px 9px 10px; color: #f8fafc; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; box-sizing: border-box;">
                       <div style="display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; font-weight: 600;">
                         <i class="fas <%= is_collapsed ? 'fa-chevron-right' : 'fa-chevron-down' %> folder-chevron" style="color: #94a3b8; font-size: 0.8em; width: 12px; text-align: center; flex-shrink: 0;"></i>
-                        <span class="step-num" style="color: <%= is_other ? '#64748b' : '#f59e0b' %>; flex-shrink: 0;"><%= is_other ? '+' : "##{ERB::Util.html_escape(step_label)}" %></span>
+                        <span class="step-num" style="color: <%= is_other ? '#64748b' : '#38bdf8' %>; flex-shrink: 0;"><%= is_other ? '+' : "##{ERB::Util.html_escape(step_label)}" %></span>
                         <span class="step-status-badge" style="display: inline-flex; align-items: center; flex-shrink: 0; <%= (r[:status] && r[:status] != 'none') ? 'margin-right: 2px;' : '' %>">
                           <% if r[:status].to_s == 'done' %>
                             <i class="fas fa-check-circle" style="color: #10b981;" title="Status: Done"></i>
@@ -397,9 +397,11 @@
                         <i class="fas <%= is_collapsed ? 'fa-folder' : 'fa-folder-open' %> folder-icon" style="color: #f59e0b; flex-shrink: 0;"></i>
                         <span class="item-title" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"><%= ERB::Util.html_escape(r[:title] || 'Folder') %></span>
                       </div>
-                      <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+                      <div style="display: flex; align-items: center; gap: 5px; flex-shrink: 0;">
                         <span class="folder-count-badge" style="background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3); padding: 1px 7px; border-radius: 10px; font-size: 0.74em; font-weight: 600;"><%= children.size %></span>
-                        <i class="fas fa-grip-vertical" style="color: #64748b; cursor: grab;" title="Drag to reorder folder"></i>
+                        <span class="folder-quick-add-btn" role="button" tabindex="0" title="Add step to this folder" style="display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 4px; background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3); font-size: 0.75em; cursor: pointer;">
+                          <i class="fas fa-plus"></i>
+                        </span>
                       </div>
                     </div>
                     <div class="folder-children" data-folder-id="<%= ERB::Util.html_escape(r[:id]) %>" style="<%= is_collapsed ? 'display: none;' : '' %>padding-left: 14px; border-left: 2px solid rgba(245, 158, 11, 0.35); margin-left: 10px; background: rgba(15, 23, 42, 0.25);">
@@ -2275,6 +2277,9 @@
       <button type="button" id="step-context-edit" style="width: 100%; display: none; align-items: center; gap: 8px; padding: 8px 12px; background: transparent; border: none; color: #f8fafc; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
         <i class="fas fa-edit" style="color: #38bdf8; width: 14px; text-align: center;"></i> Edit markdown
       </button>
+      <button type="button" id="step-context-add-card" style="width: 100%; display: none; align-items: center; gap: 8px; padding: 8px 12px; background: transparent; border: none; color: #f8fafc; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
+        <i class="fas fa-plus-circle" style="color: #ec4899; width: 14px; text-align: center;"></i> Add card
+      </button>
       <button type="button" id="step-context-copy-link" style="width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: transparent; border: none; color: #f8fafc; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
         <i class="fas fa-link" style="color: #38bdf8; width: 14px; text-align: center;"></i> Copy step link
       </button>
@@ -2322,6 +2327,23 @@
       </div>
       <button type="button" id="step-context-video-info" style="width: 100%; display: none; align-items: center; gap: 8px; padding: 8px 12px; margin-top: 4px; background: transparent; border: none; border-top: 1px solid #334155; color: #f8fafc; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
         <i class="fas fa-info-circle" style="color: #38bdf8; width: 14px; text-align: center;"></i> Properties
+      </button>
+    </div>
+
+    <!-- Folder Quick-Add Step Menu -->
+    <div id="folder-quick-add-menu" style="display: none; position: fixed; z-index: 10002; min-width: 190px; background: #1e293b; border: 1px solid #475569; border-radius: 6px; box-shadow: 0 10px 25px rgba(0,0,0,0.6); padding: 4px 0; user-select: none;">
+      <div style="padding: 5px 12px; font-size: 0.70em; text-transform: uppercase; letter-spacing: 0.5px; color: #94a3b8; font-weight: 700; border-bottom: 1px solid #334155; margin-bottom: 4px;">Add Step in Folder</div>
+      <button type="button" data-folder-add-type="cast" style="width: 100%; display: flex; align-items: center; gap: 8px; padding: 7px 12px; background: transparent; border: none; color: #f8fafc; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
+        <i class="fas fa-terminal" style="color: #10b981; width: 14px; text-align: center;"></i> Terminal Cast
+      </button>
+      <button type="button" data-folder-add-type="video" style="width: 100%; display: flex; align-items: center; gap: 8px; padding: 7px 12px; background: transparent; border: none; color: #f8fafc; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
+        <i class="fas fa-video" style="color: #f43f5e; width: 14px; text-align: center;"></i> Screen Video
+      </button>
+      <button type="button" data-folder-add-type="note" style="width: 100%; display: flex; align-items: center; gap: 8px; padding: 7px 12px; background: transparent; border: none; color: #f8fafc; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
+        <i class="fab fa-markdown" style="color: #38bdf8; width: 14px; text-align: center;"></i> Markdown Note
+      </button>
+      <button type="button" data-folder-add-type="fc" style="width: 100%; display: flex; align-items: center; gap: 8px; padding: 7px 12px; background: transparent; border: none; color: #f8fafc; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
+        <i class="fas fa-layer-group" style="color: #ec4899; width: 14px; text-align: center;"></i> Flashcards
       </button>
     </div>
 

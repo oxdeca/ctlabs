@@ -36,6 +36,7 @@
   const stepContextTitle = document.getElementById('step-context-title');
   const stepContextEditTitle = document.getElementById('step-context-edit-title');
   const stepContextEdit = document.getElementById('step-context-edit');
+  const stepContextAddCard = document.getElementById('step-context-add-card');
   const stepContextVideoInfo = document.getElementById('step-context-video-info');
   const stepContextCopyLink = document.getElementById('step-context-copy-link');
   const stepContextAddFolderSection = document.getElementById('step-context-add-folder-section');
@@ -43,6 +44,8 @@
   const stepContextAddVideo = document.getElementById('step-context-add-video');
   const stepContextAddNote = document.getElementById('step-context-add-note');
   const stepContextAddFc = document.getElementById('step-context-add-fc');
+  const folderQuickAddMenu = document.getElementById('folder-quick-add-menu');
+  let folderQuickAddTargetId = null;
   const stepContextDeleteStep = document.getElementById('step-context-delete-step');
   const stepContextDeleteFolder = document.getElementById('step-context-delete-folder');
   const stepContextStatusSection = document.getElementById('step-context-status-section');
@@ -1121,6 +1124,13 @@
           stepContextEdit.style.display = 'none';
         }
       }
+      if (stepContextAddCard) {
+        stepContextAddCard.style.display = (dataType === 'flashcards') ? 'flex' : 'none';
+      }
+      if (folderQuickAddMenu) {
+        folderQuickAddMenu.style.display = 'none';
+        folderQuickAddTargetId = null;
+      }
       const isFolder = (dataType === 'folder');
       if (stepContextVideoInfo) {
         stepContextVideoInfo.style.display = isFolder ? 'none' : 'flex';
@@ -1421,6 +1431,26 @@
     });
   }
 
+  if (stepContextAddCard) {
+    stepContextAddCard.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!stepContextBtn) return;
+      const targetBtn = stepContextBtn;
+      hideStepContextMenu();
+      const fcId = targetBtn.getAttribute('data-id');
+      if (!fcId) return;
+      if (window.flashcardsApp && window.flashcardsApp.isQuiz && window.flashcardsApp.stepId === fcId) return;
+      const wrapper = targetBtn.closest('.fc-container-wrapper');
+      if (wrapper) setFcContainerCollapsed(wrapper, false, true);
+      if (activeId === fcId && window.flashcardsApp) {
+        window.flashcardsApp.addCard();
+      } else {
+        pendingFcOptions = { addCard: true };
+        selectRecording(targetBtn);
+      }
+    });
+  }
+
   const videoInspectorModal = document.getElementById('video-inspector-modal');
   const videoInspectorBody = document.getElementById('video-inspector-body');
   const closeVideoInspectorModal = document.getElementById('close-video-inspector-modal');
@@ -1684,11 +1714,65 @@
     });
   }
 
+  function hideFolderQuickAddMenu() {
+    if (folderQuickAddMenu) folderQuickAddMenu.style.display = 'none';
+    folderQuickAddTargetId = null;
+  }
+
+  function addStepInFolder(folderId, type) {
+    if (!folderId) return;
+    if (type === 'cast') {
+      pendingInsertAfterId = folderId;
+      if (recordCastModal) recordCastModal.style.display = 'block';
+    } else if (type === 'video') {
+      pendingInsertAfterId = folderId;
+      if (recordScreenBtn) recordScreenBtn.click();
+    } else if (type === 'note') {
+      const newNoteAfterId = document.getElementById('new-note-after-id');
+      const newNoteForm = document.getElementById('new-note-form');
+      if (newNoteAfterId && newNoteForm) {
+        newNoteAfterId.value = folderId;
+        newNoteForm.submit();
+      }
+    } else if (type === 'fc') {
+      const newFcAfterId = document.getElementById('new-flashcards-after-id');
+      const newFcForm = document.getElementById('new-flashcards-form');
+      if (newFcAfterId && newFcForm) {
+        newFcAfterId.value = folderId;
+        newFcForm.submit();
+      }
+    }
+  }
+
+  if (folderQuickAddMenu) {
+    folderQuickAddMenu.querySelectorAll('[data-folder-add-type]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const folderId = folderQuickAddTargetId;
+        const type = btn.getAttribute('data-folder-add-type');
+        hideFolderQuickAddMenu();
+        addStepInFolder(folderId, type);
+      });
+    });
+    document.addEventListener('click', (e) => {
+      if (folderQuickAddMenu.style.display !== 'none' && !folderQuickAddMenu.contains(e.target) && !e.target.closest('.folder-quick-add-btn')) {
+        hideFolderQuickAddMenu();
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') hideFolderQuickAddMenu();
+    });
+    if (recsList) {
+      recsList.addEventListener('scroll', hideFolderQuickAddMenu, { passive: true });
+    }
+  }
+
   if (stepContextAddCast) {
     stepContextAddCast.addEventListener('click', (e) => {
       e.stopPropagation();
+      const folderId = stepContextBtn ? stepContextBtn.getAttribute('data-id') : null;
       hideStepContextMenu();
-      if (recordCastModal) recordCastModal.style.display = 'block';
+      addStepInFolder(folderId, 'cast');
     });
   }
 
@@ -1697,8 +1781,7 @@
       e.stopPropagation();
       const folderId = stepContextBtn ? stepContextBtn.getAttribute('data-id') : null;
       hideStepContextMenu();
-      pendingInsertAfterId = folderId || null;
-      if (recordScreenBtn) recordScreenBtn.click();
+      addStepInFolder(folderId, 'video');
     });
   }
 
@@ -1708,13 +1791,7 @@
       if (!stepContextBtn) return;
       const folderId = stepContextBtn.getAttribute('data-id');
       hideStepContextMenu();
-      if (!folderId) return;
-      const newNoteAfterId = document.getElementById('new-note-after-id');
-      const newNoteForm = document.getElementById('new-note-form');
-      if (newNoteAfterId && newNoteForm) {
-        newNoteAfterId.value = folderId;
-        newNoteForm.submit();
-      }
+      addStepInFolder(folderId, 'note');
     });
   }
 
@@ -1724,13 +1801,7 @@
       if (!stepContextBtn) return;
       const folderId = stepContextBtn.getAttribute('data-id');
       hideStepContextMenu();
-      if (!folderId) return;
-      const newFcAfterId = document.getElementById('new-flashcards-after-id');
-      const newFcForm = document.getElementById('new-flashcards-form');
-      if (newFcAfterId && newFcForm) {
-        newFcAfterId.value = folderId;
-        newFcForm.submit();
-      }
+      addStepInFolder(folderId, 'fc');
     });
   }
 
@@ -4639,6 +4710,32 @@ if (metaForm) {
 
     recsList.addEventListener('click', (e) => {
       hideFcCardCtxMenu();
+      const folderQuickAddBtn = e.target.closest('.folder-quick-add-btn');
+      if (folderQuickAddBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const folderWrapper = folderQuickAddBtn.closest('.folder-wrapper');
+        const folderId = folderWrapper ? folderWrapper.getAttribute('data-id') : null;
+        if (!folderId || !folderQuickAddMenu) return;
+        const alreadyOpen = folderQuickAddMenu.style.display === 'block' && folderQuickAddTargetId === folderId;
+        hideStepContextMenu();
+        if (alreadyOpen) {
+          hideFolderQuickAddMenu();
+          return;
+        }
+        folderQuickAddTargetId = folderId;
+        folderQuickAddMenu.style.display = 'block';
+        const btnRect = folderQuickAddBtn.getBoundingClientRect();
+        const menuRect = folderQuickAddMenu.getBoundingClientRect();
+        let x = btnRect.left;
+        let y = btnRect.bottom + 4;
+        if (x + menuRect.width > window.innerWidth - 8) x = Math.max(8, window.innerWidth - menuRect.width - 8);
+        if (y + menuRect.height > window.innerHeight - 8) y = Math.max(8, btnRect.top - menuRect.height - 4);
+        folderQuickAddMenu.style.left = `${x}px`;
+        folderQuickAddMenu.style.top = `${y}px`;
+        return;
+      }
+
       const chevronBtn = e.target.closest('.fc-chevron-toggle');
       if (chevronBtn) {
         e.preventDefault();
@@ -4991,8 +5088,20 @@ if (metaForm) {
   // Click handlers for selecting items
   document.querySelectorAll('.rec-item').forEach((btn) => {
     btn.addEventListener('click', (e) => {
-      if (e && e.target && e.target.closest && (e.target.closest('.fc-chevron-toggle') || e.target.closest('.fc-quick-add-btn'))) {
+      if (e && e.target && e.target.closest && (e.target.closest('.fc-chevron-toggle') || e.target.closest('.fc-quick-add-btn') || e.target.closest('.folder-quick-add-btn'))) {
         return;
+      }
+      if (btn.getAttribute('data-type') === 'flashcards') {
+        const fcWrapper = btn.closest('.fc-container-wrapper');
+        const fcId = btn.getAttribute('data-id');
+        if (fcWrapper) {
+          const currentlyCollapsed = fcWrapper.getAttribute('data-fc-collapsed') !== 'false';
+          if (btn.classList.contains('active') && activeId === fcId) {
+            setFcContainerCollapsed(fcWrapper, !currentlyCollapsed, true);
+            return;
+          }
+          setFcContainerCollapsed(fcWrapper, false, true);
+        }
       }
       selectRecording(btn);
     });
@@ -5506,7 +5615,7 @@ if (metaForm) {
       if (btn) btn.setAttribute('data-step', String(mainStep));
       if (stepSpan) {
         stepSpan.textContent = '#' + mainStep;
-        stepSpan.style.color = isFolder ? '#f59e0b' : '#38bdf8';
+        stepSpan.style.color = '#38bdf8';
       }
       if (id) orderedIds.push(id);
 
