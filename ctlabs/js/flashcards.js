@@ -390,6 +390,8 @@ class FlashCardsView {
         </div>`);
       });
       this.cmInstances = [];
+      this.sharedVimMode = this.sharedVimMode || 'normal';
+      this._syncingVimMode = false;
       const attachCm = (ta, isInfo = false) => {
         if (!ta) return;
         if (typeof CodeMirror !== 'undefined') {
@@ -406,7 +408,31 @@ class FlashCardsView {
             }
           });
           cm.on('focus', () => {
+            const prevCm = this.lastFocusedCm;
             this.lastFocusedCm = cm;
+            if (this.vimMode && typeof CodeMirror !== 'undefined' && CodeMirror.Vim && cm.state && cm.state.vim) {
+              if (prevCm && prevCm !== cm && this.sharedVimMode === 'visual') {
+                this.sharedVimMode = 'normal';
+              }
+              const vimState = cm.state.vim;
+              this._syncingVimMode = true;
+              try {
+                if (this.sharedVimMode === 'insert' && !vimState.insertMode) {
+                  CodeMirror.Vim.handleKey(cm, 'i');
+                } else if (this.sharedVimMode === 'normal') {
+                  if (vimState.insertMode && typeof CodeMirror.Vim.exitInsertMode === 'function') {
+                    CodeMirror.Vim.exitInsertMode(cm);
+                  } else if (vimState.visualMode) {
+                    CodeMirror.Vim.handleKey(cm, '<Esc>');
+                  }
+                }
+              } catch (e) {}
+              this._syncingVimMode = false;
+              const modeEl = document.getElementById('fc-vim-status-mode');
+              if (modeEl) {
+                modeEl.textContent = `-- ${String(this.sharedVimMode).toUpperCase()} --`;
+              }
+            }
           });
           cm.on('change', () => {
             cm.save();
@@ -464,9 +490,12 @@ class FlashCardsView {
             });
           }
           cm.on('vim-mode-change', (ev) => {
+            if (this._syncingVimMode) return;
+            const mode = (ev && ev.mode) ? String(ev.mode).toLowerCase() : 'normal';
+            this.sharedVimMode = mode;
             const modeEl = document.getElementById('fc-vim-status-mode');
-            if (modeEl && ev && ev.mode) {
-              modeEl.textContent = `-- ${String(ev.mode).toUpperCase()} --`;
+            if (modeEl) {
+              modeEl.textContent = `-- ${mode.toUpperCase()} --`;
             }
           });
           cm.on('vim-keypress', (key) => {
@@ -623,10 +652,30 @@ class FlashCardsView {
     qBox.innerHTML = this.renderMarkdown(qText || "_No question_");
     this.highlightCode(qBox);
     let iText = document.getElementById('edit-info').value || "_No info_";
-    iText = iText.replace(/\$\{\s*answer\s*(\d+)\s*\}/gi, (match, idStr) => {
-      const id = parseInt(idStr, 10);
-      const input = document.querySelector(`textarea[data-id="${id}"]`);
-      return input ? input.value : match;
+    const answerMetaById = new Map();
+    document.querySelectorAll('.edit-row').forEach((row, idx) => {
+      const ta = row.querySelector('textarea');
+      if (!ta) return;
+      const id = parseInt(ta.dataset.id, 10);
+      if (!isNaN(id)) {
+        answerMetaById.set(id, { pos: idx + 1, txt: ta.value });
+      }
+    });
+    iText = iText.replace(/\$\{\s*answer[:]?\s*(\d+)(?:\s*\|\s*(\d+))?\s*\}/gi, (match, idStr, lenStr) => {
+      const meta = answerMetaById.get(parseInt(idStr, 10));
+      if (!meta) return match;
+      let text = meta.txt;
+      if (lenStr) {
+        const maxLength = parseInt(lenStr, 10);
+        if (text.length > maxLength) {
+          text = text.substring(0, maxLength) + '...';
+        }
+      }
+      return text;
+    });
+    iText = iText.replace(/\$\{\s*idx[:]?\s*(\d+)\s*\}/gi, (match, idStr) => {
+      const meta = answerMetaById.get(parseInt(idStr, 10));
+      return meta ? `<span class="ans-id-badge">${meta.pos}</span>` : match;
     });
     const iBox = document.getElementById('preview-i-box');
     iBox.innerHTML = this.renderMarkdown(iText);
