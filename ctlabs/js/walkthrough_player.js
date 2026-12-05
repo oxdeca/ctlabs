@@ -4913,8 +4913,8 @@ if (metaForm) {
   }
 
   // --- Step Navigation Controls ---
-  function getStepButtons() {
-    return Array.from(recsList ? recsList.querySelectorAll('.rec-item-wrapper:not(.folder-wrapper) > .rec-item') : []);
+  function getStepButtons(listEl = recsList) {
+    return Array.from(listEl ? listEl.querySelectorAll('.rec-item-wrapper:not(.folder-wrapper) > .rec-item') : []);
   }
 
   function updateStepNav() {
@@ -4958,30 +4958,30 @@ if (metaForm) {
     }
   }
 
-  function goToPreviousStep(autoPlay = true) {
-    const stepButtons = getStepButtons();
+  function navigateStepInList(listEl, delta, autoPlay = true, focusTarget = false) {
+    const stepButtons = getStepButtons(listEl);
     if (stepButtons.length === 0) return;
-    const currentIndex = stepButtons.findIndex(b => b.getAttribute('data-id') === activeId);
-    if (currentIndex > 0) {
-      const targetBtn = stepButtons[currentIndex - 1];
-      selectRecording(targetBtn, autoPlay);
-      targetBtn.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    let currentIndex = stepButtons.findIndex(b => b.getAttribute('data-id') === activeId);
+    if (currentIndex === -1 && focusTarget && listEl && document.activeElement && listEl.contains(document.activeElement)) {
+      const focusedBtn = document.activeElement.closest('.rec-item');
+      if (focusedBtn) currentIndex = stepButtons.indexOf(focusedBtn);
     }
+    const targetIndex = currentIndex === -1
+      ? (delta > 0 ? 0 : -1)
+      : (currentIndex + delta);
+    if (targetIndex < 0 || targetIndex >= stepButtons.length) return;
+    const targetBtn = stepButtons[targetIndex];
+    selectRecording(targetBtn, autoPlay);
+    if (focusTarget) targetBtn.focus({ preventScroll: true });
+    targetBtn.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
 
-  function goToNextStep(autoPlay = true) {
-    const stepButtons = getStepButtons();
-    if (stepButtons.length === 0) return;
-    const currentIndex = stepButtons.findIndex(b => b.getAttribute('data-id') === activeId);
-    if (currentIndex === -1) {
-      const targetBtn = stepButtons[0];
-      selectRecording(targetBtn, autoPlay);
-      targetBtn.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    } else if (currentIndex < stepButtons.length - 1) {
-      const targetBtn = stepButtons[currentIndex + 1];
-      selectRecording(targetBtn, autoPlay);
-      targetBtn.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    }
+  function goToPreviousStep(autoPlay = true, focusTarget = false, listEl = recsList) {
+    navigateStepInList(listEl, -1, autoPlay, focusTarget);
+  }
+
+  function goToNextStep(autoPlay = true, focusTarget = false, listEl = recsList) {
+    navigateStepInList(listEl, 1, autoPlay, focusTarget);
   }
 
   if (stepPrevBtn) stepPrevBtn.addEventListener('click', () => goToPreviousStep(true));
@@ -5066,8 +5066,13 @@ if (metaForm) {
       if (recordScreenModal && recordScreenModal.style.display === 'block') recordScreenModal.style.display = 'none';
     }
 
-    const isEditing = ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
+    const isEditing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
     if (isEditing) return;
+
+    const activeEl = document.activeElement;
+    const activeList = (recsList && activeEl && recsList.contains(activeEl))
+      ? recsList
+      : ((otherList && activeEl && otherList.contains(activeEl)) ? otherList : null);
 
     if ((e.altKey && e.key === 'ArrowLeft') || e.key === 'PageUp') {
       e.preventDefault();
@@ -5075,6 +5080,12 @@ if (metaForm) {
     } else if ((e.altKey && e.key === 'ArrowRight') || e.key === 'PageDown') {
       e.preventDefault();
       goToNextStep(true);
+    } else if (activeList && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.key === 'ArrowUp') {
+      e.preventDefault();
+      goToPreviousStep(true, true, activeList);
+    } else if (activeList && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.key === 'ArrowDown') {
+      e.preventDefault();
+      goToNextStep(true, true, activeList);
     }
   });
 
