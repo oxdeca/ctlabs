@@ -5959,6 +5959,44 @@
     }
   }
 
+  function formatGitFileDisplay(rawPath) {
+    const p = String(rawPath || '').trim();
+    const slug = gitHistoryCurrentScope && gitHistoryCurrentScope.slug;
+    if (slug && slug !== 'default' && p.startsWith(slug + '/')) {
+      return p.slice(slug.length + 1);
+    }
+    return p;
+  }
+
+  function gitStatusBadgeInfo(rawCode) {
+    const code = String(rawCode || '').trim();
+    if (code === '??') return { label: '??', color: '#38bdf8', title: 'Untracked' };
+    if (code.includes('D')) return { label: 'D', color: '#f87171', title: 'Deleted' };
+    if (code.includes('A')) return { label: 'A', color: '#10b981', title: 'Added' };
+    if (code.includes('R')) return { label: 'R', color: '#a78bfa', title: 'Renamed' };
+    if (code.includes('M')) return { label: 'M', color: '#fbbf24', title: 'Modified' };
+    return { label: code || '•', color: '#94a3b8', title: code || 'Changed' };
+  }
+
+  function buildGitFilesSummaryHtml(entries, maxVisible = 6) {
+    const list = Array.isArray(entries) ? entries : [];
+    if (list.length === 0) return '';
+    const shown = (maxVisible > 0) ? list.slice(0, maxVisible) : list;
+    const rows = shown.map((entry) => {
+      const fullPath = String(entry.file || entry.path || '').trim();
+      const shortPath = formatGitFileDisplay(fullPath);
+      const badge = gitStatusBadgeInfo(entry.code || entry.status);
+      return `<div title="${escapeHtml(fullPath)}" style="display: flex; align-items: center; gap: 6px; font-family: ui-monospace, monospace; font-size: 0.72em; line-height: 1.35; min-width: 0;">
+        <span style="color: ${badge.color}; font-weight: 700; width: 16px; flex-shrink: 0;" title="${escapeHtml(badge.title)}">${escapeHtml(badge.label)}</span>
+        <span style="color: #cbd5e1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(shortPath)}</span>
+      </div>`;
+    }).join('');
+    const extra = (maxVisible > 0 && list.length > maxVisible)
+      ? `<div style="font-size: 0.7em; color: #64748b; margin-top: 2px;">+ ${list.length - maxVisible} more</div>`
+      : '';
+    return `<div style="display: flex; flex-direction: column; gap: 2px; margin-top: 5px; padding-top: 5px; border-top: 1px solid rgba(51, 65, 85, 0.55);">${rows}${extra}</div>`;
+  }
+
   function renderGitHistoryList() {
     const listEl = gitHistoryList || document.getElementById('git-history-list');
     if (!listEl) return;
@@ -5979,12 +6017,10 @@
           </span>
           <span style="font-size: 0.72em; color: #fde68a; background: #78350f; padding: 1px 6px; border-radius: 3px;">Uncommitted</span>
         </div>
-        <div style="font-size: 0.84em; color: #f8fafc; font-weight: 500; margin-bottom: 4px;">
-          Uncommitted changes (${gitWorkingTreeChanges.length} file${gitWorkingTreeChanges.length === 1 ? '' : 's'} modified)
+        <div style="font-size: 0.84em; color: #f8fafc; font-weight: 500; margin-bottom: 2px;">
+          Uncommitted changes (${gitWorkingTreeChanges.length} file${gitWorkingTreeChanges.length === 1 ? '' : 's'})
         </div>
-        <div style="font-size: 0.72em; color: #94a3b8;">
-          Click to inspect diff and commit
-        </div>
+        ${buildGitFilesSummaryHtml(gitWorkingTreeChanges, 6)}
       `;
 
       item.addEventListener('click', () => showGitDiff('working'));
@@ -6032,6 +6068,11 @@
       item.appendChild(headerRow);
       item.appendChild(msgDiv);
       item.appendChild(footerRow);
+      if (fileCount > 0) {
+        const filesWrap = document.createElement('div');
+        filesWrap.innerHTML = buildGitFilesSummaryHtml(commit.files, 6);
+        if (filesWrap.firstElementChild) item.appendChild(filesWrap.firstElementChild);
+      }
 
       item.addEventListener('click', () => {
         showGitDiff(commit.hash);
@@ -6083,10 +6124,13 @@
         if (!data.ok) throw new Error(data.error || 'Failed to inspect working tree diff');
 
         const diffText = (data.diff && data.diff.trim()) ? data.diff : (data.stat && data.stat.trim() ? data.stat : '');
+        const filesSummary = gitWorkingTreeChanges.length > 0
+          ? `<div style="margin-bottom: 10px; padding: 8px 10px; background: #131d31; border: 1px solid #334155; border-radius: 6px;"><div style="font-size: 0.75em; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.04em;">Changed Files (${gitWorkingTreeChanges.length})</div>${buildGitFilesSummaryHtml(gitWorkingTreeChanges, 0)}</div>`
+          : '';
         if (!diffText) {
-          if (diffEl) diffEl.innerHTML = '<span style="color: #10b981;"><i class="fas fa-check-circle"></i> Working tree is clean. No uncommitted modifications.</span>';
+          if (diffEl) diffEl.innerHTML = filesSummary || '<span style="color: #10b981;"><i class="fas fa-check-circle"></i> Working tree is clean. No uncommitted modifications.</span>';
         } else {
-          if (diffEl) diffEl.innerHTML = formatGitDiff(diffText);
+          if (diffEl) diffEl.innerHTML = filesSummary + formatGitDiff(diffText);
         }
       } catch (err) {
         console.error('Failed to load working tree diff:', err);
@@ -6116,10 +6160,14 @@
       if (!data.ok) throw new Error(data.error || 'Failed to load diff');
 
       const diffText = (data.diff && data.diff.trim()) ? data.diff : (data.stat && data.stat.trim() ? data.stat : '');
+      const commitFiles = (commit && Array.isArray(commit.files)) ? commit.files : [];
+      const filesSummary = commitFiles.length > 0
+        ? `<div style="margin-bottom: 10px; padding: 8px 10px; background: #131d31; border: 1px solid #334155; border-radius: 6px;"><div style="font-size: 0.75em; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.04em;">Changed Files (${commitFiles.length})</div>${buildGitFilesSummaryHtml(commitFiles, 0)}</div>`
+        : '';
       if (!diffText) {
-        if (diffEl) diffEl.innerHTML = '<span style="color: #64748b;">(No text changes in this commit)</span>';
+        if (diffEl) diffEl.innerHTML = filesSummary || '<span style="color: #64748b;">(No text changes in this commit)</span>';
       } else {
-        if (diffEl) diffEl.innerHTML = formatGitDiff(diffText);
+        if (diffEl) diffEl.innerHTML = filesSummary + formatGitDiff(diffText);
       }
     } catch (err) {
       console.error('Failed to load diff:', err);

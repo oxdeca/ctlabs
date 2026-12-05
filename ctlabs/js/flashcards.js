@@ -1103,7 +1103,10 @@ class FlashCardsController {
       gitHistoryBtn.addEventListener('click', () => {
         if (gitMenu) gitMenu.style.display = 'none';
         if (typeof window.openGitHistoryModal === 'function') {
-          window.openGitHistoryModal(window.activeWalkthrough || '', this.stepId || '');
+          const wk = window.activeWalkthrough || '';
+          const fileName = this.stepId ? (this.stepId + '.fc.json') : '';
+          const filePath = (fileName && wk && wk !== 'default') ? (wk + '/' + fileName) : fileName;
+          window.openGitHistoryModal(wk, filePath);
         }
       });
     }
