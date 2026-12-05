@@ -905,6 +905,22 @@
     });
 
     marked.use({
+      extensions: [{
+        name: 'imageEqSize',
+        level: 'inline',
+        start(src) { return src.indexOf('!['); },
+        tokenizer(src) {
+          const match = src.match(/^!\[([^\]]*)\]\(([^\s)]+)\s+=(\d+(?:%|px)?(?:x\d*(?:%|px)?)?|x\d+(?:%|px)?)(?:\s+"([^"]*)")?\)/i);
+          if (!match) return;
+          return {
+            type: 'image',
+            raw: match[0],
+            href: match[2],
+            title: match[4] || '',
+            text: match[1] ? `${match[1]}|${match[3]}` : match[3]
+          };
+        }
+      }],
       renderer: {
         blockquote(quote) {
           const quoteHtml = (typeof quote === 'object' && quote !== null) ? (quote.text || '') : (quote || '');
@@ -985,16 +1001,16 @@
           if (pipeMatch) {
             cleanAlt = pipeMatch[1].trim();
             dimCandidate = pipeMatch[2].trim();
-          } else if (/^\d+(?:%|px)?(?:\s*x\s*\d+(?:%|px)?)?$/i.test(text.trim())) {
+          } else if (/^(?:\d+(?:%|px)?(?:\s*x\s*\d*(?:%|px)?)?|x\d+(?:%|px)?)$/i.test(text.trim())) {
             cleanAlt = '';
             dimCandidate = text.trim();
           }
 
           if (dimCandidate) {
-            const xMatch = dimCandidate.match(/^(\d+(?:%|px)?)\s*x\s*(\d+(?:%|px)?)$/i);
+            const xMatch = dimCandidate.match(/^(\d+(?:%|px)?)?\s*x\s*(\d+(?:%|px)?)?$/i);
             if (xMatch) {
-              width = xMatch[1];
-              height = xMatch[2];
+              width = xMatch[1] || '';
+              height = xMatch[2] || '';
             } else {
               width = dimCandidate;
             }
@@ -4944,7 +4960,10 @@
         diagramCacheBusters[`/recordings/images/${base}.png`] = nowTs;
       }
 
-      if (alreadyReferenced) {
+      if (window.activeDataType === 'flashcards' && window.flashcardsApp && typeof window.flashcardsApp.insertTextAtCursor === 'function') {
+        const imgTarget = data.filename ? `images/${data.filename}` : (data.url || `images/${name}.svg`);
+        window.flashcardsApp.insertTextAtCursor(`![${name}](${imgTarget})`);
+      } else if (alreadyReferenced) {
         if (mdPreviewPane) {
           const previewImgs = mdPreviewPane.querySelectorAll('img');
           const wk = getActiveWalkthrough();

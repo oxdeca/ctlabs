@@ -64,12 +64,109 @@ class CardSet {
 
 class FlashCardsView {
   constructor() {
-    this.marked = marked;
-    this.marked.use({ gfm: true, breaks: true, headerIds: false, mangle: false });
-    this.previewStates = { q: false, ans: false, info: false };
     const fcEl = document.getElementById('flashcards-container');
     this.stepMode = fcEl ? (fcEl.dataset.stepMode === 'true') : false;
+    const markedOpts = {
+      gfm: true,
+      breaks: true,
+      headerIds: false,
+      mangle: false,
+      extensions: [{
+        name: 'imageEqSize',
+        level: 'inline',
+        start(src) { return src.indexOf('!['); },
+        tokenizer(src) {
+          const match = src.match(/^!\[([^\]]*)\]\(([^\s)]+)\s+=(\d+(?:%|px)?(?:x\d*(?:%|px)?)?|x\d+(?:%|px)?)(?:\s+"([^"]*)")?\)/i);
+          if (!match) return;
+          return {
+            type: 'image',
+            raw: match[0],
+            href: match[2],
+            title: match[4] || '',
+            text: match[1] ? `${match[1]}|${match[3]}` : match[3]
+          };
+        }
+      }],
+      renderer: {
+        image: (arg0, arg1, arg2) => {
+          let href = '', title = '', text = '';
+          if (typeof arg0 === 'object' && arg0 !== null) {
+            href = arg0.href || '';
+            title = arg0.title || '';
+            text = arg0.text || '';
+          } else {
+            href = arg0 || '';
+            title = arg1 || '';
+            text = arg2 || '';
+          }
+
+          if (href) {
+            if (/^image\/[a-z0-9.+-]+;base64,/i.test(href)) {
+              href = 'data:' + href;
+            } else if (this.stepMode && window.activeWalkthrough && /^(?:\.\/)?images\//i.test(href)) {
+              const wk = encodeURIComponent(window.activeWalkthrough);
+              href = `/recordings/${wk}/images/${href.replace(/^(?:\.\/)?images\//i, '')}`;
+            }
+          }
+
+          let width = '';
+          let height = '';
+          let cleanAlt = text;
+          let dimCandidate = '';
+          const pipeMatch = text.match(/^(.*?)(?:\|(.*))$/);
+          if (pipeMatch) {
+            cleanAlt = pipeMatch[1].trim();
+            dimCandidate = pipeMatch[2].trim();
+          } else if (/^(?:\d+(?:%|px)?(?:\s*x\s*\d*(?:%|px)?)?|x\d+(?:%|px)?)$/i.test(text.trim())) {
+            cleanAlt = '';
+            dimCandidate = text.trim();
+          }
+
+          if (dimCandidate) {
+            const xMatch = dimCandidate.match(/^(\d+(?:%|px)?)?\s*x\s*(\d+(?:%|px)?)?$/i);
+            if (xMatch) {
+              width = xMatch[1] || '';
+              height = xMatch[2] || '';
+            } else {
+              width = dimCandidate;
+            }
+          }
+
+          const style = [];
+          if (width) {
+            style.push(`width: ${/^\d+$/.test(width) ? `${width}px` : width}`);
+          }
+          if (height) {
+            style.push(`height: ${/^\d+$/.test(height) ? `${height}px` : height}`);
+          }
+          style.push('max-width: 100%');
+
+          const styleAttr = ` style="${style.join('; ')};"`;
+          const widthAttr = width && /^\d+$/.test(width) ? ` width="${width}"` : '';
+          const heightAttr = height && /^\d+$/.test(height) ? ` height="${height}"` : '';
+          const titleAttr = title ? ` title="${title}"` : '';
+
+          return `<img src="${href}" alt="${cleanAlt}"${titleAttr}${widthAttr}${heightAttr}${styleAttr} />`;
+        }
+      }
+    };
+    this.marked = (typeof marked !== 'undefined' && typeof marked.Marked === 'function')
+      ? new marked.Marked(markedOpts)
+      : (marked.use(markedOpts), marked);
+    this.previewStates = { q: false, ans: false, info: false };
   }
+  renderMarkdown(text) {
+    let html = this.marked.parse(text || '');
+    // Normalize legacy base64 image URIs missing the `data:` prefix (e.g. src="image/svg+xml;base64,...")
+    html = html.replace(/src=(["'])(image\/[a-z0-9.+-]+;base64,)/gi, 'src=$1data:$2');
+    // Rewrite relative images/<file> paths to set-scoped /recordings/<walkthrough>/images/<file>
+    if (this.stepMode && window.activeWalkthrough) {
+      const wk = encodeURIComponent(window.activeWalkthrough);
+      html = html.replace(/src=(["'])(?:\.\/)?images\/([^"']+)\1/gi, (m, q, fname) => `src=${q}/recordings/${wk}/images/${fname}${q}`);
+    }
+    return html;
+  }
+
   autoExpand(el) {
     if (!el) return;
     el.style.height = 'auto';
@@ -157,7 +254,7 @@ class FlashCardsView {
       }
       return;
     }
-    header.innerHTML = `<div class="w3-container">${this.marked.parse(card.question)}</div>`;
+    header.innerHTML = `<div class="w3-container">${this.renderMarkdown(card.question)}</div>`;
     this.highlightCode(header);
     container.innerHTML = "";
     const displayAnswers = (
@@ -177,7 +274,7 @@ class FlashCardsView {
       <input type="checkbox" id="ans-chk-${displayIndex}" class="w3-check" data-real-id="${ans.id}" ${isAnswered ? 'disabled' : ''}>
       </div>
       <div class="w3-cell ans-text-cell">
-      ${this.marked.parse(ans.txt).replace(/<p>/g,'').replace(/<\/p>/g,'')}
+      ${this.renderMarkdown(ans.txt).replace(/<p>/g,'').replace(/<\/p>/g,'')}
       </div>`;
       div.onclick = (e) => {
         const cb = div.querySelector('input');
@@ -203,7 +300,7 @@ class FlashCardsView {
     });
     if (infoText) {
       const infoBox = document.getElementById('cinfo');
-      infoBox.innerHTML = `<div class="w3-container">${this.marked.parse(infoText)}</div>`;
+      infoBox.innerHTML = `<div class="w3-container">${this.renderMarkdown(infoText)}</div>`;
       this.highlightCode(infoBox);
       infoBox.style.display = 'block';
       infoBox.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -211,6 +308,7 @@ class FlashCardsView {
     document.getElementById('btn-main').disabled = true;
   }
   renderEdit(card) {
+    this._renderingEdit = true;
     const displayArea = document.getElementById('display-area');
     displayArea.style.display = 'block';
     displayArea.style.overflowY = 'auto';
@@ -307,10 +405,64 @@ class FlashCardsView {
               'Cmd-S': () => { if (window.flashcardsApp) window.flashcardsApp.saveFromToolbar(); }
             }
           });
+          cm.on('focus', () => {
+            this.lastFocusedCm = cm;
+          });
           cm.on('change', () => {
             cm.save();
             this.updatePreviews();
           });
+          if (isInfo || ta.id === 'edit-q') {
+            const uploadImageIntoCm = (file, targetPos = null) => {
+              if (!file || !file.type || !file.type.startsWith('image/')) return;
+              const formData = new FormData();
+              formData.append('image', file);
+              formData.append('walkthrough', window.activeWalkthrough || '');
+              fetch('/recordings/upload-image', {
+                method: 'POST',
+                body: formData,
+                credentials: 'same-origin'
+              })
+              .then(res => res.json())
+              .then(data => {
+                if (data && data.ok && (data.filename || data.url)) {
+                  const rawName = (file.name || 'Picture').replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9_-]/g, ' ').trim();
+                  const altText = rawName || 'Picture';
+                  const imgTarget = data.filename ? `images/${data.filename}` : data.url;
+                  const doc = cm.getDoc();
+                  const pos = targetPos || doc.getCursor();
+                  doc.replaceRange(`![${altText}](${imgTarget})`, pos);
+                  cm.save();
+                  cm.focus();
+                  this.updatePreviews();
+                } else {
+                  alert('Failed to upload picture: ' + ((data && data.error) || 'Unknown error'));
+                }
+              })
+              .catch(err => {
+                alert('Failed to upload picture: ' + (err.message || 'Network error'));
+              });
+            };
+
+            cm.on('paste', (_cmInst, e) => {
+              const items = e && e.clipboardData ? Array.from(e.clipboardData.items || []) : [];
+              const imgItem = items.find(it => it.type && it.type.startsWith('image/'));
+              if (!imgItem) return;
+              const file = imgItem.getAsFile();
+              if (!file) return;
+              e.preventDefault();
+              uploadImageIntoCm(file);
+            });
+
+            cm.on('drop', (_cmInst, e) => {
+              const files = e && e.dataTransfer ? Array.from(e.dataTransfer.files || []) : [];
+              const imgFile = files.find(f => f.type && f.type.startsWith('image/'));
+              if (!imgFile) return;
+              e.preventDefault();
+              const dropPos = cm.coordsChar({ left: e.clientX, top: e.clientY });
+              uploadImageIntoCm(imgFile, dropPos);
+            });
+          }
           cm.on('vim-mode-change', (ev) => {
             const modeEl = document.getElementById('fc-vim-status-mode');
             if (modeEl && ev && ev.mode) {
@@ -396,6 +548,7 @@ class FlashCardsView {
       }
 
       this.updatePreviews();
+      this._renderingEdit = false;
       return;
     }
 
@@ -462,11 +615,12 @@ class FlashCardsView {
     document.getElementById('edit-info').addEventListener('input', () => this.updatePreviews());
     document.querySelectorAll('textarea[id^="edit-txt-"]').forEach(el => { el.addEventListener('input', () => this.updatePreviews()); });
     this.updatePreviews();
+    this._renderingEdit = false;
   }
   updatePreviews() {
     const qText = document.getElementById('edit-q').value;
     const qBox = document.getElementById('preview-q-box');
-    qBox.innerHTML = this.marked.parse(qText || "_No question_");
+    qBox.innerHTML = this.renderMarkdown(qText || "_No question_");
     this.highlightCode(qBox);
     let iText = document.getElementById('edit-info').value || "_No info_";
     iText = iText.replace(/\$\{\s*answer\s*(\d+)\s*\}/gi, (match, idStr) => {
@@ -475,7 +629,7 @@ class FlashCardsView {
       return input ? input.value : match;
     });
     const iBox = document.getElementById('preview-i-box');
-    iBox.innerHTML = this.marked.parse(iText);
+    iBox.innerHTML = this.renderMarkdown(iText);
     this.highlightCode(iBox);
     const ansBox = document.getElementById('preview-ans-box');
     ansBox.innerHTML = "";
@@ -489,21 +643,25 @@ class FlashCardsView {
           ansBox.insertAdjacentHTML('beforeend', `
             <div class="ans-row-container w3-cell-row" style="cursor: default; ${badgeStyle}">
               <div class="w3-cell ans-id-badge">${idx + 1}</div>
-              <div class="w3-cell ans-text-cell">${this.marked.parse(txt).replace(/<p>/g,'').replace(/<\/p>/g,'')}</div>
+              <div class="w3-cell ans-text-cell">${this.renderMarkdown(txt).replace(/<p>/g,'').replace(/<\/p>/g,'')}</div>
             </div>
           `);
         } else {
-          ansBox.insertAdjacentHTML('beforeend', `<div class="preview-answer-item w3-container">${this.marked.parse(txt)}</div>`);
+          ansBox.insertAdjacentHTML('beforeend', `<div class="preview-answer-item w3-container">${this.renderMarkdown(txt)}</div>`);
         }
       }
     });
     this.highlightCode(ansBox);
+    if (!this._renderingEdit && window.flashcardsApp && typeof window.flashcardsApp.scheduleEditAutoSave === 'function') {
+      window.flashcardsApp.scheduleEditAutoSave();
+    }
   }
   togglePreviewClass(key) {
     this.previewStates[key] = !this.previewStates[key];
     const panel = document.getElementById(`panel-${key}`);
     panel.classList.toggle('collapsed');
     this.updatePreviews();
+    this._renderingEdit = false;
   }
   renderResults(correct, total, chartHTML, title = "Results", subtext = "") {
     document.querySelectorAll('.results-screen').forEach(r => r.remove());
@@ -548,6 +706,18 @@ class FlashCardsController {
     this.readOnly             = this.stepMode ? false : (container ? container.dataset.readOnly === "true" : false);
     this.editBuffer           = null;
     this.autoSaveTimer        = null;
+    this.editAutoSaveTimer    = null;
+    this.isAutoSaving         = false;
+    this.autoSaveInterval     = 0;
+    try {
+      const savedInterval = localStorage.getItem('ctlabs_fc_autosave_interval');
+      if (savedInterval !== null) {
+        const parsed = parseInt(savedInterval, 10);
+        if (!isNaN(parsed) && parsed >= 0) {
+          this.autoSaveInterval = parsed;
+        }
+      }
+    } catch (e) {}
     this.serverDataLoaded     = false;
     this.shuffledAnswersCache = [];
     this.init();
@@ -577,6 +747,7 @@ class FlashCardsController {
       ? editOrOpts
       : { edit: !!editOrOpts };
     clearTimeout(this.autoSaveTimer);
+    clearTimeout(this.editAutoSaveTimer);
     this.stepId = stepId;
     this.readOnly = false;
     this.isEditing = false;
@@ -665,6 +836,7 @@ class FlashCardsController {
     const shuffleCb = document.getElementById('fc-setting-shuffle-checkbox');
     const splitCb = document.getElementById('fc-setting-split-checkbox');
     const vimCb = document.getElementById('fc-setting-vim-checkbox');
+    const autosaveSelect = document.getElementById('fc-setting-autosave-select');
     const splitter = document.getElementById('fc-splitter');
     const editPane = document.getElementById('fc-edit-col') || document.getElementById('fc-edit-pane');
     const previewPane = document.getElementById('fc-preview-pane');
@@ -719,11 +891,28 @@ class FlashCardsController {
         this.shuffleAnswers = shuffleCb.checked;
         localStorage.setItem('ctlabs_fc_shuffle', this.shuffleAnswers ? 'true' : 'false');
         this.shuffledAnswersCache = null;
+        this.updateSettingsBtnUI();
         this.update();
       });
     } else {
       this.shuffleAnswers = true;
     }
+
+    if (autosaveSelect) {
+      autosaveSelect.value = String(this.autoSaveInterval);
+      autosaveSelect.addEventListener('change', () => {
+        const val = parseInt(autosaveSelect.value, 10);
+        this.autoSaveInterval = isNaN(val) ? 0 : Math.max(0, val);
+        try {
+          localStorage.setItem('ctlabs_fc_autosave_interval', String(this.autoSaveInterval));
+        } catch (e) {}
+        this.updateSettingsBtnUI();
+        if (this.autoSaveInterval === 0) {
+          clearTimeout(this.editAutoSaveTimer);
+        }
+      });
+    }
+    this.updateSettingsBtnUI();
 
     if (gitBtn && gitMenu) {
       gitBtn.addEventListener('click', (e) => {
@@ -784,6 +973,19 @@ class FlashCardsController {
         }
       });
     }
+
+    const fcContainerEl = document.getElementById('flashcards-container');
+    if (fcContainerEl) {
+      fcContainerEl.addEventListener('click', (e) => {
+        const img = e.target.closest('#qheader img, #panswers img, #cinfo img, #fc-preview-pane img');
+        if (!img || !img.src) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof window.openImageModal === 'function') {
+          window.openImageModal(img.src, img.alt || '', img.title || img.alt || '');
+        }
+      });
+    }
   }
 
   toggleSplitMode(enabled) {
@@ -798,6 +1000,7 @@ class FlashCardsController {
     if (Array.isArray(this.view.cmInstances)) {
       setTimeout(() => this.view.cmInstances.forEach(cm => { try { cm.refresh(); } catch (e) {} }), 0);
     }
+    this.updateSettingsBtnUI();
   }
 
   toggleVimMode(enabled) {
@@ -812,6 +1015,50 @@ class FlashCardsController {
           cm.refresh();
         } catch (e) {}
       });
+    }
+    this.updateSettingsBtnUI();
+  }
+
+  updateSettingsBtnUI() {
+    const settingsBtn = document.getElementById('fc-settings-btn');
+    if (!settingsBtn) return;
+    const icon = settingsBtn.querySelector('i');
+    const isCustom = !this.view.splitMode || this.view.vimMode || !this.shuffleAnswers || (this.autoSaveInterval > 0);
+    if (icon) {
+      icon.style.color = isCustom ? '#38bdf8' : '#94a3b8';
+    }
+    const hints = [];
+    if (this.view.splitMode) hints.push('Split mode');
+    if (this.view.vimMode) hints.push('Vi mode');
+    if (this.shuffleAnswers) hints.push('Shuffle');
+    if (this.autoSaveInterval === 0) hints.push('Autosave: Off');
+    else hints.push(`Autosave: ${this.autoSaveInterval / 1000}s`);
+    settingsBtn.title = `Flashcard settings (${hints.join(', ')})`;
+  }
+
+  scheduleEditAutoSave() {
+    clearTimeout(this.editAutoSaveTimer);
+    if (!this.stepMode || !this.isEditing || !this.editBuffer || !this.stepId || this.readOnly) return;
+    if (!this.autoSaveInterval || this.autoSaveInterval <= 0) return;
+    this.editAutoSaveTimer = setTimeout(() => {
+      this.autoSaveFromEdit();
+    }, this.autoSaveInterval);
+  }
+
+  async autoSaveFromEdit() {
+    if (!this.stepMode || !this.isEditing || !this.editBuffer || !this.stepId || this.readOnly) return;
+    if (this.isAutoSaving) return;
+    this.isAutoSaving = true;
+    try {
+      this.syncBufferFromDOM();
+      this.editBuffer.isDraft = false;
+      this.cardset.cards[this.cardset.index] = this.editBuffer;
+      if (!this.cardset.meta) this.cardset.meta = {};
+      this.cardset.meta.modified = getISOString();
+      await this.saveToServer();
+      this.flashSaveBtn('Auto-saved');
+    } finally {
+      this.isAutoSaving = false;
     }
   }
 
@@ -831,8 +1078,22 @@ class FlashCardsController {
     }, 1200);
   }
 
+  insertTextAtCursor(snippet) {
+    const view = this.view;
+    const cm = view && (view.lastFocusedCm || (Array.isArray(view.cmInstances) && view.cmInstances[1]) || (Array.isArray(view.cmInstances) && view.cmInstances[0]));
+    if (!cm) return false;
+    const doc = cm.getDoc();
+    const cur = doc.getCursor();
+    doc.replaceRange(snippet, cur);
+    cm.save();
+    cm.focus();
+    view.updatePreviews();
+    return true;
+  }
+
   async saveFromToolbar() {
     if (!this.stepMode || !this.stepId) return;
+    clearTimeout(this.editAutoSaveTimer);
     if (this.isEditing && this.editBuffer) {
       this.syncBufferFromDOM();
       this.editBuffer.isDraft = false;
@@ -1062,6 +1323,7 @@ class FlashCardsController {
 
   goToCard(index, edit = false) {
     if (index < 0 || index >= this.cardset.cards.length) return;
+    clearTimeout(this.editAutoSaveTimer);
     if (this.isEditing) {
       const originalCard = this.cardset.cards[this.cardset.index];
       if (originalCard && originalCard.isDraft) {
@@ -1130,15 +1392,18 @@ class FlashCardsController {
     let nextId = 1; while(ids.includes(nextId)) nextId++;
     this.editBuffer.answers.push(new Answer(nextId, "", "false"));
     this.update();
+    this.scheduleEditAutoSave();
   }
 
   removeRow(id) {
     this.syncBufferFromDOM();
     this.editBuffer.answers = this.editBuffer.answers.filter(a => a.id !== id);
     this.update();
+    this.scheduleEditAutoSave();
   }
 
   saveCard() {
+    clearTimeout(this.editAutoSaveTimer);
     this.syncBufferFromDOM();
     this.editBuffer.isDraft = false;
     this.cardset.cards[this.cardset.index] = this.editBuffer;
@@ -1152,6 +1417,7 @@ class FlashCardsController {
   }
 
   cancelEdit() {
+    clearTimeout(this.editAutoSaveTimer);
     const originalCard = this.cardset.cards[this.cardset.index];
     if(originalCard.isDraft) {
       this.cardset.cards.splice(this.cardset.index, 1);
@@ -1279,7 +1545,14 @@ class FlashCardsController {
           if (sourceMeta.modified) this.cardset.meta.modified = convertTo24h(sourceMeta.modified);
         }
         this.saveSession();
-        if (this.stepMode) this.saveToServer();
+        if (this.stepMode) {
+          this.saveToServer().then(() => {
+            const importedName = this.cardset && this.cardset.meta ? String(this.cardset.meta.name || '').trim() : '';
+            if (importedName && this.stepId && typeof window.renameStepTitle === 'function') {
+              window.renameStepTitle(this.stepId, importedName);
+            }
+          });
+        }
         this.update();
       } catch(err) { alert("Invalid JSON: " + err.message); console.error(err); }
     };

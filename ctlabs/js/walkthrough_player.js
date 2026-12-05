@@ -1279,6 +1279,15 @@
               activeId = nextId;
               window.activeId = nextId;
 
+              if (window.flashcardsApp && window.flashcardsApp.stepId === id) {
+                window.flashcardsApp.stepId = nextId;
+              }
+              const fcChildren = wrapper ? wrapper.querySelector('.fc-cards-children') : null;
+              if (fcChildren) {
+                fcChildren.setAttribute('data-fc-id', nextId);
+                fcChildren.querySelectorAll('.fc-card-item').forEach(el => el.setAttribute('data-fc-id', nextId));
+              }
+
               const formRecInput = document.getElementById('walkthrough-form-recording');
               if (formRecInput) formRecInput.value = nextId;
 
@@ -1312,6 +1321,11 @@
       console.error('Failed to update step title:', err);
     });
   }
+  window.renameStepTitle = function(id, newTitle) {
+    if (!id || !newTitle) return;
+    const btn = document.querySelector(`.rec-item[data-id="${CSS.escape(id)}"]`);
+    if (btn) saveStepTitle(id, newTitle, btn);
+  };
 
   const renameStepModal = document.getElementById('rename-step-modal');
   const renameStepForm = document.getElementById('rename-step-form');
@@ -1493,6 +1507,7 @@
         videoInspectorBody.innerHTML = `
           ${headerBlock('FLASHCARDS', 'rgba(236, 72, 153, 0.16)', '#ec4899', 'rgba(236, 72, 153, 0.4)')}
           <div style="background: #0f172a; border: 1px solid #334155; border-radius: 6px; padding: 4px 12px;">
+            ${row('Set Name', escapeInspectorHtml(info.set_name || info.title || stepTitle))}
             ${row('Status', escapeInspectorHtml(statusLabel))}
             ${row('Cards', escapeInspectorHtml(String(info.cards_count ?? 0)))}
             ${row('File Size', escapeInspectorHtml(info.size_label || 'N/A'))}
@@ -2444,7 +2459,8 @@ if (metaForm) {
 
   if (sidebarElForDrop && sidebarDropOverlay) {
     sidebarElForDrop.addEventListener('dragenter', (e) => {
-      if (draggedItem) return;
+      if (draggedItem || window.__draggingFcCard) return;
+      if (e.dataTransfer && e.dataTransfer.types && !Array.from(e.dataTransfer.types).includes('Files')) return;
       e.preventDefault();
       sidebarDragCounter++;
       if (sidebarDragCounter === 1) {
@@ -2458,13 +2474,14 @@ if (metaForm) {
     });
 
     sidebarElForDrop.addEventListener('dragover', (e) => {
-      if (draggedItem) return;
+      if (draggedItem || window.__draggingFcCard) return;
+      if (e.dataTransfer && e.dataTransfer.types && !Array.from(e.dataTransfer.types).includes('Files')) return;
       e.preventDefault();
       if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
     });
 
     sidebarElForDrop.addEventListener('dragleave', (e) => {
-      if (draggedItem) return;
+      if (draggedItem || window.__draggingFcCard) return;
       e.preventDefault();
       sidebarDragCounter = Math.max(0, sidebarDragCounter - 1);
       if (sidebarDragCounter === 0) {
@@ -2476,7 +2493,7 @@ if (metaForm) {
     });
 
     sidebarElForDrop.addEventListener('drop', (e) => {
-      if (draggedItem) return;
+      if (draggedItem || window.__draggingFcCard) return;
       e.preventDefault();
       e.stopPropagation();
       sidebarDragCounter = 0;
@@ -4517,16 +4534,10 @@ if (metaForm) {
       const isCur = (cidx === activeIdx && activeId === stepId);
       const rowBg = isCur ? 'rgba(236, 72, 153, 0.14)' : 'transparent';
       return `
-        <div class="fc-card-item" draggable="true" data-fc-id="${esc(stepId)}" data-card-index="${cidx}" style="display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 8px; border-bottom: 1px solid rgba(51, 65, 85, 0.5); cursor: pointer; font-size: 0.8em; color: #cbd5e1; background: ${rowBg};" onmouseover="this.style.background='rgba(236, 72, 153, 0.1)'" onmouseout="this.style.background='${rowBg}'">
-          <div style="display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1;">
-            <i class="fas fa-grip-vertical" style="color: #475569; font-size: 0.85em; cursor: grab; flex-shrink: 0;"></i>
-            <span style="color: #f472b6; font-weight: 600; font-size: 0.88em; flex-shrink: 0;">Q${cidx + 1}</span>
-            <span class="fc-card-q" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${esc(qText)}</span>
-          </div>
-          <div style="display: flex; align-items: center; gap: 4px; flex-shrink: 0;">
-            <button type="button" class="fc-card-edit-btn" title="Edit card" style="background: transparent; border: none; color: #94a3b8; cursor: pointer; padding: 2px 4px; font-size: 0.85em;" onmouseover="this.style.color='#38bdf8'" onmouseout="this.style.color='#94a3b8'"><i class="fas fa-pen"></i></button>
-            <button type="button" class="fc-card-del-btn" title="Delete card" style="background: transparent; border: none; color: #94a3b8; cursor: pointer; padding: 2px 4px; font-size: 0.85em;" onmouseover="this.style.color='#f87171'" onmouseout="this.style.color='#94a3b8'"><i class="fas fa-trash-alt"></i></button>
-          </div>
+        <div class="fc-card-item" draggable="true" data-fc-id="${esc(stepId)}" data-card-index="${cidx}" style="display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid rgba(51, 65, 85, 0.5); cursor: pointer; font-size: 0.8em; color: #cbd5e1; background: ${rowBg};" onmouseover="this.style.background='rgba(236, 72, 153, 0.1)'" onmouseout="this.style.background='${rowBg}'">
+          <i class="fas fa-grip-vertical" style="color: #475569; font-size: 0.85em; cursor: grab; flex-shrink: 0;"></i>
+          <span style="color: #f472b6; font-weight: 600; font-size: 0.88em; flex-shrink: 0;">Q${cidx + 1}</span>
+          <span class="fc-card-q" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0;">${esc(qText)}</span>
         </div>
       `;
     }).join('');
@@ -4535,8 +4546,99 @@ if (metaForm) {
 
   if (recsList) {
     let draggedFcCard = null;
+    const fcCardCtxMenu = document.getElementById('fc-card-context-menu');
+    const fcCardCtxTitle = document.getElementById('fc-card-context-title');
+    const fcCardCtxEdit = document.getElementById('fc-card-ctx-edit');
+    const fcCardCtxDelete = document.getElementById('fc-card-ctx-delete');
+    let fcCardCtxTarget = null;
+
+    const hideFcCardCtxMenu = () => {
+      if (fcCardCtxMenu) fcCardCtxMenu.style.display = 'none';
+      fcCardCtxTarget = null;
+    };
+
+    document.addEventListener('click', (e) => {
+      if (fcCardCtxMenu && fcCardCtxMenu.style.display === 'block' && !fcCardCtxMenu.contains(e.target)) {
+        hideFcCardCtxMenu();
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') hideFcCardCtxMenu();
+    });
+    window.addEventListener('resize', hideFcCardCtxMenu);
+    recsList.addEventListener('scroll', hideFcCardCtxMenu);
+
+    recsList.addEventListener('contextmenu', (e) => {
+      const cardRow = e.target.closest('.fc-card-item');
+      if (!cardRow || !fcCardCtxMenu) return;
+      const fcId = cardRow.getAttribute('data-fc-id');
+      if (window.flashcardsApp && window.flashcardsApp.isQuiz && window.flashcardsApp.stepId === fcId) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      if (typeof hideStepContextMenu === 'function') hideStepContextMenu();
+      if (typeof hideImageContextMenu === 'function') hideImageContextMenu();
+
+      const cardIndex = parseInt(cardRow.getAttribute('data-card-index'), 10);
+      const qSpan = cardRow.querySelector('.fc-card-q');
+      const qLabel = qSpan ? qSpan.textContent.trim() : '';
+      if (fcCardCtxTitle) fcCardCtxTitle.textContent = `Q${cardIndex + 1}${qLabel ? ': ' + qLabel : ''}`;
+      fcCardCtxTarget = { cardRow, fcId, cardIndex };
+
+      fcCardCtxMenu.style.display = 'block';
+      const rect = fcCardCtxMenu.getBoundingClientRect();
+      let x = e.clientX;
+      let y = e.clientY;
+      if (x + rect.width > window.innerWidth - 8) x = Math.max(8, window.innerWidth - rect.width - 8);
+      if (y + rect.height > window.innerHeight - 8) y = Math.max(8, window.innerHeight - rect.height - 8);
+      fcCardCtxMenu.style.left = x + 'px';
+      fcCardCtxMenu.style.top = y + 'px';
+    });
+
+    if (fcCardCtxEdit) {
+      fcCardCtxEdit.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!fcCardCtxTarget) return;
+        const { cardRow, fcId, cardIndex } = fcCardCtxTarget;
+        hideFcCardCtxMenu();
+        const wrapper = cardRow.closest('.fc-container-wrapper');
+        const deckBtn = wrapper ? wrapper.querySelector('.rec-item[data-type="flashcards"]') : null;
+        if (activeId === fcId && window.flashcardsApp) {
+          window.flashcardsApp.goToCard(cardIndex, true);
+        } else if (deckBtn) {
+          pendingFcOptions = { cardIndex: cardIndex, edit: true };
+          selectRecording(deckBtn);
+        }
+      });
+    }
+
+    if (fcCardCtxDelete) {
+      fcCardCtxDelete.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!fcCardCtxTarget) return;
+        const { cardRow, fcId, cardIndex } = fcCardCtxTarget;
+        hideFcCardCtxMenu();
+        const wrapper = cardRow.closest('.fc-container-wrapper');
+        const deckBtn = wrapper ? wrapper.querySelector('.rec-item[data-type="flashcards"]') : null;
+        if (activeId === fcId && window.flashcardsApp) {
+          window.flashcardsApp.deleteCardAt(cardIndex);
+        } else if (deckBtn) {
+          pendingFcOptions = { cardIndex: cardIndex };
+          selectRecording(deckBtn);
+          setTimeout(() => {
+            if (window.flashcardsApp) window.flashcardsApp.deleteCardAt(cardIndex);
+          }, 350);
+        }
+      });
+    }
 
     recsList.addEventListener('click', (e) => {
+      hideFcCardCtxMenu();
       const chevronBtn = e.target.closest('.fc-chevron-toggle');
       if (chevronBtn) {
         e.preventDefault();
@@ -4602,16 +4704,33 @@ if (metaForm) {
       }
     });
 
+    recsList.addEventListener('mousedown', (e) => {
+      const cardRow = e.target.closest('.fc-card-item');
+      if (!cardRow) return;
+      const wrapper = cardRow.closest('.fc-container-wrapper');
+      if (wrapper) wrapper.setAttribute('draggable', 'false');
+    });
+
+    const restoreFcWrapperDraggable = () => {
+      recsList.querySelectorAll('.fc-container-wrapper').forEach(w => w.setAttribute('draggable', 'true'));
+    };
+    document.addEventListener('mouseup', restoreFcWrapperDraggable);
+
     recsList.addEventListener('dragstart', (e) => {
+      hideFcCardCtxMenu();
       const cardRow = e.target.closest('.fc-card-item');
       if (!cardRow) return;
       const fcId = cardRow.getAttribute('data-fc-id');
       if (window.flashcardsApp && window.flashcardsApp.isQuiz && window.flashcardsApp.stepId === fcId) {
         e.preventDefault();
+        e.stopImmediatePropagation();
+        restoreFcWrapperDraggable();
         return;
       }
       e.stopPropagation();
+      e.stopImmediatePropagation();
       draggedFcCard = cardRow;
+      window.__draggingFcCard = cardRow;
       cardRow.style.opacity = '0.45';
       if (e.dataTransfer) {
         e.dataTransfer.effectAllowed = 'move';
@@ -4620,29 +4739,52 @@ if (metaForm) {
     });
 
     recsList.addEventListener('dragend', (e) => {
+      restoreFcWrapperDraggable();
       const cardRow = e.target.closest('.fc-card-item');
       if (!cardRow) return;
       e.stopPropagation();
+      e.stopImmediatePropagation();
       cardRow.style.opacity = '';
       draggedFcCard = null;
+      window.__draggingFcCard = null;
       recsList.querySelectorAll('.fc-card-item').forEach(el => {
         el.style.borderTop = '';
+        el.style.borderBottom = '';
       });
     });
 
     recsList.addEventListener('dragover', (e) => {
       if (!draggedFcCard) return;
       const targetRow = e.target.closest('.fc-card-item');
-      if (!targetRow || targetRow === draggedFcCard) return;
+      if (!targetRow || targetRow === draggedFcCard) {
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        return;
+      }
       if (targetRow.getAttribute('data-fc-id') !== draggedFcCard.getAttribute('data-fc-id')) return;
       e.preventDefault();
       e.stopPropagation();
-      targetRow.style.borderTop = '2px solid #ec4899';
+      e.stopImmediatePropagation();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      recsList.querySelectorAll('.fc-card-item').forEach(el => {
+        el.style.borderTop = '';
+        el.style.borderBottom = '';
+      });
+      const rect = targetRow.getBoundingClientRect();
+      const after = (e.clientY - rect.top) > (rect.height / 2);
+      if (after) {
+        targetRow.style.borderBottom = '2px solid #ec4899';
+      } else {
+        targetRow.style.borderTop = '2px solid #ec4899';
+      }
     });
 
     recsList.addEventListener('dragleave', (e) => {
       const targetRow = e.target.closest('.fc-card-item');
-      if (targetRow) targetRow.style.borderTop = '';
+      if (targetRow) {
+        targetRow.style.borderTop = '';
+        targetRow.style.borderBottom = '';
+      }
     });
 
     recsList.addEventListener('drop', (e) => {
@@ -4653,10 +4795,18 @@ if (metaForm) {
       if (targetRow.getAttribute('data-fc-id') !== fcId) return;
       e.preventDefault();
       e.stopPropagation();
+      e.stopImmediatePropagation();
+      const rect = targetRow.getBoundingClientRect();
+      const after = (e.clientY - rect.top) > (rect.height / 2);
       targetRow.style.borderTop = '';
+      targetRow.style.borderBottom = '';
 
       const fromIdx = parseInt(draggedFcCard.getAttribute('data-card-index'), 10);
-      const toIdx = parseInt(targetRow.getAttribute('data-card-index'), 10);
+      let toIdx = parseInt(targetRow.getAttribute('data-card-index'), 10);
+      if (after && fromIdx > toIdx) toIdx += 1;
+      if (!after && fromIdx < toIdx) toIdx -= 1;
+      if (fromIdx === toIdx) return;
+
       if (activeId === fcId && window.flashcardsApp) {
         window.flashcardsApp.moveCard(fromIdx, toIdx);
       } else {
@@ -5086,6 +5236,7 @@ if (metaForm) {
   }
 
   function beginDrag(e) {
+    if (e.target && e.target.closest && e.target.closest('.fc-card-item')) return;
     draggedItem = e.target.closest('.rec-item-wrapper');
     if (draggedItem) {
       draggedSource = recsList.contains(draggedItem) ? 'recs' : 'other';

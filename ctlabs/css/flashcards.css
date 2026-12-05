@@ -143,6 +143,27 @@
   min-height: 46px;
 }
 
+#flashcards-container[data-step-mode="true"] #qheader img,
+#flashcards-container[data-step-mode="true"] #panswers img,
+#flashcards-container[data-step-mode="true"] #cinfo img,
+#flashcards-container[data-step-mode="true"] #fc-preview-pane img,
+#flashcards-container #qheader img,
+#flashcards-container #panswers img,
+#flashcards-container #cinfo img {
+  cursor: zoom-in;
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+  display: block;
+  margin: 10px auto;
+}
+
+#flashcards-container #qheader > .w3-container,
+#flashcards-container #cinfo > .w3-container {
+  width: 100%;
+  box-sizing: border-box;
+}
+
 #flashcards-container[data-step-mode="true"] .edit-row {
   cursor: default !important;
   padding: 6px 10px !important;

@@ -652,16 +652,18 @@ class RecordingService
   # the set directory (including files not yet adopted into the manifest).
   def self.image_references(slug)
     refs = Hash.new { |h, k| h[k] = [] }
-    Dir.glob(File.join(walkthrough_dir(slug), "*#{MD_EXT}")).each do |path|
-      next unless File.file?(path)
+    [MD_EXT, FC_EXT].each do |ext|
+      Dir.glob(File.join(walkthrough_dir(slug), "*#{ext}")).each do |path|
+        next unless File.file?(path)
 
-      id = File.basename(path, MD_EXT)
-      content = begin
-        File.read(path, encoding: 'UTF-8')
-      rescue StandardError
-        ''
+        id = step_id_from_path(path)
+        content = begin
+          File.read(path, encoding: 'UTF-8')
+        rescue StandardError
+          ''
+        end
+        content.scan(IMAGE_REF_RE).flatten.uniq.each { |name| refs[name] << id }
       end
-      content.scan(IMAGE_REF_RE).flatten.uniq.each { |name| refs[name] << id }
     end
     refs
   end
@@ -676,9 +678,11 @@ class RecordingService
     refs = image_references(key)
 
     titles = {}
-    Dir.glob(File.join(walkthrough_dir(key), "*#{MD_EXT}")).each do |path|
-      m = meta(path)
-      titles[m[:id]] = m[:title] if m
+    [MD_EXT, FC_EXT].each do |ext|
+      Dir.glob(File.join(walkthrough_dir(key), "*#{ext}")).each do |path|
+        m = meta(path)
+        titles[m[:id]] = m[:title] if m
+      end
     end
 
     step_positions = {}
@@ -1688,10 +1692,12 @@ class RecordingService
       fc_data = (JSON.parse(File.read(path, encoding: 'UTF-8')) rescue {})
       fc_set  = fc_data.is_a?(Hash) ? (fc_data['set'].is_a?(Hash) ? fc_data['set'] : fc_data) : {}
       cards   = fc_set.is_a?(Hash) && fc_set['cards'].is_a?(Array) ? fc_set['cards'] : []
+      set_name = fc_set.is_a?(Hash) && fc_set['meta'].is_a?(Hash) ? fc_set['meta']['name'].to_s.strip : ''
       return {
         id: id,
         type: 'flashcards',
-        title: meta['title'] || id,
+        title: meta['title'] || (!set_name.empty? ? set_name : id),
+        set_name: !set_name.empty? ? set_name : (meta['title'] || id),
         filename: File.basename(path),
         size_bytes: size_bytes,
         size_label: format_bytes(size_bytes),
