@@ -499,7 +499,7 @@
 #md-edit-pane .cm-formatting-strong { color: #ffcb6b !important; }
 #md-edit-pane .cm-formatting-em { color: #f07178 !important; }
 #md-edit-pane .cm-formatting-code, #md-edit-pane .cm-formatting-code-block { color: #676e95 !important; }
-#md-edit-pane .cm-comment.cm-formatting-code, #md-edit-pane .cm-comment:not(.cm-formatting) { color: #c3e88d !important; background: rgba(255, 255, 255, 0.04); border-radius: 3px; padding: 1px 3px; }
+#md-edit-pane .cm-comment.cm-formatting-code, #md-edit-pane .cm-comment:not(.cm-formatting) { color: #c3e88d !important; background: rgba(255, 255, 255, 0.04); border-radius: 3px; padding: 1px 0; }
 #md-edit-pane .cm-quote { color: #94a3b8 !important; font-style: italic; }
 #md-edit-pane .cm-variable-2 { color: #c792ea !important; }
 #md-edit-pane .cm-variable-3 { color: #ffcb6b !important; }
