@@ -127,7 +127,9 @@ curl -fSs https://raw.githubusercontent.com/oxdeca/ctlabs/refs/heads/main/instal
 
 The installer configures dependencies (Podman, QEMU/KVM, Ruby, systemd services) and prints your access credentials upon completion:
 
-![Installer Summary](docs/pics/screenshot-20260419-155347.png)
+
+![Installer Summary](docs/pics/screenshot-20261206-002132.png)
+
 
 ---
 
