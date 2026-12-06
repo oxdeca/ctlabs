@@ -163,30 +163,32 @@ profiles:
   slapd:
     slapd1:
       dbs:
-        - type       : ldap
-          suffix     : "dc=ad,dc=ctlabs,dc=internal"
-          uri        : "ldaps://dc2.ctlabs.internal ldaps://dc1.ctlabs.internal"
-          bind_method: simple
-          bind_user  : "cn=slapd,ou=services,dc=ad,dc=ctlabs,dc=internal"
-          bind_pass  : "secret123!"
+        - type  : ldap
+          suffix: "dc=ad,dc=ctlabs,dc=internal"
+          uri   : "ldaps://dc2.ctlabs.internal ldaps://dc1.ctlabs.internal"
+          bind:
+            method: simple
+            user  : "cn=slapd,ou=services,dc=ad,dc=ctlabs,dc=internal"
+            pass  : "secret123!"
     slapd2:
       dbs:
-        - type       : ldap
-          suffix     : "dc=ad,dc=ctlabs,dc=internal"
-          uri        : "ldaps://dc2.ctlabs.internal ldaps://dc1.ctlabs.internal"
-          bind_method: simple
-          bind_user  : "cn=slapd,ou=services,dc=ad,dc=ctlabs,dc=internal"
-          bind_pass  : "secret123!"
+        - type  : ldap
+          suffix: "dc=ad,dc=ctlabs,dc=internal"
+          uri   : "ldaps://dc2.ctlabs.internal ldaps://dc1.ctlabs.internal"
+          bind:
+            method: simple
+            user  : "cn=slapd,ou=services,dc=ad,dc=ctlabs,dc=internal"
+            pass  : "secret123!"
 
   # ----------------------------------------------------------------------------
   # ctlabs_sssd
   # ----------------------------------------------------------------------------
   sssd:
     defaults:
-      backend : ldap
-      domain  : ad.ctlabs.internal
-      uri     : "ldap://slapd1.ctlabs.internal, ldap://slapd2.ctlabs.internal"
-      base    : "dc=ad,dc=ctlabs,dc=internal"
+      backend: ldap
+      domain : ad.ctlabs.internal
+      uri    : "ldap://slapd1.ctlabs.internal, ldap://slapd2.ctlabs.internal"
+      base   : "dc=ad,dc=ctlabs,dc=internal"
 
   # ----------------------------------------------------------------------------
   # ctlabs_guacamole
