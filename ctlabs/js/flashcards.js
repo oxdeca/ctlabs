@@ -1435,6 +1435,9 @@ class FlashCardsController {
       alert('Cannot edit lab-associated flashcards in read-only mode');
       return;
     }
+    if (this.isQuiz) {
+      this.exitQuiz();
+    }
     if(this.cardset.cards.length === 0) {
       this.addCard();
       return;
