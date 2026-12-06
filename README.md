@@ -193,7 +193,9 @@ topology:
 * **Transit Plane (`transit`):** Dedicated segment for site-to-site VPNs, BGP peering, and overlay network tunnels (WireGuard, VXLAN, Cilium).
 * **Edge Plane (`edge`):** Represents perimeter gateways, NAT boundaries, and external internet connectivity.
 
-![Network Architecture Planes](docs/pics/screenshot-20260419-150333.png)
+
+![Network Architecture Planes](docs/pics/screenshot-20261205-230739.png)
+
 
 ---
 
@@ -205,7 +207,9 @@ CTLABS automatically renders real-time interactive SVG diagrams directly from yo
 * **Direct Node Interaction:** Right-click any node on the topology canvas to immediately open an interactive Web Terminal or inspect interfaces.
 * **Exportable Diagrams:** Export live lab topologies directly into Graphviz `.dot` or `.svg` assets inside your documentation notebooks.
 
-![Network Topology](docs/pics/screenshot-topology_data_01.png)
+
+![Network Topology](docs/pics/screenshot-20261205-230839.png)
+
 
 ---
 
@@ -219,7 +223,9 @@ Every container and virtual machine in your lab is directly accessible right fro
   2. *Nodes List:* Click the `>_` terminal icon.
 * **Integrated File Transfer & SSH Agent:** Drag and drop files directly onto the terminal window to upload, browse and download node directories on the fly, and manage SSH keys (`Load Key` / `Active Keys`) in the built-in SSH Agent dialog.
 
-![Web Terminal](docs/pics/screenshot-terminal_02.png)
+
+![Web Terminal](docs/pics/screenshot-20261205-231031.png)
+
 
 ---
 
@@ -227,20 +233,28 @@ Every container and virtual machine in your lab is directly accessible right fro
 
 Configure and automate your lab nodes without leaving the browser:
 
-![Automation Dashboard](docs/pics/screenshot-20260419-170504.png)
+
+![Automation Dashboard](docs/pics/screenshot-20261205-231128.png)
+
 
 ### Ansible Editor & Execution Runner
 * **Multi-File Workspace:** Edit playbooks, inventory files, roles, and group variables with tabbed navigation.
 * **Vim Mode & Settings:** Built-in Vim keybindings (`:w`, `:wq`, visual block mode) and editor customization.
 * **Workspace Profiles & Ad-Hoc Runner:** Execute full playbooks or trigger single-tag/single-host runs (`-l`, `-t`, extra args) with real-time log streaming.
 
-![Ansible Editor](docs/pics/screenshot-20261101-124800.png)
-![Ansible Streaming](docs/pics/screenshot-20260419-171800.png)
+
+![Asnible Editor](docs/pics/screenshot-20261205-231201.png)
+
+
+![Ansible Streaming](docs/pics/screenshot-20261205-231259.png)
+
 
 ### Terraform Editor
 * Edit and plan Terraform infrastructure definitions side-by-side with your container topologies.
 
-![Terraform Editor](docs/pics/screenshot-20260419-173122.png)
+
+![Terraform Editor](docs/pics/screenshot-20261205-231437.png)
+
 
 ---
 
@@ -248,7 +262,8 @@ Configure and automate your lab nodes without leaving the browser:
 
 Documenting lab experiments, security investigations, runbooks, and study notes is built directly into CTLABS:
 
-![Notebooks Overview](docs/pics/screenshot-20261101-140107.png)
+
+![Notebooks Overview](docs/pics/screenshot-20261205-231652.png)
 
 ### Git-Backed Repositories, Document Types & Folders
 * **Switchable Git Repositories:** Create, clone, commit, pull, push, and inspect per-file Git history with changed-file summaries directly from the Notebooks sidebar and editor.
@@ -268,8 +283,15 @@ Manage all image assets in your notebook with thumbnail previews, used vs. unuse
 ### Export to Word (.docx) & Styled PDF
 Export individual steps or entire notebooks as unified, professionally formatted PDF documents (with cover page, table of contents, and syntax-highlighted code blocks) or Word `.docx` documents.
 
-![Markdown Split Editor](docs/pics/screenshot-20261101-133934.png)
-![Notebooks Export](docs/pics/screenshot-20261101-134202.png)
+
+![Markdown Split Editor](docs/pics/screenshot-20261205-231734.png)
+
+
+![Graphviz Diagram](docs/pics/screenshot-20261205-231821.png)
+
+
+![Notebooks Export](docs/pics/screenshot-20261205-231854.png)
+
 
 ---
 
@@ -281,7 +303,9 @@ Starting, stopping, and inspecting labs is straightforward via the Web UI or CLI
 2. **Start Lab:** Click **Start** to spin up switches, bridges, containers, and QEMU virtual machines in seconds.
 3. **Stop Lab:** Click **Stop** to cleanly tear down the network namespace and free resources.
 
-![Starting a Lab](docs/pics/screenshot-20260419-194022.png)
+
+![Starting a Lab](docs/pics/screenshot-20261205-232023.png)
+
 
 ---
 

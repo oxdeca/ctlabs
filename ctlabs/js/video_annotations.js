@@ -15,6 +15,7 @@
   let selectedId = null;
   let isEditMode = false;
   let activeTool = 'callout'; // select, callout, arrow, rect, badge, text
+  let badgeCounterMode = false;
   let activeColor = '#38bdf8'; // sky blue default
   let activeFontSize = 13;
   let saveDebounceTimer = null;
@@ -2114,7 +2115,7 @@
     if (badgeGroupEl) {
       const isBadge = (activeTool === 'badge') || (ann && ann.type === 'badge');
       badgeGroupEl.style.display = isBadge ? 'inline-flex' : 'none';
-      if (ann && ann.type === 'badge' && badgeNumInput) {
+      if (ann && ann.type === 'badge' && badgeNumInput && !badgeCounterMode) {
         badgeNumInput.value = ann.badge || '1';
       }
     }
@@ -2258,8 +2259,18 @@
     scheduleAutosave();
   }
 
+  function getNextBadgeNumber() {
+    let next = 1;
+    annotations.filter(a => a.type === 'badge').forEach(b => {
+      const num = parseInt(b.badge, 10);
+      if (!isNaN(num) && num >= next) next = num + 1;
+    });
+    return next;
+  }
+
   // Selection
   function selectAnnotation(id) {
+    badgeCounterMode = false;
     selectedId = id;
     render();
   }
@@ -2267,6 +2278,7 @@
   // Tool Selection
   function selectTool(tool) {
     activeTool = tool || 'select';
+    badgeCounterMode = (activeTool === 'badge');
     const toolBtns = document.querySelectorAll('.video-ann-tool-btn');
     toolBtns.forEach(b => {
       b.classList.toggle('active', b.getAttribute('data-tool') === activeTool);
@@ -2278,6 +2290,10 @@
       const ann = annotations.find(a => a.id === selectedId);
       const isBadge = (activeTool === 'badge') || (ann && ann.type === 'badge');
       badgeGroupEl.style.display = isBadge ? 'inline-flex' : 'none';
+      if (activeTool === 'badge') {
+        const badgeNumInput = document.getElementById('video-ann-badge-num');
+        if (badgeNumInput) badgeNumInput.value = getNextBadgeNumber();
+      }
     }
 
     if (overlayEl) {
@@ -2313,10 +2329,7 @@
       if (!isNaN(manualVal) && manualVal >= 1) {
         nextBadge = manualVal;
       } else {
-        annotations.filter(a => a.type === 'badge').forEach(b => {
-          const num = parseInt(b.badge, 10);
-          if (!isNaN(num) && num >= nextBadge) nextBadge = num + 1;
-        });
+        nextBadge = getNextBadgeNumber();
       }
     }
 
@@ -2356,6 +2369,7 @@
 
     // Auto-advance badge counter for next placement
     if (actualType === 'badge') {
+      badgeCounterMode = true;
       const badgeInput = document.getElementById('video-ann-badge-num');
       if (badgeInput) badgeInput.value = nextBadge + 1;
     }
@@ -2713,6 +2727,7 @@
   function loadForRecording(id) {
     currentRecordingId = id;
     selectedId = null;
+    badgeCounterMode = (activeTool === 'badge');
     annotations = [];
 
     if (!id) {
@@ -2740,6 +2755,10 @@
       .then(data => {
         if (data.ok && Array.isArray(data.annotations) && currentRecordingId === id) {
           annotations = data.annotations;
+          if (badgeCounterMode) {
+            const badgeNumInput = document.getElementById('video-ann-badge-num');
+            if (badgeNumInput) badgeNumInput.value = getNextBadgeNumber();
+          }
           render();
         }
       })
@@ -3207,7 +3226,7 @@
         val = Math.max(1, val - 1);
         badgeNumInput.value = val;
         const ann = annotations.find(a => a.id === selectedId);
-        if (ann && ann.type === 'badge') {
+        if (ann && ann.type === 'badge' && !badgeCounterMode) {
           ann.badge = String(val);
           render();
           scheduleAutosave();
@@ -3221,7 +3240,7 @@
         val = val + 1;
         badgeNumInput.value = val;
         const ann = annotations.find(a => a.id === selectedId);
-        if (ann && ann.type === 'badge') {
+        if (ann && ann.type === 'badge' && !badgeCounterMode) {
           ann.badge = String(val);
           render();
           scheduleAutosave();
@@ -3232,7 +3251,7 @@
     if (badgeNumInput) {
       badgeNumInput.addEventListener('input', () => {
         const ann = annotations.find(a => a.id === selectedId);
-        if (ann && ann.type === 'badge') {
+        if (ann && ann.type === 'badge' && !badgeCounterMode) {
           ann.badge = badgeNumInput.value || '1';
           render();
           scheduleAutosave();
@@ -3552,7 +3571,6 @@
     });
 
     // Interactive shape drawing / area selection on mousedown
-    overlayEl.addEventListener('mousedown', startDrawingNew);
     stageEl.addEventListener('mousedown', startDrawingNew);
 
     // Clicking stage toggles play/pause in view mode, or deselects in edit mode
@@ -3892,6 +3910,167 @@
     });
   }
 
+  function exportAnimatedGif(opts = {}) {
+    return new Promise((resolve, reject) => {
+      if (!videoEl || !videoEl.src) {
+        return reject(new Error('No active video loaded.'));
+      }
+      if (typeof window.CtlabsGifEncoder !== 'function') {
+        return reject(new Error('GIF encoder is not loaded.'));
+      }
+
+      const filename = (opts.filename || 'recording').replace(/\.(gif|webm|mp4|zip)$/i, '') + '.gif';
+      const fps = Math.max(1, Math.min(30, parseInt(opts.fps, 10) || 8));
+      const maxWidth = parseInt(opts.maxWidth, 10) || 640;
+      const includeAnnotations = opts.includeAnnotations !== false;
+      const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : () => {};
+      const signal = opts.signal || null;
+
+      const offVideo = document.createElement('video');
+      offVideo.crossOrigin = 'anonymous';
+      offVideo.playsInline = true;
+      offVideo.muted = true;
+      offVideo.preload = 'auto';
+      offVideo.src = videoEl.currentSrc || videoEl.src;
+
+      let aborted = false;
+      let finished = false;
+      let rafId = null;
+      const cleanup = () => {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        try { offVideo.pause(); } catch (_) {}
+        offVideo.src = '';
+      };
+
+      if (signal) {
+        signal.addEventListener('abort', () => {
+          aborted = true;
+          cleanup();
+          reject(new Error('Export cancelled'));
+        }, { once: true });
+      }
+
+      offVideo.addEventListener('error', () => {
+        cleanup();
+        if (!finished && !aborted) {
+          finished = true;
+          reject(new Error('Failed to load video for GIF export.'));
+        }
+      }, { once: true });
+
+      offVideo.addEventListener('loadeddata', () => {
+        if (aborted || finished) return;
+        try {
+          const srcW = offVideo.videoWidth || 1280;
+          const srcH = offVideo.videoHeight || 720;
+          const dur = (isFinite(offVideo.duration) && offVideo.duration > 0) ? offVideo.duration : getVideoDuration();
+          if (!dur || dur <= 0) {
+            cleanup();
+            return reject(new Error('Video duration is unknown; cannot export GIF.'));
+          }
+
+          const scale = (maxWidth > 0 && srcW > maxWidth) ? (maxWidth / srcW) : 1;
+          const outW = Math.max(2, Math.round(srcW * scale));
+          const outH = Math.max(2, Math.round(srcH * scale));
+
+          const canvas = document.createElement('canvas');
+          canvas.width = outW;
+          canvas.height = outH;
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+          const encoder = new window.CtlabsGifEncoder(outW, outH, 0);
+          const stepSec = 1 / fps;
+          const defaultDelayCs = Math.max(2, Math.round(100 / fps));
+          let nextCaptureTime = 0;
+          let lastCaptureTime = -1;
+
+          const captureFrame = (t) => {
+            ctx.drawImage(offVideo, 0, 0, outW, outH);
+            if (includeAnnotations && annotations.length > 0) {
+              drawAnnotationsOnCanvas(ctx, outW, outH, t);
+            }
+            const imgData = ctx.getImageData(0, 0, outW, outH);
+            const delayCs = lastCaptureTime < 0
+              ? defaultDelayCs
+              : Math.max(2, Math.round((t - lastCaptureTime) * 100));
+            encoder.addFrame(imgData.data, delayCs);
+            lastCaptureTime = t;
+            nextCaptureTime = t + stepSec;
+          };
+
+          const finalizeGif = () => {
+            if (aborted || finished) return;
+            finished = true;
+            if (rafId) {
+              cancelAnimationFrame(rafId);
+              rafId = null;
+            }
+            try {
+              if (lastCaptureTime < 0 || (dur - lastCaptureTime) >= stepSec * 0.5) {
+                captureFrame(dur);
+              }
+              const gifBytes = encoder.finish();
+              cleanup();
+
+              const blob = new Blob([gifBytes], { type: 'image/gif' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = filename;
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+              setTimeout(() => URL.revokeObjectURL(url), 5000);
+              onProgress(100, dur, dur);
+              resolve(filename);
+            } catch (err) {
+              cleanup();
+              reject(err);
+            }
+          };
+
+          const renderLoop = () => {
+            if (aborted || finished) return;
+            if (offVideo.readyState >= 2) {
+              const cur = offVideo.currentTime || 0;
+              if (cur >= nextCaptureTime || lastCaptureTime < 0) {
+                captureFrame(cur);
+                const pct = Math.min(99, Math.round((cur / dur) * 100));
+                onProgress(pct, cur, dur);
+              }
+            }
+            if (offVideo.ended) {
+              finalizeGif();
+              return;
+            }
+            rafId = requestAnimationFrame(renderLoop);
+          };
+
+          offVideo.addEventListener('ended', finalizeGif, { once: true });
+          offVideo.playbackRate = fps <= 10 ? 2.0 : 1.5;
+          offVideo.play().then(() => {
+            renderLoop();
+          }).catch(err => {
+            cleanup();
+            if (!aborted && !finished) {
+              finished = true;
+              reject(err);
+            }
+          });
+        } catch (err) {
+          cleanup();
+          if (!aborted && !finished) {
+            finished = true;
+            reject(err);
+          }
+        }
+      }, { once: true });
+    });
+  }
+
   // Public API
   window.VideoAnnotations = {
     init,
@@ -3906,6 +4085,7 @@
     selectAnnotation,
     getAnnotations: () => annotations.slice(),
     exportAnnotatedVideo,
+    exportAnimatedGif,
     save: saveAnnotations,
     formatTime,
     parseTime

@@ -2215,17 +2215,24 @@ if (metaForm) {
   const confirmExportVideoBtn = document.getElementById('confirm-export-video-btn');
   const cancelExportVideoBtn = document.getElementById('cancel-export-video-btn');
   const closeExportVideoX = document.getElementById('close-export-video-x');
+  const exportVideoGifOpts = document.getElementById('export-video-gif-opts');
+  const exportVideoGifFps = document.getElementById('export-video-gif-fps');
+  const exportVideoGifWidth = document.getElementById('export-video-gif-width');
+  const exportVideoGifAnnotations = document.getElementById('export-video-gif-annotations');
   let videoExportAbortCtrl = null;
 
   function syncExportVideoFilenameExt() {
     if (!exportVideoFilename) return;
     const sel = document.querySelector('input[name="export-video-format"]:checked');
     const fmt = sel ? sel.value : 'package';
-    const ext = fmt === 'package' ? '.zip' : '.webm';
-    const cur = exportVideoFilename.value.trim().replace(/\.(zip|webm|mp4)$/i, '');
+    const ext = fmt === 'package' ? '.zip' : (fmt === 'gif' ? '.gif' : '.webm');
+    const cur = exportVideoFilename.value.trim().replace(/\.(zip|webm|mp4|gif)$/i, '');
     if (cur) exportVideoFilename.value = cur + ext;
     if (exportVideoFilenameHint) {
       exportVideoFilenameHint.innerHTML = `The <code>${ext}</code> extension will be added automatically if omitted.`;
+    }
+    if (exportVideoGifOpts) {
+      exportVideoGifOpts.style.display = (fmt === 'gif') ? 'flex' : 'none';
     }
   }
 
@@ -2257,6 +2264,11 @@ if (metaForm) {
     } else {
       if (rawRadio) rawRadio.checked = true;
       if (burninRadio) burninRadio.disabled = true;
+    }
+
+    if (exportVideoGifAnnotations) {
+      exportVideoGifAnnotations.checked = annCount > 0;
+      exportVideoGifAnnotations.disabled = annCount === 0;
     }
 
     if (exportVideoFilename) exportVideoFilename.value = defaultName;
@@ -2301,6 +2313,46 @@ if (metaForm) {
         if (filename) url += `&filename=${encodeURIComponent(filename.replace(/\.(zip|webm|mp4)$/i, ''))}`;
         window.location.href = url;
         closeExportVideoModal();
+        return;
+      }
+
+      if (fmt === 'gif') {
+        if (!window.VideoAnnotations || typeof window.VideoAnnotations.exportAnimatedGif !== 'function') {
+          alert('GIF export is not available.');
+          return;
+        }
+        confirmExportVideoBtn.disabled = true;
+        if (exportVideoProgressWrap) exportVideoProgressWrap.style.display = 'block';
+        if (exportVideoProgressBar) exportVideoProgressBar.style.width = '0%';
+        if (exportVideoProgressPct) exportVideoProgressPct.textContent = '0%';
+        if (exportVideoProgressText) exportVideoProgressText.textContent = 'Encoding animated GIF...';
+
+        videoExportAbortCtrl = new AbortController();
+        try {
+          await window.VideoAnnotations.exportAnimatedGif({
+            filename: filename || activeId,
+            fps: exportVideoGifFps ? parseInt(exportVideoGifFps.value, 10) : 8,
+            maxWidth: exportVideoGifWidth ? parseInt(exportVideoGifWidth.value, 10) : 640,
+            includeAnnotations: exportVideoGifAnnotations ? exportVideoGifAnnotations.checked : true,
+            signal: videoExportAbortCtrl.signal,
+            onProgress: (pct, cur, dur) => {
+              if (exportVideoProgressBar) exportVideoProgressBar.style.width = `${pct}%`;
+              if (exportVideoProgressPct) exportVideoProgressPct.textContent = `${pct}%`;
+              if (exportVideoProgressText) {
+                const fmtTime = window.VideoAnnotations.formatTime;
+                exportVideoProgressText.textContent = `Encoding animated GIF (${fmtTime(cur)} / ${fmtTime(dur)})...`;
+              }
+            }
+          });
+          videoExportAbortCtrl = null;
+          closeExportVideoModal();
+        } catch (err) {
+          videoExportAbortCtrl = null;
+          confirmExportVideoBtn.disabled = false;
+          if (err && err.message !== 'Export cancelled') {
+            alert('GIF export failed: ' + err.message);
+          }
+        }
         return;
       }
 

@@ -89,14 +89,6 @@ topology:
           nics:
             eth2: 192.168.12.2/30
             eth3: 192.168.20.1/24
-        lab1-gw:
-          provider: external
-          profile: remote
-          type: gateway
-          gw: 192.168.110.115
-          nics:
-            tun0: 18.8.15.1
-          term: ssh://schaewo@192.168.110.115
 
     data:
       nodes:
@@ -138,7 +130,6 @@ topology:
   - [ "ro1:eth1", "natgw:eth2" ]
   - [ "ro1:eth2", "sw1:eth1" ]
   - [ "ro1:eth3", "sw2:eth1" ]
-  - [ "ro1:eth4", "lab1-gw:eth1" ]
   - [ "ro2:eth2", "sw2:eth2" ]
   - [ "ro2:eth3", "sw3:eth1" ]
   - [ "sw1:eth2", "ns1:eth1" ]

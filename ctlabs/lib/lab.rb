@@ -897,7 +897,7 @@ class Lab
     target_dot = File.join(pubdir, "#{clean_type}.dot")
 
     target_lab = lab_name.to_s.strip
-    target_lab = current_name if target_lab.empty?
+    target_lab = current_name.to_s.strip if target_lab.empty?
 
     # If cached dot file exists and tracker matches target_lab, return it
     tracker_file = File.join(pubdir, '.topo_tracker')

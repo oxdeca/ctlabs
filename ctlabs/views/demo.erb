@@ -1695,7 +1695,7 @@
               </div>
             </label>
 
-            <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer; margin-bottom: 0;">
+            <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer; margin-bottom: 12px;">
               <input type="radio" name="export-video-format" value="raw" style="margin-top: 3px; cursor: pointer;" />
               <div>
                 <div style="color: #f8fafc; font-weight: 600; font-size: 0.88em; display: flex; align-items: center; gap: 6px;">
@@ -1703,6 +1703,44 @@
                 </div>
                 <div style="color: #94a3b8; font-size: 0.8em; margin-top: 2px;">
                   Downloads only the original video file without annotations.
+                </div>
+              </div>
+            </label>
+
+            <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer; margin-bottom: 0;">
+              <input type="radio" name="export-video-format" value="gif" style="margin-top: 3px; cursor: pointer;" />
+              <div style="flex: 1;">
+                <div style="color: #f59e0b; font-weight: 600; font-size: 0.88em; display: flex; align-items: center; gap: 6px;">
+                  <i class="fas fa-images"></i> Animated GIF (.gif)
+                </div>
+                <div style="color: #94a3b8; font-size: 0.8em; margin-top: 2px;">
+                  Exports the video as a looping animated GIF (for docs, READMEs, or tickets).
+                </div>
+                <div id="export-video-gif-opts" style="display: none; margin-top: 8px; padding-top: 8px; border-top: 1px solid #1e293b; gap: 10px; flex-wrap: wrap; align-items: center; font-size: 0.8em; color: #cbd5e1;">
+                  <label style="display: inline-flex; align-items: center; gap: 5px;">
+                    <span>FPS:</span>
+                    <select id="export-video-gif-fps" style="background: #1e293b; border: 1px solid #475569; color: #f8fafc; border-radius: 4px; padding: 2px 6px; font-size: 0.95em;">
+                      <option value="5">5</option>
+                      <option value="8" selected>8</option>
+                      <option value="10">10</option>
+                      <option value="12">12</option>
+                      <option value="15">15</option>
+                    </select>
+                  </label>
+                  <label style="display: inline-flex; align-items: center; gap: 5px;">
+                    <span>Width:</span>
+                    <select id="export-video-gif-width" style="background: #1e293b; border: 1px solid #475569; color: #f8fafc; border-radius: 4px; padding: 2px 6px; font-size: 0.95em;">
+                      <option value="480">480px</option>
+                      <option value="640" selected>640px</option>
+                      <option value="800">800px</option>
+                      <option value="1024">1024px</option>
+                      <option value="0">Original</option>
+                    </select>
+                  </label>
+                  <label style="display: inline-flex; align-items: center; gap: 5px; cursor: pointer;">
+                    <input type="checkbox" id="export-video-gif-annotations" checked style="cursor: pointer;" />
+                    <span>Include annotations</span>
+                  </label>
                 </div>
               </div>
             </label>
@@ -2406,6 +2444,7 @@
         walkthroughName: <%= (@walkthrough_name || @active_walkthrough || 'walkthrough').to_s.to_json %>
       };
     </script>
+    <script src="/js/gif_encoder.js"></script>
     <script src="/js/video_annotations.js"></script>
     <script src="/js/flashcards.js"></script>
     <script src="/js/walkthrough_player.js"></script>
