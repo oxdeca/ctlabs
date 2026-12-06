@@ -701,6 +701,19 @@
                     <button type="button" class="annotator-color-swatch video-ann-color-btn" data-color="#ffffff" style="background-color: #ffffff;" title="White"></button>
                   </div>
 
+                  <!-- Stroke Width Selector -->
+                  <div id="video-ann-stroke-group" class="annotator-btn-group" style="display: inline-flex; background: #0f172a; border: 1px solid #475569; border-radius: 6px; padding: 2px;">
+                    <button type="button" class="annotator-stroke-btn video-ann-stroke-btn" data-width="2" title="Thin stroke (2px)">
+                      <span style="display: inline-block; width: 14px; height: 2px; background: currentColor; border-radius: 1px;"></span>
+                    </button>
+                    <button type="button" class="annotator-stroke-btn video-ann-stroke-btn active" data-width="4" title="Medium stroke (4px)">
+                      <span style="display: inline-block; width: 14px; height: 4px; background: currentColor; border-radius: 2px;"></span>
+                    </button>
+                    <button type="button" class="annotator-stroke-btn video-ann-stroke-btn" data-width="8" title="Thick stroke (8px)">
+                      <span style="display: inline-block; width: 14px; height: 8px; background: currentColor; border-radius: 2px;"></span>
+                    </button>
+                  </div>
+
                   <!-- Font Size Selector (- <input> +) -->
                   <div id="video-ann-font-size-group" style="display: inline-flex; align-items: center; gap: 2px; background: #0f172a; border: 1px solid #475569; border-radius: 6px; padding: 2px 4px;">
                     <span style="font-size: 0.72em; color: #94a3b8; font-weight: 600; padding: 0 3px;" title="Font Size"><i class="fas fa-text-height"></i></span>
@@ -805,6 +818,9 @@
                     <button type="button" id="video-tl-zoom-label" title="Reset timeline zoom (100%)" style="background: transparent; border: none; border-left: 1px solid #334155; border-right: 1px solid #334155; color: #cbd5e1; cursor: pointer; padding: 0 6px; height: 100%; font-family: monospace; font-size: 0.78em; font-weight: 600; min-width: 44px; text-align: center;" onmouseover="this.style.color='#38bdf8';" onmouseout="this.style.color='#cbd5e1';">100%</button>
                     <button type="button" id="video-tl-zoom-in-btn" title="Zoom in timeline" style="background: transparent; border: none; color: #94a3b8; cursor: pointer; padding: 0 6px; height: 100%; font-size: 0.8em; display: flex; align-items: center;" onmouseover="this.style.background='#334155'; this.style.color='#f1f5f9';" onmouseout="this.style.background='transparent'; this.style.color='#94a3b8';">+</button>
                   </div>
+                  <button type="button" id="video-tl-follow-btn" title="Follow playhead when zoomed" style="background: transparent; border: 1px solid #334155; color: #94a3b8; border-radius: 4px; padding: 0 7px; cursor: pointer; height: 24px; font-size: 0.78em; display: inline-flex; align-items: center; justify-content: center; margin-left: 2px; transition: all 0.15s;">
+                    <i class="fas fa-crosshairs"></i>
+                  </button>
 
                   <!-- Playback Speed Controls -->
                   <div style="display: inline-flex; align-items: center; background: #1e293b; border: 1px solid #334155; border-radius: 4px; height: 24px; overflow: hidden; margin-left: 2px;" title="Playback Speed">

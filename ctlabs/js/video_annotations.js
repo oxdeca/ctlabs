@@ -15,9 +15,9 @@
   let selectedId = null;
   let isEditMode = false;
   let activeTool = 'callout'; // select, callout, arrow, rect, badge, text
-  let badgeCounterMode = false;
   let activeColor = '#38bdf8'; // sky blue default
   let activeFontSize = 13;
+  let activeStrokeWidth = 4;
   let saveDebounceTimer = null;
 
   // Dragging state
@@ -57,6 +57,8 @@
   let tlInnerEl = null;
   let tlProgressEl = null;
   let tlSegmentsEl = null;
+  let tlContextMenuEl = null;
+  let tlContextMenuAnnId = null;
   let tlPlayheadEl = null;
   let tlLanesBadgeEl = null;
   let tlLanesNumEl = null;
@@ -81,6 +83,7 @@
   let tlZoomOutBtnEl = null;
   let tlZoomInBtnEl = null;
   let tlZoomLabelEl = null;
+  let tlFollowBtnEl = null;
   let tlSpeedDownBtnEl = null;
   let tlSpeedUpBtnEl = null;
   let tlSpeedLabelEl = null;
@@ -280,7 +283,7 @@
     });
 
     const activeKey = `${isEditMode ? '1' : '0'}|${selectedId || ''}|` + 
-      activeAnns.map(a => `${a.id}:${a.x}:${a.y}:${a.x2 !== undefined ? a.x2 : ''}:${a.y2 !== undefined ? a.y2 : ''}:${a.w}:${a.h}:${a.color}:${a.title || ''}:${a.text}:${a.fontSize || 13}:${a.badge || ''}:${a.targetStepId || ''}:${a.startTime}:${a.endTime}`).join(';');
+      activeAnns.map(a => `${a.id}:${a.x}:${a.y}:${a.x2 !== undefined ? a.x2 : ''}:${a.y2 !== undefined ? a.y2 : ''}:${a.w}:${a.h}:${a.color}:${a.title || ''}:${a.text}:${a.fontSize || 13}:${a.strokeWidth || 4}:${a.badge || ''}:${a.targetStepId || ''}:${a.startTime}:${a.endTime}`).join(';');
 
     if (!force && activeKey === lastActiveKey) {
       return; // DOM already matches current state, avoid destroying nodes mid-click!
@@ -399,13 +402,15 @@
     const left = ann.x || 30;
     const top = ann.y || 30;
 
+    const strokeW = ann.strokeWidth || 4;
+    const cardBorderW = Math.max(1.5, Math.round(strokeW * 0.5 * 10) / 10);
     card.style.cssText = `
       position: absolute;
       left: ${left}%;
       top: ${top}%;
       transform: translate(-10%, -10%);
       background: rgba(15, 23, 42, 0.95);
-      border: 2px solid ${color};
+      border: ${cardBorderW}px solid ${color};
       border-radius: 8px;
       box-shadow: 0 8px 26px rgba(0,0,0,0.7), 0 0 15px ${hexToRgba(color, 0.35)};
       color: #f8fafc;
@@ -590,7 +595,7 @@
       svgPath.setAttribute('x2', `${tipX}%`);
       svgPath.setAttribute('y2', `${tipY}%`);
       svgPath.setAttribute('stroke', color);
-      svgPath.setAttribute('stroke-width', '2.5');
+      svgPath.setAttribute('stroke-width', String(Math.max(1.5, strokeW * 0.65)));
       svgPath.setAttribute('stroke-dasharray', '4,3');
       svgPath.setAttribute('stroke-linecap', 'round');
       svgEl.appendChild(svgPath);
@@ -661,7 +666,8 @@
     const dx = px2 - px1;
     const dy = py2 - py1;
     const angle = Math.atan2(dy, dx);
-    const headLen = 16;
+    const strokeW = ann.strokeWidth || 4;
+    const headLen = Math.max(12, strokeW * 3 + 4);
 
     // Arrow line
     const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
@@ -670,7 +676,7 @@
     line.setAttribute('x2', `${px2}`);
     line.setAttribute('y2', `${py2}`);
     line.setAttribute('stroke', color);
-    line.setAttribute('stroke-width', '4');
+    line.setAttribute('stroke-width', String(strokeW));
     line.setAttribute('stroke-linecap', 'round');
     line.style.filter = 'drop-shadow(0 2px 4px rgba(0,0,0,0.85))';
     g.appendChild(line);
@@ -769,7 +775,7 @@
       top: ${y}%;
       width: ${w}%;
       height: ${h}%;
-      border: 3px solid ${color};
+      border: ${ann.strokeWidth || 3}px solid ${color};
       background: rgba(0, 0, 0, 0.001);
       border-radius: 4px;
       pointer-events: auto;
@@ -1002,15 +1008,9 @@
     const x = ann.x || 30;
     const y = ann.y || 30;
     const fs = ann.fontSize || 13;
-    let badgeDiameter = 34;
-    let badgeNumSize = 16;
-    if (fs >= 20) {
-      badgeDiameter = 44;
-      badgeNumSize = 22;
-    } else if (fs <= 11) {
-      badgeDiameter = 28;
-      badgeNumSize = 13;
-    }
+    const badgeRadius = Math.max(11, Math.round(fs * 1.15));
+    const badgeDiameter = badgeRadius * 2;
+    const badgeNumSize = Math.max(10, Math.round(fs * 1.1));
 
     wrap.style.cssText = `
       position: absolute;
@@ -1029,6 +1029,7 @@
     // Circular badge
     const circle = document.createElement('div');
     circle.style.cssText = `
+      position: relative;
       width: ${badgeDiameter}px;
       height: ${badgeDiameter}px;
       border-radius: 50%;
@@ -1093,6 +1094,29 @@
 
     if (isSelected) {
       circle.style.boxShadow = `0 4px 14px rgba(0,0,0,0.7), 0 0 0 3px #ffffff, 0 0 0 6px ${color}`;
+      if (isEditing) {
+        const rh = document.createElement('div');
+        rh.title = 'Drag to resize badge';
+        rh.style.cssText = `
+          position: absolute;
+          right: -6px;
+          bottom: -6px;
+          width: 14px;
+          height: 14px;
+          background: #ffffff;
+          border: 2px solid ${color};
+          border-radius: 3px;
+          cursor: nwse-resize;
+          z-index: 60;
+          box-shadow: 0 2px 6px rgba(0,0,0,0.6);
+        `;
+        rh.addEventListener('mousedown', (e) => {
+          e.stopPropagation();
+          selectAnnotation(ann.id);
+          startDrag(e, ann.id, 'scale-badge');
+        });
+        circle.appendChild(rh);
+      }
     }
 
     wrap.addEventListener('mousedown', (e) => {
@@ -1305,33 +1329,48 @@
     return maxEnd > 0 ? maxEnd : 10;
   }
 
+  function getMinVisualSpanSec() {
+    if (tlInnerEl && tlInnerEl.clientWidth > 0) {
+      return (26 / tlInnerEl.clientWidth) * getVideoDuration();
+    }
+    return 0.05;
+  }
+
+  function hasLaneCollision(lane, startTime, endTime, excludeId = null) {
+    const minSpan = getMinVisualSpanSec();
+    const visEnd = Math.max(endTime, startTime + minSpan);
+    return annotations.some(a => {
+      if (excludeId && a.id === excludeId) return false;
+      const aLane = typeof a.lane === 'number' ? a.lane : 0;
+      if (aLane !== lane) return false;
+      const aVisEnd = Math.max(a.endTime, a.startTime + minSpan);
+      return !(visEnd <= a.startTime - 0.02 || startTime >= aVisEnd + 0.02);
+    });
+  }
+
+  function findNonCollidingLane(startTime, endTime, excludeId = null) {
+    let lane = 0;
+    while (hasLaneCollision(lane, startTime, endTime, excludeId)) {
+      lane++;
+    }
+    return lane;
+  }
+
+  function resolveLaneCollision(ann) {
+    if (!ann) return;
+    const curLane = typeof ann.lane === 'number' ? ann.lane : 0;
+    if (hasLaneCollision(curLane, ann.startTime, ann.endTime, ann.id)) {
+      ann.lane = findNonCollidingLane(ann.startTime, ann.endTime, ann.id);
+    }
+  }
+
   // Stable multi-lane allocation (preserves assigned lanes so moving objects does not cause them to jump)
   function ensureLanes() {
     let unassigned = annotations.filter(a => typeof a.lane !== 'number');
     if (unassigned.length === 0) return;
 
-    // Build timeline occupancy for existing assigned lanes
-    const laneIntervals = [];
-    annotations.forEach(a => {
-      if (typeof a.lane === 'number') {
-        if (!laneIntervals[a.lane]) laneIntervals[a.lane] = [];
-        laneIntervals[a.lane].push({ start: a.startTime, end: a.endTime });
-      }
-    });
-
     unassigned.forEach(a => {
-      let targetLane = 0;
-      while (true) {
-        const intervals = laneIntervals[targetLane] || [];
-        const hasCollision = intervals.some(iv => !(a.endTime <= iv.start + 0.05 || a.startTime >= iv.end - 0.05));
-        if (!hasCollision) {
-          a.lane = targetLane;
-          if (!laneIntervals[targetLane]) laneIntervals[targetLane] = [];
-          laneIntervals[targetLane].push({ start: a.startTime, end: a.endTime });
-          break;
-        }
-        targetLane++;
-      }
+      a.lane = findNonCollidingLane(a.startTime, a.endTime, a.id);
     });
   }
 
@@ -1470,6 +1509,18 @@
     }
     if (tlAudioLaneEl && tlAudioLaneEl.style.display !== 'none') {
       renderAudioWaveform(clampedCur, dur);
+    }
+
+    if (isFollowPlayhead() && !isTlDragging && tlScrollEl && tlScrollEl.scrollWidth > tlScrollEl.clientWidth) {
+      const playheadX = (clampedCur / dur) * tlScrollEl.scrollWidth;
+      const viewLeft = tlScrollEl.scrollLeft;
+      const viewRight = viewLeft + tlScrollEl.clientWidth;
+      const margin = Math.min(48, tlScrollEl.clientWidth * 0.15);
+      if (playheadX < viewLeft + margin || playheadX > viewRight - margin) {
+        const maxScroll = Math.max(0, tlScrollEl.scrollWidth - tlScrollEl.clientWidth);
+        const targetScroll = playheadX - (tlScrollEl.clientWidth * 0.25);
+        tlScrollEl.scrollLeft = Math.max(0, Math.min(maxScroll, targetScroll));
+      }
     }
   }
 
@@ -1649,10 +1700,15 @@
       e.preventDefault();
       e.stopPropagation();
     }
+    const draggedAnn = tlDragState ? annotations.find(a => a.id === tlDragState.annId) : null;
     isTlDragging = false;
     tlDragState = null;
     window.removeEventListener('mousemove', onTimelineDragMove, true);
     window.removeEventListener('mouseup', onTimelineDragEnd, true);
+    if (draggedAnn) {
+      resolveLaneCollision(draggedAnn);
+      render(true);
+    }
     scheduleAutosave();
   }
 
@@ -1691,6 +1747,19 @@
 
   function isAudioLaneVisible() {
     return localStorage.getItem('ctlabs_video_audio_lane_visible') !== 'false';
+  }
+
+  function isFollowPlayhead() {
+    return localStorage.getItem('ctlabs_video_follow_playhead') !== 'false';
+  }
+
+  function updateFollowPlayheadBtnUI() {
+    if (!tlFollowBtnEl) return;
+    const on = isFollowPlayhead();
+    tlFollowBtnEl.style.borderColor = on ? '#38bdf8' : '#334155';
+    tlFollowBtnEl.style.background = on ? 'rgba(56, 189, 248, 0.16)' : 'transparent';
+    tlFollowBtnEl.style.color = on ? '#38bdf8' : '#94a3b8';
+    tlFollowBtnEl.title = on ? 'Follow playhead when zoomed (ON)' : 'Follow playhead when zoomed (OFF)';
   }
 
   function toggleAudioLane(explicitState) {
@@ -2073,11 +2142,21 @@
 
       // Drag segment body to shift start & end times together in edit mode
       seg.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
         if (e.target.classList.contains('video-tl-handle-left') || e.target.classList.contains('video-tl-handle-right')) return;
         if (isEditMode) {
           e.stopPropagation();
           startTimelineDrag(e, ann.id, 'move-span');
         }
+      });
+
+      // Right-click context menu in edit mode
+      seg.addEventListener('contextmenu', (e) => {
+        if (!isEditMode) return;
+        e.preventDefault();
+        e.stopPropagation();
+        selectAnnotation(ann.id);
+        showTimelineContextMenu(e, ann);
       });
 
       // Click to seek and select
@@ -2115,10 +2194,18 @@
     if (badgeGroupEl) {
       const isBadge = (activeTool === 'badge') || (ann && ann.type === 'badge');
       badgeGroupEl.style.display = isBadge ? 'inline-flex' : 'none';
-      if (ann && ann.type === 'badge' && badgeNumInput && !badgeCounterMode) {
+      if (ann && ann.type === 'badge' && badgeNumInput && activeTool !== 'badge') {
         badgeNumInput.value = ann.badge || '1';
       }
     }
+
+    // Stroke width buttons
+    const strokeBtns = document.querySelectorAll('.video-ann-stroke-btn');
+    const currentStroke = ann ? (ann.strokeWidth || 4) : activeStrokeWidth;
+    strokeBtns.forEach(btn => {
+      const w = parseInt(btn.getAttribute('data-width'), 10);
+      btn.classList.toggle('active', w === currentStroke);
+    });
 
     // Font size input
     const fontInput = document.getElementById('video-ann-font-size-input');
@@ -2189,14 +2276,20 @@
     const ann = annotations.find(a => a.id === annId);
     if (!ann) return;
 
+    const rect = overlayEl ? overlayEl.getBoundingClientRect() : { left: 0, top: 0, width: 800, height: 450 };
+    const origX = ann.x || 30;
+    const origY = ann.y || 30;
+
     isDragging = true;
     dragTarget = {
       annId: annId,
       handle: handle,
       startX: e.clientX,
       startY: e.clientY,
-      origX: ann.x || 30,
-      origY: ann.y || 30,
+      centerX: rect.left + (origX / 100) * (rect.width || 800),
+      centerY: rect.top + (origY / 100) * (rect.height || 450),
+      origX: origX,
+      origY: origY,
       origW: ann.w || 20,
       origH: ann.h || 15,
       origX2: ann.x2 !== undefined ? ann.x2 : (ann.x || 30) + 15,
@@ -2239,6 +2332,11 @@
     } else if (dragTarget.handle === 'start') {
       ann.x = Math.max(0, Math.min(100, parseFloat((dragTarget.origX + dxPct).toFixed(1))));
       ann.y = Math.max(0, Math.min(100, parseFloat((dragTarget.origY + dyPct).toFixed(1))));
+    } else if (dragTarget.handle === 'scale-badge') {
+      const dist = Math.hypot(e.clientX - dragTarget.centerX, e.clientY - dragTarget.centerY);
+      const newSize = Math.max(8, Math.min(72, Math.round(dist / (1.15 * Math.SQRT2))));
+      ann.fontSize = newSize;
+      activeFontSize = newSize;
     }
 
     render();
@@ -2270,7 +2368,6 @@
 
   // Selection
   function selectAnnotation(id) {
-    badgeCounterMode = false;
     selectedId = id;
     render();
   }
@@ -2278,7 +2375,6 @@
   // Tool Selection
   function selectTool(tool) {
     activeTool = tool || 'select';
-    badgeCounterMode = (activeTool === 'badge');
     const toolBtns = document.querySelectorAll('.video-ann-tool-btn');
     toolBtns.forEach(b => {
       b.classList.toggle('active', b.getAttribute('data-tool') === activeTool);
@@ -2334,18 +2430,14 @@
     }
 
     // Assign lowest non-colliding lane for the new annotation
-    let newLane = 0;
-    while (true) {
-      const colliding = annotations.some(a => (a.lane || 0) === newLane && !(endTime <= a.startTime + 0.05 || startTime >= a.endTime - 0.05));
-      if (!colliding) break;
-      newLane++;
-    }
+    const newLane = findNonCollidingLane(startTime, endTime);
 
     const newAnn = {
       id: `ann_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       type: actualType,
       color: activeColor,
       fontSize: activeFontSize,
+      strokeWidth: activeStrokeWidth,
       startTime: startTime,
       endTime: endTime,
       lane: newLane,
@@ -2369,7 +2461,6 @@
 
     // Auto-advance badge counter for next placement
     if (actualType === 'badge') {
-      badgeCounterMode = true;
       const badgeInput = document.getElementById('video-ann-badge-num');
       if (badgeInput) badgeInput.value = nextBadge + 1;
     }
@@ -2472,7 +2563,7 @@
       drawPreviewEl.style.top = `${minY}%`;
       drawPreviewEl.style.width = `${w}%`;
       drawPreviewEl.style.height = `${h}%`;
-      drawPreviewEl.style.border = `3px dashed ${activeColor}`;
+      drawPreviewEl.style.border = `${activeStrokeWidth}px dashed ${activeColor}`;
       drawPreviewEl.style.background = 'transparent';
       drawPreviewEl.style.borderRadius = '4px';
       drawPreviewEl.style.boxShadow = 'none';
@@ -2512,7 +2603,7 @@
       const dx = px2 - px1;
       const dy = py2 - py1;
       const angle = Math.atan2(dy, dx);
-      const headLen = 16;
+      const headLen = Math.max(12, activeStrokeWidth * 3 + 4);
       const p1x = px2 - headLen * Math.cos(angle - Math.PI / 6);
       const p1y = py2 - headLen * Math.sin(angle - Math.PI / 6);
       const p2x = px2 - headLen * Math.cos(angle + Math.PI / 6);
@@ -2520,7 +2611,7 @@
 
       drawPreviewEl.innerHTML = `
         <svg style="width:100%;height:100%;overflow:visible;position:absolute;top:0;left:0;">
-          <line x1="${px1}" y1="${py1}" x2="${px2}" y2="${py2}" stroke="${activeColor}" stroke-width="3.5" stroke-dasharray="6,4" stroke-linecap="round"/>
+          <line x1="${px1}" y1="${py1}" x2="${px2}" y2="${py2}" stroke="${activeColor}" stroke-width="${activeStrokeWidth}" stroke-dasharray="6,4" stroke-linecap="round"/>
           <polygon points="${px2},${py2} ${p1x},${p1y} ${p2x},${p2y}" fill="${activeColor}" stroke="#ffffff" stroke-width="1.5"/>
         </svg>
       `;
@@ -2636,6 +2727,101 @@
     }
   }
 
+  function hideTimelineContextMenu() {
+    if (tlContextMenuEl) {
+      tlContextMenuEl.style.display = 'none';
+    }
+    tlContextMenuAnnId = null;
+  }
+
+  function showTimelineContextMenu(e, ann) {
+    if (!tlContextMenuEl) {
+      tlContextMenuEl = document.createElement('div');
+      tlContextMenuEl.id = 'video-tl-context-menu';
+      tlContextMenuEl.style.cssText = `
+        position: fixed;
+        display: none;
+        min-width: 170px;
+        background: #1e293b;
+        border: 1px solid #475569;
+        border-radius: 6px;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+        padding: 4px;
+        z-index: 10000;
+        font-size: 12px;
+        color: #f8fafc;
+      `;
+
+      const makeItem = (iconClass, label, color, onClick) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.style.cssText = `
+          width: 100%;
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          padding: 6px 10px;
+          border: none;
+          border-radius: 4px;
+          background: transparent;
+          color: ${color};
+          font-size: 12px;
+          cursor: pointer;
+          text-align: left;
+        `;
+        btn.innerHTML = `<i class="${iconClass}" style="width: 14px; text-align: center;"></i><span>${label}</span>`;
+        btn.addEventListener('mouseenter', () => { btn.style.background = '#334155'; });
+        btn.addEventListener('mouseleave', () => { btn.style.background = 'transparent'; });
+        btn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          const targetId = tlContextMenuAnnId;
+          hideTimelineContextMenu();
+          if (targetId) onClick(targetId);
+        });
+        return btn;
+      };
+
+      const jumpBtn = makeItem('fas fa-step-backward', 'Jump to start', '#cbd5e1', (id) => {
+        const target = annotations.find(a => a.id === id);
+        if (!target) return;
+        if (videoEl) {
+          videoEl.currentTime = target.startTime;
+          videoEl.pause();
+        }
+        selectAnnotation(id);
+      });
+
+      const delBtn = makeItem('fas fa-trash-alt', 'Remove annotation', '#ef4444', (id) => {
+        deleteAnnotation(id);
+      });
+
+      tlContextMenuEl.appendChild(jumpBtn);
+      tlContextMenuEl.appendChild(delBtn);
+      document.body.appendChild(tlContextMenuEl);
+
+      document.addEventListener('mousedown', (ev) => {
+        if (tlContextMenuEl && tlContextMenuEl.style.display === 'block' && !tlContextMenuEl.contains(ev.target)) {
+          hideTimelineContextMenu();
+        }
+      }, true);
+      document.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Escape') hideTimelineContextMenu();
+      });
+      if (tlScrollEl) {
+        tlScrollEl.addEventListener('scroll', hideTimelineContextMenu);
+      }
+    }
+
+    tlContextMenuAnnId = ann.id;
+    tlContextMenuEl.style.display = 'block';
+    const menuW = tlContextMenuEl.offsetWidth || 175;
+    const menuH = tlContextMenuEl.offsetHeight || 72;
+    const left = Math.min(e.clientX, window.innerWidth - menuW - 8);
+    const top = Math.min(e.clientY, window.innerHeight - menuH - 8);
+    tlContextMenuEl.style.left = `${Math.max(4, left)}px`;
+    tlContextMenuEl.style.top = `${Math.max(4, top)}px`;
+  }
+
   // Delete Annotation
   function deleteAnnotation(id) {
     const idx = annotations.findIndex(a => a.id === id);
@@ -2651,6 +2837,9 @@
   function toggleEditMode(forceState) {
     isEditMode = (forceState !== undefined) ? !!forceState : !isEditMode;
 
+    if (!isEditMode) {
+      hideTimelineContextMenu();
+    }
     if (toolbarEl) {
       toolbarEl.style.display = isEditMode ? 'flex' : 'none';
     }
@@ -2727,7 +2916,6 @@
   function loadForRecording(id) {
     currentRecordingId = id;
     selectedId = null;
-    badgeCounterMode = (activeTool === 'badge');
     annotations = [];
 
     if (!id) {
@@ -2755,7 +2943,7 @@
       .then(data => {
         if (data.ok && Array.isArray(data.annotations) && currentRecordingId === id) {
           annotations = data.annotations;
-          if (badgeCounterMode) {
+          if (activeTool === 'badge') {
             const badgeNumInput = document.getElementById('video-ann-badge-num');
             if (badgeNumInput) badgeNumInput.value = getNextBadgeNumber();
           }
@@ -2768,6 +2956,7 @@
   // Clear state when switching away from video
   function clear() {
     stopPlayheadRaf();
+    hideTimelineContextMenu();
     currentRecordingId = null;
     annotations = [];
     selectedId = null;
@@ -2872,6 +3061,7 @@
     tlZoomOutBtnEl = document.getElementById('video-tl-zoom-out-btn');
     tlZoomInBtnEl = document.getElementById('video-tl-zoom-in-btn');
     tlZoomLabelEl = document.getElementById('video-tl-zoom-label');
+    tlFollowBtnEl = document.getElementById('video-tl-follow-btn');
     tlVolBtnEl = document.getElementById('video-tl-vol-btn');
 
     const ZOOM_STEPS = [1, 1.5, 2, 3, 5, 8, 10];
@@ -2893,6 +3083,22 @@
       tlZoomLabelEl.addEventListener('click', (e) => {
         e.stopPropagation();
         setTimelineZoom(1);
+      });
+    }
+    if (tlFollowBtnEl) {
+      updateFollowPlayheadBtnUI();
+      tlFollowBtnEl.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const next = !isFollowPlayhead();
+        localStorage.setItem('ctlabs_video_follow_playhead', next ? 'true' : 'false');
+        updateFollowPlayheadBtnUI();
+        if (next && tlScrollEl && videoEl && tlScrollEl.scrollWidth > tlScrollEl.clientWidth) {
+          const dur = getVideoDuration();
+          const curPct = Math.max(0, Math.min(1, (videoEl.currentTime || 0) / (dur > 0 ? dur : 1)));
+          const maxScroll = Math.max(0, tlScrollEl.scrollWidth - tlScrollEl.clientWidth);
+          const targetScroll = curPct * tlScrollEl.scrollWidth - (tlScrollEl.clientWidth * 0.25);
+          tlScrollEl.scrollLeft = Math.max(0, Math.min(maxScroll, targetScroll));
+        }
       });
     }
     const handleWheelNavigation = (e) => {
@@ -3110,6 +3316,7 @@
         const ann = annotations.find(a => a.id === selectedId);
         if (ann) {
           ann.startTime = parseTime(startInputEl.value);
+          resolveLaneCollision(ann);
           render();
           scheduleAutosave();
         }
@@ -3121,6 +3328,7 @@
         const ann = annotations.find(a => a.id === selectedId);
         if (ann) {
           ann.endTime = parseTime(endInputEl.value);
+          resolveLaneCollision(ann);
           render();
           scheduleAutosave();
         }
@@ -3226,7 +3434,7 @@
         val = Math.max(1, val - 1);
         badgeNumInput.value = val;
         const ann = annotations.find(a => a.id === selectedId);
-        if (ann && ann.type === 'badge' && !badgeCounterMode) {
+        if (ann && ann.type === 'badge' && activeTool !== 'badge') {
           ann.badge = String(val);
           render();
           scheduleAutosave();
@@ -3240,7 +3448,7 @@
         val = val + 1;
         badgeNumInput.value = val;
         const ann = annotations.find(a => a.id === selectedId);
-        if (ann && ann.type === 'badge' && !badgeCounterMode) {
+        if (ann && ann.type === 'badge' && activeTool !== 'badge') {
           ann.badge = String(val);
           render();
           scheduleAutosave();
@@ -3251,7 +3459,7 @@
     if (badgeNumInput) {
       badgeNumInput.addEventListener('input', () => {
         const ann = annotations.find(a => a.id === selectedId);
-        if (ann && ann.type === 'badge' && !badgeCounterMode) {
+        if (ann && ann.type === 'badge' && activeTool !== 'badge') {
           ann.badge = badgeNumInput.value || '1';
           render();
           scheduleAutosave();
@@ -3269,6 +3477,22 @@
         const ann = annotations.find(a => a.id === selectedId);
         if (ann) {
           ann.color = col;
+          render();
+          scheduleAutosave();
+        }
+      });
+    });
+
+    // Stroke width buttons
+    const strokeBtns = document.querySelectorAll('.video-ann-stroke-btn');
+    strokeBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const w = parseInt(btn.getAttribute('data-width'), 10) || 4;
+        activeStrokeWidth = w;
+        strokeBtns.forEach(b => b.classList.toggle('active', parseInt(b.getAttribute('data-width'), 10) === w));
+        const ann = annotations.find(a => a.id === selectedId);
+        if (ann) {
+          ann.strokeWidth = w;
           render();
           scheduleAutosave();
         }
@@ -3620,7 +3844,7 @@
       ctx.save();
       if (ann.type === 'rect') {
         ctx.strokeStyle = color;
-        ctx.lineWidth = Math.max(2, 3 * scale);
+        ctx.lineWidth = Math.max(1.5, (ann.strokeWidth || 3) * scale);
         ctx.strokeRect(x, y, bw, bh);
       } else if (ann.type === 'highlight') {
         ctx.fillStyle = hexToRgba(color, 0.35);
@@ -3628,7 +3852,8 @@
       } else if (ann.type === 'arrow') {
         const x2 = ((ann.x2 !== undefined ? ann.x2 : (ann.x || 0) + 15) / 100) * w;
         const y2 = ((ann.y2 !== undefined ? ann.y2 : (ann.y || 0) + 15) / 100) * h;
-        const lw = Math.max(2, 3.5 * scale);
+        const baseSw = ann.strokeWidth || 4;
+        const lw = Math.max(2, baseSw * scale);
         ctx.strokeStyle = color;
         ctx.fillStyle = color;
         ctx.lineWidth = lw;
@@ -3639,7 +3864,7 @@
         ctx.stroke();
 
         const angle = Math.atan2(y2 - y, x2 - x);
-        const headLen = Math.max(10, 14 * scale);
+        const headLen = Math.max(12, (baseSw * 3 + 4) * scale);
         ctx.beginPath();
         ctx.moveTo(x2, y2);
         ctx.lineTo(x2 - headLen * Math.cos(angle - Math.PI / 6), y2 - headLen * Math.sin(angle - Math.PI / 6));
@@ -3647,8 +3872,8 @@
         ctx.closePath();
         ctx.fill();
       } else if (ann.type === 'badge') {
-        const fSize = Math.max(12, (ann.fontSize || 14) * scale);
-        const r = Math.max(11, fSize * 0.9);
+        const fSize = Math.max(10, (ann.fontSize || 13) * scale);
+        const r = Math.max(11, Math.round(fSize * 1.15));
         ctx.fillStyle = color;
         ctx.beginPath();
         ctx.arc(x, y, r, 0, Math.PI * 2);
@@ -3693,7 +3918,7 @@
           const ax = (ann.x2 / 100) * w;
           const ay = (ann.y2 / 100) * h;
           ctx.strokeStyle = color;
-          ctx.lineWidth = Math.max(1.5, 2 * scale);
+          ctx.lineWidth = Math.max(1.5, ((ann.strokeWidth || 4) * 0.5) * scale);
           ctx.beginPath();
           ctx.moveTo(x + cardW / 2, y + cardH / 2);
           ctx.lineTo(ax, ay);
@@ -3706,7 +3931,7 @@
 
         ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
         ctx.strokeStyle = color;
-        ctx.lineWidth = Math.max(1.5, 2 * scale);
+        ctx.lineWidth = Math.max(1.5, ((ann.strokeWidth || 4) * 0.5) * scale);
         const rad = 6 * scale;
         ctx.beginPath();
         ctx.moveTo(x + rad, y);
