@@ -1576,10 +1576,16 @@ class RecordingsController < BaseController
   end
 
   post '/walkthroughs/:slug/rename' do
-    slug, = RecordingService.rename_walkthrough(params[:slug].to_s, params[:name].to_s)
+    old_slug = params[:slug].to_s
+    slug, = RecordingService.rename_walkthrough(old_slug, params[:name].to_s)
+    if old_slug != slug
+      session[:walkthrough] = slug if session[:walkthrough] == old_slug
+      prev_rec = session.delete("last_recording_#{old_slug}")
+      session["last_recording_#{slug}"] = prev_rec if prev_rec && !prev_rec.to_s.empty?
+    end
     rec = params[:recording].to_s
-    redirect_url = "/demo?walkthrough=#{slug}"
-    redirect_url += "&recording=#{rec}" if RecordingService.valid_id?(rec)
+    redirect_url = "/demo?walkthrough=#{Rack::Utils.escape_path(slug)}"
+    redirect_url += "&recording=#{Rack::Utils.escape_path(rec)}" if RecordingService.valid_id?(rec)
     redirect redirect_url
   end
 

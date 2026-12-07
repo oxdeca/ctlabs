@@ -2911,7 +2911,33 @@ class RecordingService
   def self.rename_walkthrough(slug, name)
     key, entry, wks = walkthrough_entry(slug)
     clean = name.to_s.strip[0, NAME_MAX]
-    entry['name'] = clean unless clean.empty?
+    return [key, entry['name'].to_s] if clean.empty?
+
+    entry['name'] = clean
+    new_key = slug_for(clean)
+
+    if new_key != key
+      if wks.key?(new_key) || Dir.exist?(walkthrough_dir(new_key))
+        suffix = 1
+        candidate = "#{new_key}_#{suffix}"
+        while wks.key?(candidate) || Dir.exist?(walkthrough_dir(candidate))
+          suffix += 1
+          candidate = "#{new_key}_#{suffix}"
+        end
+        new_key = candidate
+      end
+
+      old_dir = walkthrough_dir(key)
+      new_dir = walkthrough_dir(new_key)
+      FileUtils.mv(old_dir, new_dir) if Dir.exist?(old_dir)
+      save_walkthrough(new_key, entry)
+      RecordingGitService.commit(
+        "Rename notebook '#{key}' -> '#{new_key}' ('#{entry['name']}')",
+        files: [old_dir, new_dir]
+      ) rescue nil
+      return [new_key, entry['name'].to_s]
+    end
+
     save_walkthrough(key, entry)
     RecordingGitService.commit("Rename notebook '#{key}' to '#{entry['name']}'", files: [File.join(walkthrough_dir(key), MANIFEST)], slug: key) rescue nil
     [key, entry['name'].to_s]
