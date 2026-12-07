@@ -2,7 +2,7 @@
  -----------------------------------------------------------------------------
  File        : ctlabs/js/walkthrough_git.js
  Description : Walkthrough Repository & Git Sync Modal controller
-               (hierarchical authentication, 2-tab workflow, multi-repo management)
+               (hierarchical authentication, 3-tab workflow, multi-repo management)
  License     : MIT License
  -----------------------------------------------------------------------------
 */
@@ -17,7 +17,9 @@
   let generatedRemoteKeyPath = null;
   let userEditedRemoteAuth = false;
 
-  let activeTab = 'sync'; // 'sync' | 'add'
+  let activeTab = 'sync'; // 'sync' | 'branches' | 'add'
+  let remoteSectionOpen = false;
+  let remoteSectionManual = false;
   let remoteProto = 'none'; // 'none' | 'https' | 'ssh'
   let remoteMethod = 'token'; // 'token' | 'user_pass' | 'key'
   let cloneProto = 'none'; // 'none' | 'https' | 'ssh'
@@ -90,24 +92,33 @@
   // ---------------------------------------------------------------------------
 
   function switchTab(tabId) {
-    activeTab = (tabId === 'add') ? 'add' : 'sync';
+    activeTab = ['sync', 'branches', 'add'].includes(tabId) ? tabId : 'sync';
 
-    const tabSync = byId('wg-tab-sync');
-    const tabAdd = byId('wg-tab-add');
-    const btnSync = byId('wg-tab-btn-sync');
-    const btnAdd = byId('wg-tab-btn-add');
+    ['sync', 'branches', 'add'].forEach((id) => {
+      const panel = byId('wg-tab-' + id);
+      const btn = byId('wg-tab-btn-' + id);
+      if (panel) panel.style.display = (activeTab === id) ? 'block' : 'none';
+      if (btn) btn.classList.toggle('active', activeTab === id);
+    });
+  }
 
-    if (tabSync) tabSync.style.display = (activeTab === 'sync') ? 'block' : 'none';
-    if (tabAdd) tabAdd.style.display = (activeTab === 'add') ? 'block' : 'none';
-
-    if (btnSync) {
-      if (activeTab === 'sync') btnSync.classList.add('active');
-      else btnSync.classList.remove('active');
+  function setRemoteSectionOpen(isOpen) {
+    remoteSectionOpen = !!isOpen;
+    const body = byId('wg-remote-body');
+    const chevron = byId('wg-remote-chevron');
+    const header = byId('wg-remote-header');
+    if (body) body.style.display = remoteSectionOpen ? 'block' : 'none';
+    if (chevron) {
+      chevron.classList.toggle('fa-chevron-down', remoteSectionOpen);
+      chevron.classList.toggle('fa-chevron-right', !remoteSectionOpen);
     }
-    if (btnAdd) {
-      if (activeTab === 'add') btnAdd.classList.add('active');
-      else btnAdd.classList.remove('active');
-    }
+    if (header) header.setAttribute('aria-expanded', remoteSectionOpen ? 'true' : 'false');
+  }
+
+  function toggleRemoteSection(forceState) {
+    remoteSectionManual = true;
+    const next = (typeof forceState === 'boolean') ? forceState : !remoteSectionOpen;
+    setRemoteSectionOpen(next);
   }
 
   // ---------------------------------------------------------------------------
@@ -503,6 +514,10 @@
     const unlinkBtn = byId('wg-unlink-btn');
     if (unlinkBtn) {
       unlinkBtn.style.display = hasRemote ? 'inline-block' : 'none';
+    }
+
+    if (!remoteSectionManual) {
+      setRemoteSectionOpen(!hasRemote);
     }
 
     // Sync Action Buttons
@@ -963,6 +978,7 @@
     generatedCloneKeyPath = null;
     generatedRemoteKeyPath = null;
     userEditedRemoteAuth = false;
+    remoteSectionManual = false;
 
     // Reset inputs
     ['wg-url', 'wg-branch', 'wg-clone-url', 'wg-clone-branch', 'wg-clone-name', 'wg-create-repo-name', 'wg-create-repo-url',
@@ -1012,6 +1028,7 @@
     open: open,
     close: close,
     switchTab: switchTab,
+    toggleRemoteSection: toggleRemoteSection,
     setRemoteProto: function(p) { setRemoteProto(p, true); },
     setRemoteMethod: function(m) { setRemoteMethod(m, true); },
     setCloneProto: setCloneProto,
