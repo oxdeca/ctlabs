@@ -128,7 +128,7 @@ topology:
             type : host
             gw   : 192.168.30.1
             nics :
-              eth1: 192.168.30.13/24
+              eth1: 192.168.30.18/24
             vols : ['/media/volumes/net04/nb1/backup/:/backup/:Z,rw']
             dnat :
               - [8081, 443]
@@ -140,7 +140,7 @@ topology:
             dnat :
               - [8082, 443]
             urls:
-              guacamole: https://${ctlabs_host}:8082/guacamole
+              guacamole: https://${ctlabs_host}:8082
           db1:
             type : host
             gw   : 192.168.50.1
