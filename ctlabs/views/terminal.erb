@@ -388,9 +388,13 @@
       text-decoration: none;
       user-select: none;
     }
-    .open-node-item:hover {
+    .open-node-item:hover,
+    .open-node-item.highlighted {
       background: #334155;
       color: #f8fafc;
+    }
+    .open-node-item.highlighted {
+      outline: 1px solid #38bdf8;
     }
     .open-node-item.current {
       background: rgba(56, 189, 248, 0.12);
@@ -3507,6 +3511,21 @@
 
       let availableNodesCache = null;
       let isLoadingNodes = false;
+      let openNodeActiveIdx = -1;
+
+      function highlightOpenNodeItem(idx) {
+        if (!openNodeList) return;
+        const items = Array.from(openNodeList.querySelectorAll('.open-node-item'));
+        items.forEach(el => el.classList.remove('highlighted'));
+        if (items.length === 0) {
+          openNodeActiveIdx = -1;
+          return;
+        }
+        openNodeActiveIdx = ((idx % items.length) + items.length) % items.length;
+        const activeEl = items[openNodeActiveIdx];
+        activeEl.classList.add('highlighted');
+        activeEl.scrollIntoView({ block: 'nearest' });
+      }
 
       function launchNodeTerminal(targetNodeName) {
         if (typeof window.manageTerminal === 'function') {
@@ -3612,6 +3631,7 @@
 
           openNodeList.appendChild(item);
         });
+        highlightOpenNodeItem(0);
       }
 
       async function fetchAvailableNodes(force = false) {
@@ -3664,9 +3684,17 @@
           openNodeFilter.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
               openNodeMenu.style.display = 'none';
+            } else if (e.key === 'ArrowDown') {
+              e.preventDefault();
+              highlightOpenNodeItem(openNodeActiveIdx + 1);
+            } else if (e.key === 'ArrowUp') {
+              e.preventDefault();
+              highlightOpenNodeItem(openNodeActiveIdx - 1);
             } else if (e.key === 'Enter') {
-              const firstItem = openNodeList.querySelector('.open-node-item');
-              if (firstItem) firstItem.click();
+              e.preventDefault();
+              const items = openNodeList ? Array.from(openNodeList.querySelectorAll('.open-node-item')) : [];
+              const target = (openNodeActiveIdx >= 0 && items[openNodeActiveIdx]) ? items[openNodeActiveIdx] : items[0];
+              if (target) target.click();
             }
           });
         }
