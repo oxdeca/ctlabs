@@ -625,7 +625,7 @@ PY
   def self.git_diff(hash, dir = nil, container: nil)
     base = resolve_ansible_dir(dir)
     clean_hash = hash.to_s.strip
-    return { ok: false, success: false, error: 'Invalid commit hash' } unless clean_hash =~ /\A[a-f0-9]{4,40}\z/i
+    return { ok: false, success: false, error: 'Invalid commit hash' } unless clean_hash =~ /\A[a-f0-9]{4,64}\z/i
 
     stat_res = run_git_in_dir(base, 'show', '--stat', '--oneline', clean_hash, container: container)
     patch_res = run_git_in_dir(base, 'show', '-p', clean_hash, container: container)

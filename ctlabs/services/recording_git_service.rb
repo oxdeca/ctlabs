@@ -264,7 +264,7 @@ class RecordingGitService
     return { ok: false, error: 'git not available' } unless ensure_repo!
 
     clean_hash = hash.to_s.strip
-    return { ok: false, error: 'invalid hash' } unless clean_hash =~ /\A[a-f0-9]{4,40}\z/i
+    return { ok: false, error: 'invalid hash' } unless clean_hash =~ /\A[a-f0-9]{4,64}\z/i
 
     stat_args = ['show', '--stat', '--oneline', clean_hash]
     patch_args = ['show', '-p', clean_hash]
@@ -290,7 +290,7 @@ class RecordingGitService
     return { ok: false, error: 'git not available' } unless ensure_repo!
 
     clean_hash = hash.to_s.strip
-    return { ok: false, error: 'invalid hash' } unless clean_hash =~ /\A[a-f0-9]{4,40}\z/i
+    return { ok: false, error: 'invalid hash' } unless clean_hash =~ /\A[a-f0-9]{4,64}\z/i
 
     rel = resolve_relative_target(slug: slug, path: path)
     return { ok: false, error: 'invalid path' } unless rel && rel != '.'
@@ -309,7 +309,7 @@ class RecordingGitService
     return { ok: false, error: 'git not available' } unless ensure_repo!
 
     clean_hash = hash.to_s.strip
-    return { ok: false, error: 'invalid hash' } unless clean_hash =~ /\A[a-f0-9]{4,40}\z/i
+    return { ok: false, error: 'invalid hash' } unless clean_hash =~ /\A[a-f0-9]{4,64}\z/i
 
     rel = resolve_relative_target(slug: slug, path: path)
     return { ok: false, error: 'invalid path' } unless rel
