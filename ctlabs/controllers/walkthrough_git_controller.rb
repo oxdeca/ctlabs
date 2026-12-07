@@ -232,6 +232,52 @@ class WalkthroughGitController < BaseController
     walkthrough_git_respond({ ok: false, error: e.message }, error_status: 500)
   end
 
+  get '/walkthroughs/:slug/git/branches' do
+    walkthrough_git_respond(WalkthroughGitService.list_branches(params[:slug]))
+  rescue StandardError => e
+    walkthrough_git_respond({ ok: false, error: e.message }, error_status: 500)
+  end
+
+  post '/walkthroughs/:slug/git/checkout' do
+    data = walkthrough_git_params
+    result = WalkthroughGitService.checkout_branch(
+      params[:slug],
+      branch: data['branch'] || data[:branch],
+      create: %w[1 true yes].include?((data['create'] || data[:create]).to_s.downcase)
+    )
+    walkthrough_git_respond(result)
+  rescue StandardError => e
+    walkthrough_git_respond({ ok: false, error: e.message }, error_status: 500)
+  end
+
+  post '/walkthroughs/:slug/git/merge' do
+    data = walkthrough_git_params
+    result = WalkthroughGitService.merge_branch(
+      params[:slug],
+      source_branch: data['branch'] || data[:branch] || data['source_branch'] || data[:source_branch]
+    )
+    walkthrough_git_respond(result)
+  rescue StandardError => e
+    walkthrough_git_respond({ ok: false, error: e.message }, error_status: 500)
+  end
+
+  post '/walkthroughs/:slug/git/merge/abort' do
+    walkthrough_git_respond(WalkthroughGitService.abort_merge(params[:slug]))
+  rescue StandardError => e
+    walkthrough_git_respond({ ok: false, error: e.message }, error_status: 500)
+  end
+
+  post '/walkthroughs/:slug/git/branch/delete' do
+    data = walkthrough_git_params
+    result = WalkthroughGitService.delete_branch(
+      params[:slug],
+      branch: data['branch'] || data[:branch]
+    )
+    walkthrough_git_respond(result)
+  rescue StandardError => e
+    walkthrough_git_respond({ ok: false, error: e.message }, error_status: 500)
+  end
+
   post '/walkthroughs/:slug/git/unlink' do
     walkthrough_git_respond(WalkthroughGitService.unlink(params[:slug]))
   rescue StandardError => e

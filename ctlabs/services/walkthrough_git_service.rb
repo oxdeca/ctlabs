@@ -397,9 +397,14 @@ class WalkthroughGitService
       end
     end
     changes = porcelain_changes(rslug)
+    branches_res = run_repo(rslug, 'branch', '--format=%(refname:short)')
+    branches = branches_res[:ok] ? branches_res[:out].lines.map(&:strip).reject(&:empty?) : []
+    merge_in_progress = File.exist?(File.join(git_dir(rslug), 'MERGE_HEAD'))
 
     base.merge(
       branch: branch,
+      branches: branches,
+      merge_in_progress: merge_in_progress,
       remote: redact_url(remote_url(rslug)),
       clean: changes.empty?,
       changes: changes,
@@ -761,6 +766,125 @@ class WalkthroughGitService
         hash: h,
         output: "Committed #{h ? h[0, 7] : ''}: #{msg}"
       }
+    end
+  rescue StandardError => e
+    failure(e.message)
+  end
+
+  def self.list_branches(slug_or_repo = nil)
+    rslug = resolve_repo_slug(slug_or_repo)
+    return failure('Git is not installed on the server') unless git_available?
+    return failure('Repository not initialized') unless ensure_repo!(rslug)
+
+    res = run_repo(rslug, 'branch', '--format=%(refname:short)')
+    branches = res[:ok] ? res[:out].lines.map(&:strip).reject(&:empty?) : []
+    { ok: true, repo: rslug, branch: current_branch(rslug), branches: branches }
+  rescue StandardError => e
+    failure(e.message)
+  end
+
+  def self.checkout_branch(slug_or_repo = nil, branch:, create: false)
+    rslug = resolve_repo_slug(slug_or_repo)
+    clean_branch = branch.to_s.strip
+    return failure('Branch name is required') if clean_branch.empty?
+    return failure('Invalid branch name') unless valid_branch?(clean_branch)
+    return failure('Git is not installed on the server') unless git_available?
+
+    @mutex.synchronize do
+      return failure('Repository not initialized') unless ensure_repo_locked!(rslug)
+      changes = porcelain_changes(rslug)
+      unless changes.empty?
+        return failure('Working tree has uncommitted changes. Commit or discard changes before switching branches.')
+      end
+
+      if create
+        exists = run_repo(rslug, 'show-ref', '--verify', '--quiet', "refs/heads/#{clean_branch}")
+        return failure("Branch '#{clean_branch}' already exists") if exists[:ok]
+        res = run_repo(rslug, 'checkout', '-b', clean_branch)
+      else
+        res = run_repo(rslug, 'checkout', clean_branch)
+      end
+
+      return failure(res[:err].empty? ? res[:out] : res[:err]) unless res[:ok]
+      out = [res[:out], res[:err]].reject(&:empty?).join("\n")
+      {
+        ok: true,
+        repo: rslug,
+        branch: current_branch(rslug),
+        output: out.empty? ? "Switched to branch '#{clean_branch}'" : out
+      }
+    end
+  rescue StandardError => e
+    failure(e.message)
+  end
+
+  def self.merge_branch(slug_or_repo = nil, source_branch:)
+    rslug = resolve_repo_slug(slug_or_repo)
+    clean_src = source_branch.to_s.strip
+    return failure('Source branch is required') if clean_src.empty?
+    return failure('Invalid branch name') unless valid_branch?(clean_src)
+    return failure('Git is not installed on the server') unless git_available?
+
+    @mutex.synchronize do
+      return failure('Repository not initialized') unless ensure_repo_locked!(rslug)
+      cur = current_branch(rslug)
+      return failure('Cannot merge a branch into itself') if cur && cur == clean_src
+      changes = porcelain_changes(rslug)
+      unless changes.empty?
+        return failure('Working tree has uncommitted changes. Commit or discard changes before merging.')
+      end
+
+      res = run_repo(rslug, 'merge', '--no-edit', clean_src)
+      combined = [res[:out], res[:err]].reject(&:empty?).join("\n")
+      if res[:ok]
+        return {
+          ok: true,
+          repo: rslug,
+          branch: current_branch(rslug),
+          output: combined.empty? ? "Merged '#{clean_src}' into '#{cur}'" : combined
+        }
+      end
+
+      conflict = combined.include?('CONFLICT') || File.exist?(File.join(git_dir(rslug), 'MERGE_HEAD'))
+      {
+        ok: false,
+        conflict: conflict,
+        error: conflict ? "Merge conflict while merging '#{clean_src}'. Resolve conflicts or abort the merge." : (combined.empty? ? 'Merge failed' : combined),
+        output: combined
+      }
+    end
+  rescue StandardError => e
+    failure(e.message)
+  end
+
+  def self.abort_merge(slug_or_repo = nil)
+    rslug = resolve_repo_slug(slug_or_repo)
+    return failure('Git is not installed on the server') unless git_available?
+
+    @mutex.synchronize do
+      return failure('Repository not initialized') unless ensure_repo_locked!(rslug)
+      res = run_repo(rslug, 'merge', '--abort')
+      return failure(res[:err].empty? ? res[:out] : res[:err]) unless res[:ok]
+      { ok: true, repo: rslug, branch: current_branch(rslug), output: 'Merge aborted.' }
+    end
+  rescue StandardError => e
+    failure(e.message)
+  end
+
+  def self.delete_branch(slug_or_repo = nil, branch:)
+    rslug = resolve_repo_slug(slug_or_repo)
+    clean_branch = branch.to_s.strip
+    return failure('Branch name is required') if clean_branch.empty?
+    return failure('Invalid branch name') unless valid_branch?(clean_branch)
+    return failure('Git is not installed on the server') unless git_available?
+
+    @mutex.synchronize do
+      return failure('Repository not initialized') unless ensure_repo_locked!(rslug)
+      cur = current_branch(rslug)
+      return failure('Cannot delete the currently active branch') if cur && cur == clean_branch
+      res = run_repo(rslug, 'branch', '-d', clean_branch)
+      return failure(res[:err].empty? ? res[:out] : res[:err]) unless res[:ok]
+      { ok: true, repo: rslug, output: res[:out].empty? ? "Deleted branch '#{clean_branch}'" : res[:out] }
     end
   rescue StandardError => e
     failure(e.message)

@@ -418,6 +418,72 @@
       branchInput.value = status.branch;
     }
 
+    // Branches & Merge card population
+    const branches = Array.isArray(status.branches) ? status.branches : [];
+    const curBranch = status.branch || '';
+    const branchSel = byId('wg-branch-select');
+    const mergeSel = byId('wg-merge-select');
+    const mergeTargetLbl = byId('wg-merge-target-label');
+    const mergeBtn = byId('wg-merge-btn');
+    const mergeAbortBtn = byId('wg-merge-abort-btn');
+    const branchDelBtn = byId('wg-branch-del-btn');
+
+    if (branchSel) {
+      if (!branchSel.dataset.delSyncBound) {
+        branchSel.dataset.delSyncBound = '1';
+        branchSel.addEventListener('change', () => {
+          const delBtn = byId('wg-branch-del-btn');
+          const activeB = (currentStatus && currentStatus.branch) || '';
+          if (delBtn) delBtn.disabled = busy || !branchSel.value || branchSel.value === activeB;
+        });
+      }
+      branchSel.innerHTML = '';
+      if (branches.length === 0) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = curBranch || '(no branches)';
+        branchSel.appendChild(opt);
+      } else {
+        branches.forEach((b) => {
+          const opt = document.createElement('option');
+          opt.value = b;
+          opt.textContent = b === curBranch ? (b + ' (current)') : b;
+          if (b === curBranch) opt.selected = true;
+          branchSel.appendChild(opt);
+        });
+      }
+    }
+    if (branchDelBtn) {
+      branchDelBtn.disabled = busy || !branchSel || !branchSel.value || branchSel.value === curBranch;
+    }
+    if (mergeTargetLbl) {
+      mergeTargetLbl.textContent = curBranch || '-';
+    }
+    const otherBranches = branches.filter((b) => b !== curBranch);
+    if (mergeSel) {
+      mergeSel.innerHTML = '';
+      if (otherBranches.length === 0) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = '(no other branches)';
+        mergeSel.appendChild(opt);
+      } else {
+        otherBranches.forEach((b) => {
+          const opt = document.createElement('option');
+          opt.value = b;
+          opt.textContent = b;
+          mergeSel.appendChild(opt);
+        });
+      }
+    }
+    if (mergeBtn) {
+      mergeBtn.disabled = busy || otherBranches.length === 0 || !!status.merge_in_progress;
+      mergeBtn.style.opacity = mergeBtn.disabled ? '0.45' : '';
+    }
+    if (mergeAbortBtn) {
+      mergeAbortBtn.style.display = status.merge_in_progress ? 'inline-block' : 'none';
+    }
+
     // Remote link status badge & unlink button
     const savedBadge = byId('wg-remote-saved-badge');
     if (savedBadge) {
@@ -701,6 +767,78 @@
     }
   }
 
+  async function checkoutBranch() {
+    const sel = byId('wg-branch-select');
+    const targetBranch = sel ? sel.value : '';
+    if (!targetBranch) {
+      showLog('Select a branch to switch to.', true);
+      return;
+    }
+    if (currentStatus && currentStatus.branch === targetBranch) {
+      showLog("Already on branch '" + targetBranch + "'.", false);
+      return;
+    }
+    const res = await simpleAction('checkout', 'Switch branch', { branch: targetBranch, create: false });
+    if (res && res.ok) {
+      window.location.reload();
+    } else {
+      await refresh();
+    }
+  }
+
+  async function createBranch() {
+    const name = window.prompt('New branch name:', '');
+    if (name === null) return;
+    const clean = name.trim();
+    if (!clean) return;
+    const res = await simpleAction('checkout', 'Create branch', { branch: clean, create: true });
+    if (res && res.ok) {
+      window.location.reload();
+    } else {
+      await refresh();
+    }
+  }
+
+  async function deleteBranch() {
+    const sel = byId('wg-branch-select');
+    const targetBranch = sel ? sel.value : '';
+    if (!targetBranch) return;
+    if (currentStatus && currentStatus.branch === targetBranch) {
+      showLog('Cannot delete the currently active branch.', true);
+      return;
+    }
+    if (!window.confirm("Delete merged branch '" + targetBranch + "'?")) return;
+    const res = await simpleAction('branch/delete', 'Delete branch', { branch: targetBranch });
+    if (res && res.ok) {
+      await refresh();
+    }
+  }
+
+  async function mergeBranch() {
+    const sel = byId('wg-merge-select');
+    const srcBranch = sel ? sel.value : '';
+    if (!srcBranch) {
+      showLog('Select a source branch to merge.', true);
+      return;
+    }
+    const cur = (currentStatus && currentStatus.branch) || 'current branch';
+    if (!window.confirm("Merge '" + srcBranch + "' into '" + cur + "'?")) return;
+    const res = await simpleAction('merge', 'Merge branch', { branch: srcBranch });
+    if (res && res.ok) {
+      window.location.reload();
+    } else {
+      await refresh();
+    }
+  }
+
+  async function abortMerge() {
+    if (!window.confirm('Abort the in-progress merge?')) return;
+    const res = await simpleAction('merge/abort', 'Abort merge', {});
+    if (res && res.ok) {
+      await refresh();
+    }
+  }
+
   async function doFetch() {
     const result = await simpleAction('fetch', 'Fetch');
     if (result && result.ok) await refresh();
@@ -884,6 +1022,11 @@
     renameRepo: renameRepo,
     deleteRepo: deleteRepo,
     saveRemote: saveRemote,
+    checkoutBranch: checkoutBranch,
+    createBranch: createBranch,
+    deleteBranch: deleteBranch,
+    mergeBranch: mergeBranch,
+    abortMerge: abortMerge,
     fetch: doFetch,
     pull: doPull,
     push: doPush,

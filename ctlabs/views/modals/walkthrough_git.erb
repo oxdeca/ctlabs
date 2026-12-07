@@ -166,6 +166,45 @@
           </div>
         </div>
 
+        <!-- 1b. Branches & Merge Card -->
+        <div id="wg-branches-card" style="background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 12px 14px; margin-bottom: 14px;">
+          <div style="font-weight: 600; color: #f8fafc; font-size: 0.9em; margin-bottom: 10px; display: flex; align-items: center; gap: 6px;">
+            <i class="fas fa-code-branch" style="color: #14b8a6;"></i> Branches &amp; Merge
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px;">
+            <!-- Switch / Create Branch -->
+            <div>
+              <label for="wg-branch-select" style="display: block; color: #94a3b8; font-size: 0.74em; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 4px;">Switch / Manage Branch</label>
+              <div style="display: flex; gap: 6px; align-items: center;">
+                <select id="wg-branch-select" style="flex: 1; min-width: 0; background: #1e293b; border: 1px solid #475569; color: #f8fafc; padding: 6px 8px; border-radius: 4px; font-size: 0.83em; font-family: ui-monospace, monospace;"></select>
+                <button type="button" id="wg-branch-switch-btn" onclick="WalkthroughGit.checkoutBranch()" class="w3-button w3-round" style="background: #0284c7; color: #ffffff; font-size: 0.8em; padding: 6px 10px; font-weight: 600;" title="Checkout selected branch">
+                  Switch
+                </button>
+                <button type="button" id="wg-branch-new-btn" onclick="WalkthroughGit.createBranch()" class="w3-button w3-round" style="background: #10b981; color: #0f172a; font-size: 0.8em; padding: 6px 10px; font-weight: 700;" title="Create and checkout a new branch">
+                  <i class="fas fa-plus"></i> New
+                </button>
+                <button type="button" id="wg-branch-del-btn" onclick="WalkthroughGit.deleteBranch()" class="w3-button w3-round" style="background: #7f1d1d; color: #fecaca; font-size: 0.8em; padding: 6px 9px; font-weight: 600;" title="Delete selected merged branch">
+                  <i class="fas fa-trash-alt"></i>
+                </button>
+              </div>
+            </div>
+
+            <!-- Merge Branch -->
+            <div>
+              <label for="wg-merge-select" style="display: block; color: #94a3b8; font-size: 0.74em; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 4px;">Merge Into <span id="wg-merge-target-label" style="color: #38bdf8;">-</span></label>
+              <div style="display: flex; gap: 6px; align-items: center;">
+                <select id="wg-merge-select" style="flex: 1; min-width: 0; background: #1e293b; border: 1px solid #475569; color: #f8fafc; padding: 6px 8px; border-radius: 4px; font-size: 0.83em; font-family: ui-monospace, monospace;"></select>
+                <button type="button" id="wg-merge-btn" onclick="WalkthroughGit.mergeBranch()" class="w3-button w3-round" style="background: #a855f7; color: #ffffff; font-size: 0.8em; padding: 6px 12px; font-weight: 600;" title="Merge selected branch into current branch">
+                  <i class="fas fa-code-branch"></i> Merge
+                </button>
+                <button type="button" id="wg-merge-abort-btn" onclick="WalkthroughGit.abortMerge()" class="w3-button w3-round" style="background: #b91c1c; color: #ffffff; font-size: 0.8em; padding: 6px 10px; font-weight: 600; display: none;" title="Abort in-progress merge">
+                  Abort
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- 2. Remote Connection & Structured Authentication -->
         <div style="background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 12px 14px; margin-bottom: 14px;">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
