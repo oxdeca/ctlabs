@@ -97,9 +97,9 @@ grep -cw vmx /proc/cpuinfo || grep -cw svm /proc/cpuinfo
 ```
 
 **Recommended Specifications:**
-* **vCPUs:** 2 or more
+* **vCPUs:** 2 or more (4+ recommended)
 * **Memory:** 4 GB RAM minimum (8 GB+ recommended for labs with multiple QEMU VMs)
-* **Storage:** 20 GB+ free disk space
+* **Storage:** 20 GB+ free disk space (30 GB+ recommended)
 
 #### Example: Spinning up a Google Cloud (GCP) Spot VM
 

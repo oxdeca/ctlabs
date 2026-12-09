@@ -2832,15 +2832,27 @@ class RecordingService
       end
     end
 
-    # Auto-adopt any files sitting in DIR/<slug> that aren't listed in recording_ids, folders, or unintegrated_ids
+    # Auto-adopt any files sitting in DIR/<slug> that aren't listed in recording_ids, folders, or unintegrated_ids,
+    # and re-attach any orphaned folders (present in folders{} but missing from both recording_ids and unintegrated_ids).
     data.each do |slug, entry|
+      changed = false
+      folder_ids = entry['folders'].is_a?(Hash) ? entry['folders'].keys.map(&:to_s) : []
+      placed_ids = (Array(entry['recording_ids']) + Array(entry['unintegrated_ids'])).map(&:to_s)
+      orphaned_folders = folder_ids - placed_ids
+      if orphaned_folders.any?
+        entry['recording_ids'] = (Array(entry['recording_ids']).map(&:to_s) + orphaned_folders).uniq
+        changed = true
+      end
+
       disk_ids = all_disk_files(slug).map { |f| step_id_from_path(f) }
       known = (Array(entry['recording_ids']) + folder_child_ids(entry) + Array(entry['unintegrated_ids'])).map(&:to_s)
       unclaimed = disk_ids - known
       if unclaimed.any?
         entry['unintegrated_ids'] = (Array(entry['unintegrated_ids']).map(&:to_s) + unclaimed).uniq
-        save_walkthrough(slug, entry)
+        changed = true
       end
+
+      save_walkthrough(slug, entry) if changed
     end
 
     # Fallback if no sets exist
