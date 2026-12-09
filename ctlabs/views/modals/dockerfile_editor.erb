@@ -54,13 +54,13 @@
       <div id="build-image-result" class="w3-panel w3-round" style="display:none; font-size: 0.9em; padding: 8px; margin-top: 15px;"></div>
     </div>
     
-    <footer class="w3-container w3-padding" style="border-top: 1px solid #334155; background-color: #0f172a; border-radius: 0 0 12px 12px; display: flex; justify-content: space-between; align-items: center; flex-shrink: 0;">
+    <footer class="w3-padding" style="border-top: 1px solid #334155; background-color: #0f172a; border-radius: 0 0 12px 12px; display: flex; justify-content: space-between; align-items: center; flex-shrink: 0;">
       <div>
         <button type="button" id="build-delete-file-btn" onclick="window.deleteActiveBuildFile()" class="w3-button w3-red w3-round w3-small" style="display: none;"><i class="fas fa-trash"></i> Delete File</button>
       </div>
-      <div>
+      <div style="margin-left: auto; display: flex; align-items: center; gap: 6px;">
         <button type="button" onclick="document.getElementById('dockerfile-editor').style.display='none'" class="w3-button w3-round w3-small" style="background-color: #475569;">Cancel</button>
-        <button type="button" onclick="window.saveDockerConfig()" class="w3-button w3-blue w3-round w3-small" style="margin-right: 8px;"><i class="fas fa-save"></i> Save Context</button>
+        <button type="button" onclick="window.saveDockerConfig()" class="w3-button w3-blue w3-round w3-small"><i class="fas fa-save"></i> Save Context</button>
         <button type="button" onclick="window.triggerImageBuild(event)" class="w3-button w3-orange w3-round w3-small"><i class="fas fa-hammer"></i> Build Image</button>
       </div>
     </footer>

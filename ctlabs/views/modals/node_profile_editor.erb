@@ -33,73 +33,79 @@
 %>
 
 <div id="node-profile-editor" class="w3-modal" style="z-index: 9999;">
-  <div class="w3-modal-content w3-round-large w3-card-4" style="background-color: #1e293b; color: #f8fafc; max-width: 450px;">
+  <div class="w3-modal-content w3-round-large w3-card-4" style="background-color: #1e293b; color: #f8fafc; width: 90%; max-width: 850px;">
+
     <header class="w3-container w3-padding" style="border-bottom: 1px solid #334155; background-color: #0f172a; border-radius: 12px 12px 0 0;">
       <span onclick="document.getElementById('node-profile-editor').style.display='none'" class="w3-button w3-display-topright w3-hover-red w3-round" style="color: #cbd5e1;">&times;</span>
-      <h4 style="margin: 0;"><i class="fas fa-box-open"></i> Add/Edit Profile</h4>
+      <h4 style="margin: 0;"><i class="fas fa-layer-group" style="color: #ec4899;"></i> Add / Edit Node Profile</h4>
     </header>
-    
-      <div class="w3-margin-bottom">
-        <label style="font-size: 0.85em; color: #94a3b8;">Type, Kind & Provider</label>
-        <div class="w3-row-padding" style="margin: 0 -8px;">
-          <div class="w3-col s4" style="padding: 0 8px;">
-            <select id="edit-img-type" class="w3-select w3-small w3-round w3-hover-text-light-green" style="background-color: #0f172a; color: #e2e8f0; border: 1px solid #475569; height: 32px;">
-              <option value="" disabled selected>Type...</option>
-              <option value="router">router</option>
-              <option value="switch">switch</option>
-              <option value="firewall">firewall</option>
-              <option value="host">host</option>
-              <option value="server">server</option>
-              <option value="controller">controller</option>
-              <option value="gateway">gateway</option>
-            </select>
-          </div>
-          <div class="w3-col s4" style="padding: 0 8px;">
-            <input type="text" id="edit-img-kind" class="w3-input w3-small w3-round w3-hover-text-light-green" placeholder="e.g. linux" style="background-color: #0f172a; color: #e2e8f0; border: 1px solid #475569; height: 32px;">
-          </div>
-          <div class="w3-col s4" style="padding: 0 8px;">
-            <select id="edit-img-provider" class="w3-select w3-small w3-round w3-hover-text-light-green" style="background-color: #0f172a; color: #e2e8f0; border: 1px solid #475569; height: 32px;">
-              <option value="local">local</option>
-              <option value="gcp">gcp</option>
-              <option value="aws">aws</option>
-              <option value="azure">azure</option>
-              <option value="external">external</option>
-            </select>
-          </div>
+
+    <div class="w3-container w3-padding">
+      <div class="w3-row-padding" style="margin: 0 -8px;">
+
+        <div class="w3-col m4 w3-margin-bottom">
+          <label>Node Type</label>
+          <select id="edit-img-type" class="w3-select w3-small w3-round w3-hover-text-light-green" style="background-color: #0f172a; color: #e2e8f0; border: 1px solid #475569; height: 32px;">
+            <option value="" disabled selected>-- Select Type --</option>
+            <option value="router">router</option>
+            <option value="switch">switch</option>
+            <option value="firewall">firewall</option>
+            <option value="host">host</option>
+            <option value="server">server</option>
+            <option value="controller">controller</option>
+            <option value="gateway">gateway</option>
+          </select>
         </div>
+
+        <div class="w3-col m4 w3-margin-bottom">
+          <label>Kind (Profile Name)</label>
+          <input type="text" id="edit-img-kind" class="w3-input w3-small w3-round w3-hover-text-light-green" placeholder="e.g. linux" style="background-color: #0f172a; color: #e2e8f0; border: 1px solid #475569; height: 32px;">
+        </div>
+
+        <div class="w3-col m4 w3-margin-bottom">
+          <label>Provider</label>
+          <select id="edit-img-provider" class="w3-select w3-small w3-round w3-hover-text-light-green" style="background-color: #0f172a; color: #e2e8f0; border: 1px solid #475569; height: 32px;">
+            <option value="local">local</option>
+            <option value="gcp">gcp</option>
+            <option value="aws">aws</option>
+            <option value="azure">azure</option>
+            <option value="external">external</option>
+          </select>
+        </div>
+
+        <div class="w3-col m12 w3-margin-bottom">
+          <label>Image Reference (ctlabs/*)</label>
+          <input type="text" id="edit-img-ref" list="edit-img-ref-list" class="w3-input w3-small w3-round w3-hover-text-light-green" placeholder="Double-click to browse or type image..." style="background-color: #0f172a; color: #e2e8f0; border: 1px solid #475569; height: 32px;">
+          <datalist id="edit-img-ref-list">
+            <% ctlabs_images.each do |img| %>
+              <option value="<%= img %>"><%= img %></option>
+            <% end %>
+          </datalist>
+        </div>
+
+        <div class="w3-col m12 w3-margin-bottom">
+          <label>Capabilities (caps) - Comma separated</label>
+          <input type="text" id="edit-img-caps" class="w3-input w3-small w3-round w3-hover-text-light-green" placeholder="SYS_PTRACE, IPC_LOCK" style="background-color: #0f172a; color: #e2e8f0; border: 1px solid #475569; height: 32px;">
+        </div>
+
+        <div class="w3-col m12 w3-margin-bottom">
+          <label>Environment Variables (env) - One per line</label>
+          <textarea id="edit-img-env" class="w3-input w3-small w3-round w3-hover-text-light-green slim-scroll" rows="3" placeholder="VAR=value" style="background-color: #0f172a; color: #e2e8f0; border: 1px solid #475569; font-family: monospace; resize: vertical;"></textarea>
+        </div>
+
+        <div class="w3-col m12 w3-margin-bottom">
+          <label>Extra Attributes (YAML formatting)</label>
+          <textarea id="edit-img-extras" class="w3-input w3-small w3-round w3-hover-text-light-green slim-scroll" rows="10" placeholder="ports: 18&#10;privileged: true" style="background-color: #0f172a; color: #e2e8f0; border: 1px solid #475569; font-family: monospace; min-height: 200px; resize: vertical;"></textarea>
+        </div>
+
       </div>
 
-      <div class="w3-margin-bottom">
-        <label style="font-size: 0.85em; color: #94a3b8;">Image Reference (ctlabs/*)</label>
-        <input type="text" id="edit-img-ref" list="edit-img-ref-list" class="w3-input w3-small w3-round w3-hover-text-light-green" placeholder="Double-click to browse or type image..." style="background-color: #0f172a; color: #e2e8f0; border: 1px solid #475569; height: 32px;">
-        <datalist id="edit-img-ref-list">
-          <% ctlabs_images.each do |img| %>
-            <option value="<%= img %>"><%= img %></option>
-          <% end %>
-        </datalist>
-      </div>
-
-      <div class="w3-margin-bottom">
-        <label style="font-size: 0.85em; color: #94a3b8;">Capabilities (caps) - Comma separated</label>
-        <input type="text" id="edit-img-caps" class="w3-input w3-small w3-round w3-hover-text-light-green" placeholder="SYS_PTRACE, IPC_LOCK" style="background-color: #0f172a; color: #e2e8f0; border: 1px solid #475569;">
-      </div>
-
-      <div class="w3-margin-bottom">
-        <label style="font-size: 0.85em; color: #94a3b8;">Environment Variables (env) - One per line</label>
-        <textarea id="edit-img-env" class="w3-input w3-small w3-round w3-hover-text-light-green slim-scroll" rows="2" placeholder="VAR=value" style="background-color: #0f172a; color: #e2e8f0; border: 1px solid #475569; font-family: monospace; resize: vertical;"></textarea>
-      </div>
-
-      <div class="w3-margin-bottom">
-        <label style="font-size: 0.85em; color: #94a3b8;">Extra Attributes (YAML formatting)</label>
-        <textarea id="edit-img-extras" class="w3-input w3-small w3-round w3-hover-text-light-green slim-scroll" rows="3" placeholder="ports: 18&#10;privileged: true" style="background-color: #0f172a; color: #e2e8f0; border: 1px solid #475569; font-family: monospace; resize: vertical;"></textarea>
-      </div>
-
-      <div id="node-profile-editor-result" class="w3-panel w3-round" style="display:none; font-size: 0.9em; padding: 8px;"></div>
+      <div id="node-profile-editor-result" class="w3-panel w3-round" style="display:none; font-size: 0.9em; padding: 8px; margin-top: 10px;"></div>
+    </div>
 
     <footer class="w3-container w3-padding" style="border-top: 1px solid #334155; background-color: #0f172a; border-radius: 0 0 12px 12px; text-align: right;">
       <button type="button" onclick="document.getElementById('node-profile-editor').style.display='none'" class="w3-button w3-round w3-small" style="background-color: #475569;">Cancel</button>
       <button type="button" onclick="window.saveImageConfig()" class="w3-button w3-green w3-round w3-small"><i class="fas fa-save"></i> Save</button>
     </footer>
-    </div>
   </div>
 </div>
