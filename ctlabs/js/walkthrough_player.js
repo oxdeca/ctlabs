@@ -1544,10 +1544,7 @@
             ${row('Modified', escapeInspectorHtml(modText))}
           </div>
         `;
-        return;
-      }
-
-      if (resolvedType === 'markdown') {
+      } else if (resolvedType === 'markdown') {
         videoInspectorBody.innerHTML = `
           ${headerBlock('MARKDOWN', 'rgba(56, 189, 248, 0.16)', '#38bdf8', 'rgba(56, 189, 248, 0.4)')}
           <div style="background: #0f172a; border: 1px solid #334155; border-radius: 6px; padding: 4px 12px;">
@@ -1562,10 +1559,7 @@
             ${row('Modified', escapeInspectorHtml(modText))}
           </div>
         `;
-        return;
-      }
-
-      if (resolvedType === 'cast') {
+      } else if (resolvedType === 'cast') {
         const dimsText = (info.cols && info.rows) ? `${info.cols} &times; ${info.rows}` : 'Unknown';
         const recText = info.recorded_at ? new Date(info.recorded_at).toLocaleString() : null;
         videoInspectorBody.innerHTML = `
@@ -1583,54 +1577,57 @@
             ${row('Modified', escapeInspectorHtml(modText))}
           </div>
         `;
-        return;
+      } else {
+        // Fallback resolution/duration from live <video> if currently loaded
+        let width = info.width;
+        let height = info.height;
+        let durLabel = info.duration_label || 'Unknown';
+        if (videoPlayer && activeId === id && videoPlayer.videoWidth > 0) {
+          if (!width) width = videoPlayer.videoWidth;
+          if (!height) height = videoPlayer.videoHeight;
+        }
+
+        const vcodec = info.video_codec || 'Unknown';
+        const isAv1 = vcodec === 'AV1';
+        const badgeBg = isAv1 ? 'rgba(245, 158, 11, 0.16)' : 'rgba(16, 185, 129, 0.16)';
+        const badgeColor = isAv1 ? '#fbbf24' : '#34d399';
+        const badgeBorder = isAv1 ? 'rgba(245, 158, 11, 0.4)' : 'rgba(16, 185, 129, 0.4)';
+
+        const resText = (width && height) ? `${width} &times; ${height}` : 'Unknown';
+        const fpsText = info.fps ? `${info.fps} fps` : 'Variable / N/A';
+        const audioParts = [];
+        if (info.audio_codec) audioParts.push(info.audio_codec);
+        if (info.audio_channels) audioParts.push(`${info.audio_channels} ch`);
+        if (info.audio_sample_rate) audioParts.push(`${Math.round(info.audio_sample_rate / 1000 * 10) / 10} kHz`);
+        const audioText = audioParts.length > 0 ? audioParts.join(' \u00B7 ') : 'No audio track';
+        const bitrateText = info.bitrate_kbps ? `${info.bitrate_kbps} kbps` : 'N/A';
+        const cuesText = info.has_cues === true ? 'Yes (Cues present)' : (info.has_cues === false ? 'No' : 'N/A');
+
+        videoInspectorBody.innerHTML = `
+          ${headerBlock(vcodec, badgeBg, badgeColor, badgeBorder)}
+          <div style="background: #0f172a; border: 1px solid #334155; border-radius: 6px; padding: 4px 12px;">
+            ${row('Status', escapeInspectorHtml(statusLabel))}
+            ${row('Video Codec', `${escapeInspectorHtml(vcodec)}${info.video_codec_id ? ` <span style="color:#64748b;font-family:ui-monospace,monospace;font-size:0.85em;">(${escapeInspectorHtml(info.video_codec_id)})</span>` : ''}`)}
+            ${row('Audio Track', escapeInspectorHtml(audioText))}
+            ${row('Resolution', resText)}
+            ${row('Frame Rate', escapeInspectorHtml(fpsText))}
+            ${row('Duration', escapeInspectorHtml(durLabel))}
+            ${row('Avg Bitrate', escapeInspectorHtml(bitrateText))}
+            ${row('File Size', escapeInspectorHtml(info.size_label || 'N/A'))}
+            ${row('Container', `${escapeInspectorHtml(info.container || 'N/A')} &middot; Seekable: ${escapeInspectorHtml(cuesText)}`)}
+            ${info.muxing_app || info.writing_app ? row('Muxer', `<span style="font-family:ui-monospace,monospace;font-size:0.85em;">${escapeInspectorHtml(info.writing_app || info.muxing_app)}</span>`) : ''}
+            ${row('Modified', escapeInspectorHtml(modText))}
+          </div>
+          ${info.hw_decode_note ? `
+            <div style="margin-top: 12px; padding: 9px 11px; border-radius: 6px; background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.25); color: #bae6fd; font-size: 0.83em; line-height: 1.4;">
+              <i class="fas fa-microchip" style="color: #38bdf8; margin-right: 6px;"></i>${escapeInspectorHtml(info.hw_decode_note)}
+            </div>` : ''}
+        `;
       }
 
-      // Fallback resolution/duration from live <video> if currently loaded
-      let width = info.width;
-      let height = info.height;
-      let durLabel = info.duration_label || 'Unknown';
-      if (videoPlayer && activeId === id && videoPlayer.videoWidth > 0) {
-        if (!width) width = videoPlayer.videoWidth;
-        if (!height) height = videoPlayer.videoHeight;
+      if (typeof appendInspectorTagsSection === 'function') {
+        appendInspectorTagsSection(targetBtn);
       }
-
-      const vcodec = info.video_codec || 'Unknown';
-      const isAv1 = vcodec === 'AV1';
-      const badgeBg = isAv1 ? 'rgba(245, 158, 11, 0.16)' : 'rgba(16, 185, 129, 0.16)';
-      const badgeColor = isAv1 ? '#fbbf24' : '#34d399';
-      const badgeBorder = isAv1 ? 'rgba(245, 158, 11, 0.4)' : 'rgba(16, 185, 129, 0.4)';
-
-      const resText = (width && height) ? `${width} &times; ${height}` : 'Unknown';
-      const fpsText = info.fps ? `${info.fps} fps` : 'Variable / N/A';
-      const audioParts = [];
-      if (info.audio_codec) audioParts.push(info.audio_codec);
-      if (info.audio_channels) audioParts.push(`${info.audio_channels} ch`);
-      if (info.audio_sample_rate) audioParts.push(`${Math.round(info.audio_sample_rate / 1000 * 10) / 10} kHz`);
-      const audioText = audioParts.length > 0 ? audioParts.join(' \u00B7 ') : 'No audio track';
-      const bitrateText = info.bitrate_kbps ? `${info.bitrate_kbps} kbps` : 'N/A';
-      const cuesText = info.has_cues === true ? 'Yes (Cues present)' : (info.has_cues === false ? 'No' : 'N/A');
-
-      videoInspectorBody.innerHTML = `
-        ${headerBlock(vcodec, badgeBg, badgeColor, badgeBorder)}
-        <div style="background: #0f172a; border: 1px solid #334155; border-radius: 6px; padding: 4px 12px;">
-          ${row('Status', escapeInspectorHtml(statusLabel))}
-          ${row('Video Codec', `${escapeInspectorHtml(vcodec)}${info.video_codec_id ? ` <span style="color:#64748b;font-family:ui-monospace,monospace;font-size:0.85em;">(${escapeInspectorHtml(info.video_codec_id)})</span>` : ''}`)}
-          ${row('Audio Track', escapeInspectorHtml(audioText))}
-          ${row('Resolution', resText)}
-          ${row('Frame Rate', escapeInspectorHtml(fpsText))}
-          ${row('Duration', escapeInspectorHtml(durLabel))}
-          ${row('Avg Bitrate', escapeInspectorHtml(bitrateText))}
-          ${row('File Size', escapeInspectorHtml(info.size_label || 'N/A'))}
-          ${row('Container', `${escapeInspectorHtml(info.container || 'N/A')} &middot; Seekable: ${escapeInspectorHtml(cuesText)}`)}
-          ${info.muxing_app || info.writing_app ? row('Muxer', `<span style="font-family:ui-monospace,monospace;font-size:0.85em;">${escapeInspectorHtml(info.writing_app || info.muxing_app)}</span>`) : ''}
-          ${row('Modified', escapeInspectorHtml(modText))}
-        </div>
-        ${info.hw_decode_note ? `
-          <div style="margin-top: 12px; padding: 9px 11px; border-radius: 6px; background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.25); color: #bae6fd; font-size: 0.83em; line-height: 1.4;">
-            <i class="fas fa-microchip" style="color: #38bdf8; margin-right: 6px;"></i>${escapeInspectorHtml(info.hw_decode_note)}
-          </div>` : ''}
-      `;
     } catch (err) {
       videoInspectorBody.innerHTML = `<div style="color: #fca5a5; background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3); padding: 12px; border-radius: 6px;"><i class="fas fa-exclamation-triangle"></i> ${escapeInspectorHtml(err.message)}</div>`;
     }
@@ -4990,7 +4987,11 @@ if (metaForm) {
 
   // --- Step Navigation Controls ---
   function getStepButtons(listEl = recsList) {
-    return Array.from(listEl ? listEl.querySelectorAll('.rec-item-wrapper:not(.folder-wrapper) > .rec-item') : []);
+    const all = Array.from(listEl ? listEl.querySelectorAll('.rec-item-wrapper:not(.folder-wrapper) > .rec-item') : []);
+    return all.filter(btn => {
+      const wrap = btn.closest('.rec-item-wrapper');
+      return !wrap || wrap.style.display !== 'none';
+    });
   }
 
   function updateStepNav() {
@@ -5428,6 +5429,10 @@ if (metaForm) {
 
   function beginDrag(e) {
     if (e.target && e.target.closest && e.target.closest('.fc-card-item')) return;
+    if (typeof isStepsFilterActive === 'function' && isStepsFilterActive()) {
+      e.preventDefault();
+      return;
+    }
     draggedItem = e.target.closest('.rec-item-wrapper');
     if (draggedItem) {
       draggedSource = recsList.contains(draggedItem) ? 'recs' : 'other';
@@ -5948,6 +5953,576 @@ if (metaForm) {
       }
     }
   };
+
+  // =========================================================================
+  // Step Tags, Sidebar Filter & Cross-Notebook Search
+  // =========================================================================
+  const stepsFilterInput = document.getElementById('steps-filter-input');
+  const stepsFilterClear = document.getElementById('steps-filter-clear');
+  const stepsFilterTags = document.getElementById('steps-filter-tags');
+  const stepsFilterTagsToggle = document.getElementById('steps-filter-tags-toggle');
+  const stepsFilterTagsCount = document.getElementById('steps-filter-tags-count');
+  const stepsFilterEmpty = document.getElementById('steps-filter-empty');
+  let filterTagsExpanded = false;
+
+  const stepContextEditTags = document.getElementById('step-context-edit-tags');
+  const editTagsModal = document.getElementById('edit-tags-modal');
+  const closeEditTagsModalBtn = document.getElementById('close-edit-tags-modal');
+  const cancelEditTagsBtn = document.getElementById('cancel-edit-tags-btn');
+  const editTagsForm = document.getElementById('edit-tags-form');
+  const editTagsStepLabel = document.getElementById('edit-tags-step-label');
+  const editTagsPills = document.getElementById('edit-tags-pills');
+  const editTagsInput = document.getElementById('edit-tags-input');
+  const editTagsAddBtn = document.getElementById('edit-tags-add-btn');
+  const editTagsSuggestions = document.getElementById('edit-tags-suggestions');
+  const editTagsDatalist = document.getElementById('edit-tags-datalist');
+
+  const crossSearchBtn = document.getElementById('cross-notebook-search-btn');
+  const crossSearchModal = document.getElementById('cross-search-modal');
+  const closeCrossSearchModalBtn = document.getElementById('close-cross-search-modal');
+  const closeCrossSearchFooterBtn = document.getElementById('close-cross-search-btn');
+  const crossSearchInput = document.getElementById('cross-search-input');
+  const crossSearchClear = document.getElementById('cross-search-clear');
+  const crossSearchTagCloud = document.getElementById('cross-search-tag-cloud');
+  const crossSearchCount = document.getElementById('cross-search-count');
+  const crossSearchResults = document.getElementById('cross-search-results');
+
+  let activeFilterTags = new Set();
+  let editTagsTargetBtn = null;
+  let editTagsDraft = [];
+  let crossSearchActiveTags = new Set();
+  let crossSearchTimer = null;
+
+  function normalizeTag(raw) {
+    return String(raw || '').trim().toLowerCase().replace(/\s+/g, '-');
+  }
+
+  function parseTagsAttr(el) {
+    if (!el) return [];
+    const raw = el.getAttribute('data-tags');
+    if (!raw) return [];
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.map(normalizeTag).filter(Boolean) : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function isStepsFilterActive() {
+    const q = stepsFilterInput ? stepsFilterInput.value.trim() : '';
+    return q.length > 0 || activeFilterTags.size > 0;
+  }
+
+  function collectNotebookTagCounts() {
+    const counts = new Map();
+    [recsList, otherList].forEach(list => {
+      if (!list) return;
+      list.querySelectorAll('.rec-item[data-tags]').forEach(el => {
+        parseTagsAttr(el).forEach(t => counts.set(t, (counts.get(t) || 0) + 1));
+      });
+    });
+    return Array.from(counts.entries()).sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0]));
+  }
+
+  function renderFilterTagBar() {
+    if (!stepsFilterTags) return;
+    const entries = collectNotebookTagCounts();
+    if (stepsFilterTagsToggle) {
+      stepsFilterTagsToggle.style.display = entries.length > 0 ? 'inline-flex' : 'none';
+      if (stepsFilterTagsCount) stepsFilterTagsCount.textContent = String(entries.length);
+      const isOpen = filterTagsExpanded || activeFilterTags.size > 0;
+      stepsFilterTagsToggle.style.background = isOpen ? '#0284c7' : '#1e293b';
+      stepsFilterTagsToggle.style.color = isOpen ? '#ffffff' : '#7dd3fc';
+    }
+    if (entries.length === 0 || (!filterTagsExpanded && activeFilterTags.size === 0)) {
+      stepsFilterTags.style.display = 'none';
+      stepsFilterTags.innerHTML = entries.length === 0 ? '' : stepsFilterTags.innerHTML;
+      return;
+    }
+    stepsFilterTags.style.display = 'flex';
+    stepsFilterTags.innerHTML = entries.map(([tag, count]) => {
+      const active = activeFilterTags.has(tag);
+      const bg = active ? '#0284c7' : 'rgba(56, 189, 248, 0.12)';
+      const color = active ? '#ffffff' : '#7dd3fc';
+      const border = active ? '#38bdf8' : 'rgba(56, 189, 248, 0.28)';
+      return `<button type="button" class="steps-filter-tag-chip" data-tag="${escapeHtml(tag)}" style="background: ${bg}; color: ${color}; border: 1px solid ${border}; padding: 1px 7px; border-radius: 999px; font-size: 0.72em; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 3px;">#${escapeHtml(tag)} <span style="opacity: 0.72; font-size: 0.9em;">${count}</span></button>`;
+    }).join('');
+  }
+
+  function renderStepTagsOnCard(btn, tags) {
+    if (!btn) return;
+    const clean = Array.isArray(tags) ? tags.map(normalizeTag).filter(Boolean) : [];
+    btn.setAttribute('data-tags', JSON.stringify(clean));
+    const toggle = btn.querySelector('.step-tags-toggle');
+    if (toggle) {
+      toggle.style.display = clean.length > 0 ? 'inline-flex' : 'none';
+      const countEl = toggle.querySelector('.step-tags-count');
+      if (countEl) countEl.textContent = String(clean.length);
+    }
+    const row = btn.querySelector('.step-tags-row');
+    if (row) {
+      if (clean.length === 0) {
+        row.style.display = 'none';
+        row.innerHTML = '';
+      } else {
+        row.innerHTML = clean.map(tg => {
+          const active = activeFilterTags.has(tg);
+          const bg = active ? '#0284c7' : 'rgba(56, 189, 248, 0.14)';
+          const color = active ? '#ffffff' : '#7dd3fc';
+          return `<span class="step-tag-pill" data-tag="${escapeHtml(tg)}" style="background: ${bg}; color: ${color}; border: 1px solid rgba(56, 189, 248, 0.3); padding: 0px 6px; border-radius: 999px; font-size: 0.70em; font-weight: 500; line-height: 1.5; cursor: pointer;">#${escapeHtml(tg)}</span>`;
+        }).join('');
+      }
+    }
+  }
+
+  function refreshAllCardTagHighlights() {
+    [recsList, otherList].forEach(list => {
+      if (!list) return;
+      list.querySelectorAll('.rec-item .step-tag-pill').forEach(pill => {
+        const tg = pill.getAttribute('data-tag');
+        const active = activeFilterTags.has(tg);
+        pill.style.background = active ? '#0284c7' : 'rgba(56, 189, 248, 0.14)';
+        pill.style.color = active ? '#ffffff' : '#7dd3fc';
+      });
+    });
+  }
+
+  function itemMatchesFilter(btn, tokens, requiredTags) {
+    const itemTags = parseTagsAttr(btn);
+    for (const req of requiredTags) {
+      if (!itemTags.includes(req)) return false;
+    }
+    if (tokens.length === 0) return true;
+    const title = (btn.getAttribute('data-title') || '').toLowerCase();
+    const id = (btn.getAttribute('data-id') || '').toLowerCase();
+    const haystack = `${title} ${id} ${itemTags.join(' ')}`;
+    return tokens.every(tok => haystack.includes(tok));
+  }
+
+  function applyStepsFilter() {
+    const rawQ = stepsFilterInput ? stepsFilterInput.value.trim().toLowerCase() : '';
+    const tokens = [];
+    const queryTags = new Set(activeFilterTags);
+    if (rawQ) {
+      rawQ.split(/\s+/).forEach(part => {
+        if (!part) return;
+        if (part.startsWith('#') && part.length > 1) {
+          queryTags.add(normalizeTag(part.slice(1)));
+        } else {
+          tokens.push(part);
+        }
+      });
+    }
+
+    const filtering = isStepsFilterActive();
+    if (stepsFilterClear) stepsFilterClear.style.display = filtering ? 'inline-block' : 'none';
+
+    let visibleTopCount = 0;
+    [recsList, otherList].forEach(list => {
+      if (!list) return;
+      const topWrappers = Array.from(list.querySelectorAll(':scope > .rec-item-wrapper'));
+      topWrappers.forEach(wrapper => {
+        if (wrapper.classList.contains('folder-wrapper')) {
+          const folderItem = wrapper.querySelector(':scope > .folder-item');
+          const folderMatches = folderItem ? itemMatchesFilter(folderItem, tokens, queryTags) : false;
+          const childrenBox = wrapper.querySelector(':scope > .folder-children');
+          const childWrappers = childrenBox ? Array.from(childrenBox.querySelectorAll(':scope > .rec-item-wrapper')) : [];
+          let anyChildVisible = false;
+
+          childWrappers.forEach(cw => {
+            const cbtn = cw.querySelector(':scope > .rec-item');
+            const cMatch = !filtering || folderMatches || (cbtn && itemMatchesFilter(cbtn, tokens, queryTags));
+            cw.style.display = cMatch ? '' : 'none';
+            if (cMatch) anyChildVisible = true;
+          });
+
+          const showFolder = !filtering || folderMatches || anyChildVisible;
+          wrapper.style.display = showFolder ? '' : 'none';
+          if (childrenBox) {
+            if (filtering && anyChildVisible) {
+              childrenBox.style.display = '';
+            } else if (!filtering) {
+              childrenBox.style.display = (wrapper.getAttribute('data-collapsed') === 'true') ? 'none' : '';
+            }
+          }
+          if (list === recsList && showFolder) visibleTopCount += 1;
+        } else {
+          const btn = wrapper.querySelector(':scope > .rec-item');
+          const show = !filtering || (btn && itemMatchesFilter(btn, tokens, queryTags));
+          wrapper.style.display = show ? '' : 'none';
+          if (list === recsList && show) visibleTopCount += 1;
+        }
+      });
+    });
+
+    if (stepsFilterEmpty) {
+      const hasAnySteps = recsList && recsList.querySelectorAll(':scope > .rec-item-wrapper').length > 0;
+      stepsFilterEmpty.style.display = (filtering && hasAnySteps && visibleTopCount === 0) ? 'block' : 'none';
+    }
+
+    renderFilterTagBar();
+    refreshAllCardTagHighlights();
+    updateStepNav();
+  }
+
+  function toggleFilterTag(tag) {
+    const clean = normalizeTag(tag);
+    if (!clean) return;
+    if (activeFilterTags.has(clean)) {
+      activeFilterTags.delete(clean);
+    } else {
+      activeFilterTags.add(clean);
+    }
+    applyStepsFilter();
+  }
+
+  if (stepsFilterInput) {
+    stepsFilterInput.addEventListener('input', applyStepsFilter);
+    stepsFilterInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        stepsFilterInput.value = '';
+        activeFilterTags.clear();
+        applyStepsFilter();
+      }
+    });
+  }
+  if (stepsFilterClear) {
+    stepsFilterClear.addEventListener('click', () => {
+      if (stepsFilterInput) stepsFilterInput.value = '';
+      activeFilterTags.clear();
+      applyStepsFilter();
+    });
+  }
+  if (stepsFilterTagsToggle) {
+    stepsFilterTagsToggle.addEventListener('click', () => {
+      filterTagsExpanded = !filterTagsExpanded;
+      renderFilterTagBar();
+    });
+  }
+  if (stepsFilterTags) {
+    stepsFilterTags.addEventListener('click', (e) => {
+      const chip = e.target.closest('.steps-filter-tag-chip');
+      if (!chip) return;
+      toggleFilterTag(chip.getAttribute('data-tag'));
+    });
+  }
+  [recsList, otherList].forEach(list => {
+    if (!list) return;
+    list.addEventListener('click', (e) => {
+      const toggle = e.target.closest('.step-tags-toggle');
+      if (toggle) {
+        e.preventDefault();
+        e.stopPropagation();
+        const btn = toggle.closest('.rec-item');
+        const row = btn ? btn.querySelector('.step-tags-row') : null;
+        if (row) {
+          row.style.display = (row.style.display === 'none' || !row.style.display) ? 'flex' : 'none';
+        }
+        return;
+      }
+      const pill = e.target.closest('.step-tag-pill');
+      if (!pill) return;
+      e.preventDefault();
+      e.stopPropagation();
+      toggleFilterTag(pill.getAttribute('data-tag'));
+    }, true);
+  });
+
+  function renderInspectorTagsPills(tags) {
+    if (!tags || tags.length === 0) {
+      return '<span style="color: #64748b; font-size: 0.85em; font-style: italic;">No tags</span>';
+    }
+    return tags.map(tg => `<span style="background: rgba(56, 189, 248, 0.14); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.3); padding: 1px 7px; border-radius: 999px; font-size: 0.8em;">#${escapeHtml(tg)}</span>`).join('');
+  }
+
+  function appendInspectorTagsSection(btn) {
+    if (!videoInspectorBody || !btn) return;
+    const tags = parseTagsAttr(btn);
+    const existing = document.getElementById('prop-tags-section');
+    if (existing) existing.remove();
+    const wrap = document.createElement('div');
+    wrap.id = 'prop-tags-section';
+    wrap.style.cssText = 'margin-top: 12px; background: #0f172a; border: 1px solid #334155; border-radius: 6px; padding: 9px 12px; display: flex; flex-direction: column; gap: 8px;';
+    wrap.innerHTML = `
+      <div style="display: flex; align-items: center; justify-content: space-between;">
+        <span style="color: #94a3b8; font-size: 0.9em; display: inline-flex; align-items: center; gap: 6px;"><i class="fas fa-tags" style="color: #38bdf8;"></i> Tags</span>
+        <button type="button" id="prop-edit-tags-btn" style="background: #1e293b; color: #f8fafc; border: 1px solid #475569; padding: 3px 9px; border-radius: 4px; font-size: 0.82em; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;">
+          <i class="fas fa-pen" style="color: #38bdf8; font-size: 0.85em;"></i> Edit tags
+        </button>
+      </div>
+      <div id="prop-tags-list" style="display: flex; flex-wrap: wrap; gap: 5px;">${renderInspectorTagsPills(tags)}</div>
+    `;
+    videoInspectorBody.appendChild(wrap);
+    const editBtn = document.getElementById('prop-edit-tags-btn');
+    if (editBtn) {
+      editBtn.addEventListener('click', () => openEditTagsModal(btn));
+    }
+  }
+
+  // --- Edit Step Tags Modal ---
+  function renderEditTagsDraft() {
+    if (!editTagsPills) return;
+    if (editTagsDraft.length === 0) {
+      editTagsPills.innerHTML = '<span style="color: #64748b; font-size: 0.8em; font-style: italic; align-self: center;">No tags yet</span>';
+    } else {
+      editTagsPills.innerHTML = editTagsDraft.map(tg => `
+        <span style="display: inline-flex; align-items: center; gap: 5px; background: rgba(56, 189, 248, 0.16); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.35); padding: 2px 8px; border-radius: 999px; font-size: 0.8em; font-weight: 500;">
+          #${escapeHtml(tg)}
+          <button type="button" class="edit-tag-remove" data-tag="${escapeHtml(tg)}" style="background: transparent; border: none; color: #94a3b8; cursor: pointer; font-size: 1em; line-height: 1; padding: 0;">&times;</button>
+        </span>
+      `).join('');
+    }
+  }
+
+  function addDraftTag(raw) {
+    String(raw || '').split(',').forEach(part => {
+      const clean = normalizeTag(part.replace(/^#+/, ''));
+      if (clean && !editTagsDraft.includes(clean)) {
+        editTagsDraft.push(clean);
+      }
+    });
+    renderEditTagsDraft();
+  }
+
+  function openEditTagsModal(btn) {
+    if (!btn || !editTagsModal) return;
+    editTagsTargetBtn = btn;
+    editTagsDraft = parseTagsAttr(btn).slice();
+    const step = btn.getAttribute('data-step') || '';
+    const title = btn.getAttribute('data-title') || btn.getAttribute('data-id') || 'Step';
+    if (editTagsStepLabel) {
+      editTagsStepLabel.textContent = (step ? `#${step} ` : '') + title;
+    }
+    if (editTagsInput) editTagsInput.value = '';
+
+    const notebookTags = collectNotebookTagCounts().map(([t]) => t);
+    if (editTagsDatalist) {
+      editTagsDatalist.innerHTML = notebookTags.map(t => `<option value="${escapeHtml(t)}">`).join('');
+    }
+    if (editTagsSuggestions) {
+      if (notebookTags.length > 0) {
+        editTagsSuggestions.style.display = 'flex';
+        editTagsSuggestions.innerHTML = '<span style="font-size: 0.74em; color: #64748b; margin-right: 2px;">Existing:</span>' +
+          notebookTags.slice(0, 15).map(t => `<button type="button" class="edit-tag-suggest-btn" data-tag="${escapeHtml(t)}" style="background: #0f172a; color: #94a3b8; border: 1px solid #334155; border-radius: 999px; padding: 1px 7px; font-size: 0.74em; cursor: pointer;">#${escapeHtml(t)}</button>`).join('');
+      } else {
+        editTagsSuggestions.style.display = 'none';
+        editTagsSuggestions.innerHTML = '';
+      }
+    }
+
+    renderEditTagsDraft();
+    editTagsModal.style.display = 'block';
+    if (editTagsInput) setTimeout(() => editTagsInput.focus(), 40);
+  }
+
+  function closeEditTagsModalFn() {
+    if (editTagsModal) editTagsModal.style.display = 'none';
+    editTagsTargetBtn = null;
+  }
+
+  if (closeEditTagsModalBtn) closeEditTagsModalBtn.addEventListener('click', closeEditTagsModalFn);
+  if (cancelEditTagsBtn) cancelEditTagsBtn.addEventListener('click', closeEditTagsModalFn);
+  if (editTagsModal) {
+    editTagsModal.addEventListener('click', (e) => {
+      if (e.target === editTagsModal) closeEditTagsModalFn();
+    });
+  }
+  if (editTagsPills) {
+    editTagsPills.addEventListener('click', (e) => {
+      const rm = e.target.closest('.edit-tag-remove');
+      if (!rm) return;
+      const tg = rm.getAttribute('data-tag');
+      editTagsDraft = editTagsDraft.filter(t => t !== tg);
+      renderEditTagsDraft();
+    });
+  }
+  if (editTagsSuggestions) {
+    editTagsSuggestions.addEventListener('click', (e) => {
+      const sug = e.target.closest('.edit-tag-suggest-btn');
+      if (!sug) return;
+      addDraftTag(sug.getAttribute('data-tag'));
+    });
+  }
+  if (editTagsAddBtn && editTagsInput) {
+    editTagsAddBtn.addEventListener('click', () => {
+      addDraftTag(editTagsInput.value);
+      editTagsInput.value = '';
+      editTagsInput.focus();
+    });
+  }
+  if (editTagsInput) {
+    editTagsInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ',') {
+        e.preventDefault();
+        if (editTagsInput.value.trim()) {
+          addDraftTag(editTagsInput.value);
+          editTagsInput.value = '';
+        }
+      }
+    });
+  }
+  if (editTagsForm) {
+    editTagsForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (editTagsInput && editTagsInput.value.trim()) {
+        addDraftTag(editTagsInput.value);
+        editTagsInput.value = '';
+      }
+      if (!editTagsTargetBtn) return;
+      const targetBtn = editTagsTargetBtn;
+      const id = targetBtn.getAttribute('data-id');
+      const wk = (window.activeWalkthrough || (typeof getActiveWalkthrough === 'function' ? getActiveWalkthrough() : ''));
+      fetch(`/recordings/${encodeURIComponent(id)}/tags`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ tags: editTagsDraft, walkthrough: wk }),
+        credentials: 'same-origin'
+      })
+      .then(r => r.json())
+      .then(data => {
+        if (data && data.ok) {
+          renderStepTagsOnCard(targetBtn, data.tags || []);
+          const propTagsList = document.getElementById('prop-tags-list');
+          if (propTagsList && videoInspectorModal && videoInspectorModal.style.display === 'block') {
+            propTagsList.innerHTML = renderInspectorTagsPills(data.tags || []);
+          }
+          applyStepsFilter();
+          closeEditTagsModalFn();
+        }
+      })
+      .catch(err => console.error('Failed to save tags:', err));
+    });
+  }
+
+  // --- Cross-Notebook Search Modal ---
+  function typeIconHtml(type) {
+    if (type === 'markdown') return '<i class="fab fa-markdown" style="color: #38bdf8;"></i>';
+    if (type === 'video') return '<i class="fas fa-video" style="color: #f43f5e;"></i>';
+    if (type === 'flashcards') return '<i class="fas fa-layer-group" style="color: #ec4899;"></i>';
+    if (type === 'folder') return '<i class="fas fa-folder" style="color: #f59e0b;"></i>';
+    return '<i class="fas fa-terminal" style="color: #10b981;"></i>';
+  }
+
+  function runCrossNotebookSearch() {
+    if (!crossSearchResults) return;
+    const q = crossSearchInput ? crossSearchInput.value.trim() : '';
+    if (crossSearchClear) {
+      crossSearchClear.style.display = (q.length > 0 || crossSearchActiveTags.size > 0) ? 'inline-block' : 'none';
+    }
+    const params = new URLSearchParams();
+    if (q) params.set('q', q);
+    if (crossSearchActiveTags.size > 0) params.set('tags', Array.from(crossSearchActiveTags).join(','));
+
+    fetch(`/recordings/search?${params.toString()}`, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+      .then(r => r.json())
+      .then(data => {
+        if (!data || !data.ok) return;
+        const allTags = Array.isArray(data.all_tags) ? data.all_tags : [];
+        const results = Array.isArray(data.results) ? data.results : [];
+
+        if (crossSearchTagCloud) {
+          if (allTags.length === 0) {
+            crossSearchTagCloud.innerHTML = '<span style="color: #64748b; font-size: 0.78em;">No tags across notebooks yet. Right-click a step to add tags.</span>';
+          } else {
+            crossSearchTagCloud.innerHTML = allTags.map(item => {
+              const active = crossSearchActiveTags.has(item.tag);
+              const bg = active ? '#0284c7' : 'rgba(56, 189, 248, 0.12)';
+              const color = active ? '#ffffff' : '#7dd3fc';
+              const border = active ? '#38bdf8' : 'rgba(56, 189, 248, 0.28)';
+              return `<button type="button" class="cross-tag-chip" data-tag="${escapeHtml(item.tag)}" style="background: ${bg}; color: ${color}; border: 1px solid ${border}; padding: 2px 8px; border-radius: 999px; font-size: 0.76em; cursor: pointer;">#${escapeHtml(item.tag)} <span style="opacity: 0.72;">${item.count}</span></button>`;
+            }).join('');
+          }
+        }
+
+        if (crossSearchCount) {
+          crossSearchCount.textContent = `${results.length} matching step${results.length === 1 ? '' : 's'} across repository`;
+        }
+
+        if (results.length === 0) {
+          crossSearchResults.innerHTML = '<div style="padding: 24px; text-align: center; color: #64748b; font-size: 0.86em;">No matching steps found.</div>';
+          return;
+        }
+
+        crossSearchResults.innerHTML = results.map(r => {
+          const href = `/notebooks?walkthrough=${encodeURIComponent(r.walkthrough)}&recording=${encodeURIComponent(r.id)}`;
+          const folderBadge = r.folder_title ? `<span style="color: #fbbf24; font-size: 0.78em;"><i class="fas fa-folder"></i> ${escapeHtml(r.folder_title)}</span>` : '';
+          const tagsHtml = (Array.isArray(r.tags) && r.tags.length > 0)
+            ? `<div style="display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px;">${r.tags.map(tg => `<span style="background: rgba(56, 189, 248, 0.14); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.28); padding: 0 6px; border-radius: 999px; font-size: 0.72em;">#${escapeHtml(tg)}</span>`).join('')}</div>`
+            : '';
+          return `
+            <a href="${href}" style="display: block; padding: 10px 12px; border-bottom: 1px solid #1e293b; text-decoration: none; color: #f8fafc; transition: background 0.12s;" onmouseover="this.style.background='#1e293b'" onmouseout="this.style.background='transparent'">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                <div style="display: flex; align-items: center; gap: 7px; min-width: 0; font-weight: 600; font-size: 0.88em;">
+                  ${typeIconHtml(r.type)}
+                  <span style="color: #38bdf8;">#${escapeHtml(r.step)}</span>
+                  <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(r.title)}</span>
+                </div>
+                <span style="background: rgba(20, 184, 166, 0.14); color: #5eead4; border: 1px solid rgba(20, 184, 166, 0.3); padding: 1px 7px; border-radius: 999px; font-size: 0.72em; flex-shrink: 0;">${escapeHtml(r.walkthrough_name)}</span>
+              </div>
+              <div style="display: flex; align-items: center; gap: 8px; margin-top: 2px; font-size: 0.78em; color: #94a3b8;">
+                <span>${escapeHtml(r.doc_type_label || r.doc_type || '')}</span>
+                ${folderBadge}
+              </div>
+              ${tagsHtml}
+            </a>
+          `;
+        }).join('');
+      })
+      .catch(err => console.error('Cross-notebook search failed:', err));
+  }
+
+  function openCrossSearchModal() {
+    if (!crossSearchModal) return;
+    crossSearchModal.style.display = 'block';
+    runCrossNotebookSearch();
+    if (crossSearchInput) setTimeout(() => crossSearchInput.focus(), 40);
+  }
+
+  function closeCrossSearchModalFn() {
+    if (crossSearchModal) crossSearchModal.style.display = 'none';
+  }
+
+  if (crossSearchBtn) crossSearchBtn.addEventListener('click', openCrossSearchModal);
+  if (closeCrossSearchModalBtn) closeCrossSearchModalBtn.addEventListener('click', closeCrossSearchModalFn);
+  if (closeCrossSearchFooterBtn) closeCrossSearchFooterBtn.addEventListener('click', closeCrossSearchModalFn);
+  if (crossSearchModal) {
+    crossSearchModal.addEventListener('click', (e) => {
+      if (e.target === crossSearchModal) closeCrossSearchModalFn();
+    });
+  }
+  if (crossSearchInput) {
+    crossSearchInput.addEventListener('input', () => {
+      clearTimeout(crossSearchTimer);
+      crossSearchTimer = setTimeout(runCrossNotebookSearch, 160);
+    });
+    crossSearchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeCrossSearchModalFn();
+    });
+  }
+  if (crossSearchClear) {
+    crossSearchClear.addEventListener('click', () => {
+      if (crossSearchInput) crossSearchInput.value = '';
+      crossSearchActiveTags.clear();
+      runCrossNotebookSearch();
+    });
+  }
+  if (crossSearchTagCloud) {
+    crossSearchTagCloud.addEventListener('click', (e) => {
+      const chip = e.target.closest('.cross-tag-chip');
+      if (!chip) return;
+      const tg = chip.getAttribute('data-tag');
+      if (crossSearchActiveTags.has(tg)) {
+        crossSearchActiveTags.delete(tg);
+      } else {
+        crossSearchActiveTags.add(tg);
+      }
+      runCrossNotebookSearch();
+    });
+  }
+
+  // Initialize tag filter bar on load
+  renderFilterTagBar();
 
   // Auto-open Graphviz Editor if requested via URL query (?graphviz=<diagram_base>)
   const autoGraphviz = new URLSearchParams(window.location.search).get('graphviz');

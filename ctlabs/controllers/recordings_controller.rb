@@ -266,6 +266,14 @@ class RecordingsController < BaseController
     redirect "/recordings/download-all?walkthrough=#{ERB::Util.url_encode(params[:walkthrough].to_s)}&format=pdf"
   end
 
+  get '/recordings/search' do
+    content_type :json
+    q = params[:q].to_s
+    raw_tags = params[:tags] || params[:tag]
+    data = RecordingService.search_notebooks(query: q, tags: raw_tags)
+    { ok: true, results: data[:results], all_tags: data[:all_tags] }.to_json
+  end
+
   post '/recordings/import' do
     content_type :json
     raw_files = params[:files] || params['files'] || params[:file] || params['file']
@@ -1455,6 +1463,29 @@ class RecordingsController < BaseController
     slug = params[:walkthrough].to_s
     slug = wks.keys.first.to_s unless wks.key?(slug)
     redirect "/demo?walkthrough=#{slug}&recording=#{params[:id]}"
+  end
+
+  post '/recordings/:id/tags' do
+    halt 403, 'Invalid recording id' unless RecordingService.valid_id?(params[:id])
+
+    raw_tags = params[:tags]
+    raw_walkthrough = params[:walkthrough].to_s.strip
+    if raw_tags.nil? && (request.media_type == 'application/json' || request.content_type =~ /application\/json/)
+      begin
+        body_json = JSON.parse(request.body.read)
+        if body_json.is_a?(Hash)
+          raw_tags = body_json['tags']
+          raw_walkthrough = body_json['walkthrough'].to_s.strip if raw_walkthrough.empty? && body_json['walkthrough']
+        end
+      rescue StandardError
+      end
+    end
+
+    updated_tags = RecordingService.update_tags(params[:id], raw_tags, walkthrough: raw_walkthrough)
+    halt 404, 'Recording not found' if updated_tags.nil?
+
+    content_type :json
+    { ok: true, id: params[:id], tags: updated_tags }.to_json
   end
 
   post '/recordings/:id/duration' do

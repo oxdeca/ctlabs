@@ -57,9 +57,6 @@
               <button type="button" id="new-repo-btn" title="Create or Clone a Repository" onclick="WalkthroughGit.open('<%= ERB::Util.html_escape(@active_walkthrough.to_s) %>', true)" class="sidebar-icon-btn" style="background: #1e293b; color: #f8fafc; border: 1px solid #475569; padding: 4px 7px; border-radius: 4px; font-weight: 600; font-size: 0.74em; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;">
                 <i class="fas fa-plus" style="color: #14b8a6;"></i>
               </button>
-              <button type="button" id="git-remote-btn" title="Manage Repository &amp; Git Remote Sync (fetch, pull, push, clone)" onclick="WalkthroughGit.open('<%= ERB::Util.html_escape(@active_walkthrough.to_s) %>')" class="sidebar-icon-btn" style="background: #1e293b; color: #14b8a6; border: 1px solid #475569; padding: 4px 7px; border-radius: 4px; font-weight: 600; font-size: 0.74em; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;">
-                <i class="fas fa-sync-alt"></i>
-              </button>
               <button type="button" id="sidebar-collapse-btn" title="Collapse sidebar" class="sidebar-icon-btn" style="background: transparent; color: #94a3b8; padding: 4px 7px; border-radius: 4px; font-size: 0.76em; border: 1px solid #334155; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;">
                 <i class="fas fa-chevron-left"></i>
               </button>
@@ -92,15 +89,24 @@
               </div>
             </div>
 
-            <!-- Full-Width Notebook Selector Dropdown -->
-            <select id="walkthrough-select" onchange="window.location.href='/notebooks?walkthrough=' + encodeURIComponent(this.value);" style="width: 100%; min-width: 0; background: #1e293b; border: 1px solid #475569; color: #f8fafc; padding: 5px 9px; border-radius: 5px; font-size: 0.85em; font-weight: 500; cursor: pointer; box-sizing: border-box;">
-              <% (@walkthroughs || {}).each do |slug, data| %>
-                <% dtype_lbl = RecordingService.doc_type_label(data['doc_type']) %>
-                <option value="<%= ERB::Util.html_escape(slug) %>"<%= ' selected' if slug == @active_walkthrough %>>
-                  [<%= ERB::Util.html_escape(dtype_lbl) %>] <%= ERB::Util.html_escape(data['name'] || slug) %> (<%= RecordingService.step_count_for_entry(data) %>)
-                </option>
-              <% end %>
-            </select>
+            <!-- Notebook Selector Dropdown + Inline Import/Export -->
+            <div style="display: flex; align-items: center; gap: 4px; min-width: 0;">
+              <select id="walkthrough-select" onchange="window.location.href='/notebooks?walkthrough=' + encodeURIComponent(this.value);" style="flex: 1; min-width: 0; background: #1e293b; border: 1px solid #475569; color: #f8fafc; padding: 5px 9px; border-radius: 5px; font-size: 0.85em; font-weight: 500; cursor: pointer; box-sizing: border-box;">
+                <% (@walkthroughs || {}).each do |slug, data| %>
+                  <% dtype_lbl = RecordingService.doc_type_label(data['doc_type']) %>
+                  <option value="<%= ERB::Util.html_escape(slug) %>"<%= ' selected' if slug == @active_walkthrough %>>
+                    [<%= ERB::Util.html_escape(dtype_lbl) %>] <%= ERB::Util.html_escape(data['name'] || slug) %> (<%= RecordingService.step_count_for_entry(data) %>)
+                  </option>
+                <% end %>
+              </select>
+              <button type="button" id="import-btn" title="Import recordings or ZIP archive" class="sidebar-icon-btn" style="background: #1e293b; color: #38bdf8; border: 1px solid #475569; padding: 5px 7px; border-radius: 4px; font-size: 0.76em; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                <i class="fas fa-upload"></i>
+              </button>
+              <input type="file" id="import-file-input" accept=".zip,.cast,.md,.webm,.mp4" multiple style="display: none;" />
+              <button type="button" id="export-btn" onclick="openExportModal()" title="Export this notebook as ZIP or PDF" class="sidebar-icon-btn" style="background: #1e293b; color: #38bdf8; border: 1px solid #475569; padding: 5px 7px; border-radius: 4px; font-size: 0.76em; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                <i class="fas fa-download"></i>
+              </button>
+            </div>
 
             <!-- Collapsible Inline Rename Drawer -->
             <form id="walkthrough-form" method="post" action="/walkthroughs/<%= ERB::Util.url_encode(@active_walkthrough.to_s) %>/rename" style="display: none; align-items: center; gap: 6px; padding: 6px 8px; background: #131d31; border: 1px solid #334155; border-radius: 5px; margin: 0;">
@@ -113,20 +119,6 @@
                 <i class="fas fa-times"></i>
               </button>
             </form>
-
-            <!-- Set Toolbar (History, Import, Export) -->
-            <div class="set-toolbar-grid" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px;">
-              <button type="button" id="git-history-btn" title="Version History (Git revisions, diffs, snapshots &amp; restore)" onclick="openGitHistoryModal('<%= ERB::Util.html_escape(@active_walkthrough.to_s) %>')" class="sidebar-action-btn" style="background: #1e293b; color: #f8fafc; border: 1px solid #334155; padding: 4px 6px; border-radius: 4px; font-weight: 500; font-size: 0.75em; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; overflow: hidden;">
-                <i class="fas fa-history" style="color: #38bdf8;"></i><span class="sidebar-btn-label">History</span>
-              </button>
-              <button type="button" id="import-btn" title="Import recordings or ZIP archive" class="sidebar-action-btn" style="background: #1e293b; color: #f8fafc; border: 1px solid #334155; padding: 4px 6px; border-radius: 4px; font-weight: 500; font-size: 0.75em; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; overflow: hidden;">
-                <i class="fas fa-upload" style="color: #38bdf8;"></i><span class="sidebar-btn-label">Import</span>
-              </button>
-              <input type="file" id="import-file-input" accept=".zip,.cast,.md,.webm,.mp4" multiple style="display: none;" />
-              <button type="button" id="export-btn" onclick="openExportModal()" title="Export this notebook as ZIP or PDF" class="sidebar-action-btn" style="background: #1e293b; color: #f8fafc; border: 1px solid #334155; padding: 4px 6px; border-radius: 4px; font-weight: 500; font-size: 0.75em; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; overflow: hidden;">
-                <i class="fas fa-download" style="color: #38bdf8;"></i><span class="sidebar-btn-label">Export</span>
-              </button>
-            </div>
           </div>
 
           <!-- Section 2: Steps Header & Add Step Menu -->
@@ -270,6 +262,7 @@
                         data-step="<%= ERB::Util.html_escape(step_label) %>"
                         data-duration="<%= (r[:duration] || 0).to_f %>"
                         data-status="<%= ERB::Util.html_escape(r[:status] || 'none') %>"
+                        data-tags="<%= ERB::Util.html_escape(Array(r[:tags]).to_json) %>"
                         data-annotations="<%= ERB::Util.html_escape((r[:annotations] || []).to_json) %>"
                         style="width: 100%; text-align: left; background: transparent; border: none; padding: 10px 14px 10px 10px; color: #e2e8f0; cursor: pointer; display: flex; flex-direction: column; gap: 4px;">
                     <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
@@ -323,11 +316,18 @@
                         <% else %>
                           <span style="display: inline-flex; align-items: center; gap: 5px;"><i class="fas fa-terminal" style="color: #10b981;"></i> <%= ERB::Util.html_escape(node_str) %></span>
                         <% end %>
+                        <% step_tags = Array(r[:tags]) %>
+                        <span class="step-tags-toggle" title="Show/hide tags" style="display: <%= step_tags.empty? ? 'none' : 'inline-flex' %>; align-items: center; gap: 3px; background: rgba(56, 189, 248, 0.14); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.3); padding: 0px 5px; border-radius: 999px; font-size: 0.85em; cursor: pointer; margin-left: 6px;"><i class="fas fa-tags" style="font-size: 0.85em;"></i><span class="step-tags-count"><%= step_tags.size %></span></span>
                       </div>
                       <div style="display: flex; align-items: center; gap: 8px;">
                         <span><%= r[:created_at].strftime('%Y-%m-%d %H:%M') %></span>
                         <span style="background: rgba(255,255,255,0.06); padding: 1px 5px; border-radius: 3px; font-size: 0.75em;"><%= size_str %></span>
                       </div>
+                    </div>
+                    <div class="step-tags-row" style="display: none; flex-wrap: wrap; gap: 4px; margin-top: 2px;">
+                      <% step_tags.each do |tg| %>
+                        <span class="step-tag-pill" data-tag="<%= ERB::Util.html_escape(tg) %>" style="background: rgba(56, 189, 248, 0.14); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.3); padding: 0px 6px; border-radius: 999px; font-size: 0.70em; font-weight: 500; line-height: 1.5; cursor: pointer;">#<%= ERB::Util.html_escape(tg) %></span>
+                      <% end %>
                     </div>
                   </button>
                   <% if is_fc %>
@@ -362,6 +362,7 @@
                          data-title="<%= ERB::Util.html_escape(r[:title] || 'Folder') %>"
                          data-step="<%= is_other ? '' : ERB::Util.html_escape(step_label) %>"
                          data-status="<%= ERB::Util.html_escape(r[:status] || 'none') %>"
+                         data-tags="<%= ERB::Util.html_escape(Array(r[:tags]).to_json) %>"
                          role="button"
                          tabindex="0"
                          style="width: 100%; text-align: left; background: rgba(15, 23, 42, 0.45); border: none; padding: 9px 12px 9px 10px; color: #f8fafc; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; box-sizing: border-box;">
@@ -413,6 +414,10 @@
                 <% end %>
               <% end %>
             <% end %>
+            <div id="steps-filter-empty" style="display: none; padding: 18px 14px; color: #94a3b8; font-size: 0.85em; text-align: center;">
+              <i class="fas fa-filter" style="margin-bottom: 6px; display: block; color: #64748b;"></i>
+              No steps match the current filter.
+            </div>
             <div id="recs-end-drop" title="Drop here to move a step to the end" style="height: 32px; border-top: 2px solid transparent;"></div>
           </div>
 
@@ -494,6 +499,7 @@
                         data-step=""
                         data-duration="<%= (r[:duration] || 0).to_f %>"
                         data-status="<%= ERB::Util.html_escape(r[:status] || 'none') %>"
+                        data-tags="<%= ERB::Util.html_escape(Array(r[:tags]).to_json) %>"
                         data-annotations="<%= ERB::Util.html_escape((r[:annotations] || []).to_json) %>"
                         style="width: 100%; text-align: left; background: transparent; border: none; padding: 8px 14px 8px 10px; color: #cbd5e1; cursor: pointer; display: flex; flex-direction: column; gap: 3px;">
                     <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
@@ -530,11 +536,18 @@
                         <% else %>
                           <span style="display: inline-flex; align-items: center; gap: 5px;"><i class="fas fa-terminal" style="color: #10b981;"></i> <%= ERB::Util.html_escape(node_str) %></span>
                         <% end %>
+                        <% step_tags = Array(r[:tags]) %>
+                        <span class="step-tags-toggle" title="Show/hide tags" style="display: <%= step_tags.empty? ? 'none' : 'inline-flex' %>; align-items: center; gap: 3px; background: rgba(56, 189, 248, 0.14); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.3); padding: 0px 5px; border-radius: 999px; font-size: 0.85em; cursor: pointer; margin-left: 6px;"><i class="fas fa-tags" style="font-size: 0.85em;"></i><span class="step-tags-count"><%= step_tags.size %></span></span>
                       </div>
                       <div style="display: flex; align-items: center; gap: 8px;">
                         <span><%= r[:created_at].strftime('%Y-%m-%d %H:%M') %></span>
                         <span style="background: rgba(255,255,255,0.06); padding: 1px 5px; border-radius: 3px; font-size: 0.75em;"><%= size_str %></span>
                       </div>
+                    </div>
+                    <div class="step-tags-row" style="display: none; flex-wrap: wrap; gap: 4px; margin-top: 2px;">
+                      <% step_tags.each do |tg| %>
+                        <span class="step-tag-pill" data-tag="<%= ERB::Util.html_escape(tg) %>" style="background: rgba(56, 189, 248, 0.14); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.3); padding: 0px 6px; border-radius: 999px; font-size: 0.70em; font-weight: 500; line-height: 1.5; cursor: pointer;">#<%= ERB::Util.html_escape(tg) %></span>
+                      <% end %>
                     </div>
                   </button>
                 </div>
@@ -544,13 +557,33 @@
             </div>
           </div>
 
-          <!-- Picture Inspector Bar -->
-          <div id="pic-inspector-bar" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 14px; border-top: 1px solid #334155; background: #0e1726; flex-shrink: 0;">
-            <div style="font-weight: 600; color: #cbd5e1; font-size: 0.82em; text-transform: uppercase; letter-spacing: 0.04em;">
-              <i class="fas fa-images" style="color: #64748b; margin-right: 4px;"></i> PICTURES
+          <!-- Bottom Filter & Utility Bar (Filter, Git, History, Pictures, Search) -->
+          <div id="steps-filter-bar" style="display: flex; flex-direction: column; gap: 5px; padding: 6px 10px; border-top: 1px solid #334155; background: #0b1120; flex-shrink: 0;">
+            <div id="steps-filter-tags" style="display: none; flex-wrap: wrap; gap: 4px; max-height: 60px; overflow-y: auto; padding-bottom: 2px;"></div>
+            <div style="display: flex; align-items: center; gap: 5px;">
+              <div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; background: #131d31; border: 1px solid #334155; border-radius: 5px; padding: 3px 8px;">
+                <i class="fas fa-filter" style="color: #64748b; font-size: 0.74em; flex-shrink: 0;"></i>
+                <input type="text" id="steps-filter-input" placeholder="Filter steps or #tag..." autocomplete="off" style="flex: 1; min-width: 0; background: transparent; border: none; outline: none; color: #f8fafc; font-size: 0.78em;" />
+                <button type="button" id="steps-filter-clear" title="Clear filter" style="display: none; background: transparent; border: none; color: #94a3b8; cursor: pointer; font-size: 0.85em; padding: 0 2px; line-height: 1;">&times;</button>
+              </div>
+              <button type="button" id="steps-filter-tags-toggle" title="Show/hide tag filter chips" style="display: none; background: #1e293b; color: #7dd3fc; border: 1px solid #334155; padding: 3px 7px; border-radius: 4px; font-size: 0.74em; cursor: pointer; align-items: center; gap: 3px; flex-shrink: 0;">
+                <i class="fas fa-tags"></i><span id="steps-filter-tags-count">0</span>
+              </button>
+              <button type="button" id="cross-notebook-search-btn" title="Search steps &amp; tags across all notebooks" style="background: #1e293b; color: #38bdf8; border: 1px solid #334155; padding: 3px 7px; border-radius: 4px; font-size: 0.74em; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                <i class="fas fa-search"></i>
+              </button>
             </div>
-            <button type="button" id="pic-inspector-btn" title="Picture inspector — find unused or missing images" style="background: #334155; color: #f8fafc; padding: 4px 10px; border-radius: 4px; border: 1px solid #475569; font-weight: 600; font-size: 0.8em; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: background 0.15s, border-color 0.15s;" onmouseover="this.style.background='#475569'" onmouseout="this.style.background='#334155'">
-              <i class="fas fa-search" style="color: #38bdf8;"></i> Inspect
+          </div>
+
+          <div id="pic-inspector-bar" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; padding: 6px 10px; border-top: 1px solid #334155; background: #0e1726; flex-shrink: 0;">
+            <button type="button" id="git-remote-btn" title="Manage Repository &amp; Git Remote Sync (fetch, pull, push, clone)" onclick="WalkthroughGit.open('<%= ERB::Util.html_escape(@active_walkthrough.to_s) %>')" class="sidebar-action-btn" style="background: #1e293b; color: #f8fafc; border: 1px solid #334155; padding: 4px 6px; border-radius: 4px; font-weight: 500; font-size: 0.74em; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; overflow: hidden;">
+              <i class="fas fa-sync-alt" style="color: #14b8a6;"></i><span class="sidebar-btn-label">Git Sync</span>
+            </button>
+            <button type="button" id="git-history-btn" title="Version History (Git revisions, diffs, snapshots &amp; restore)" onclick="openGitHistoryModal('<%= ERB::Util.html_escape(@active_walkthrough.to_s) %>')" class="sidebar-action-btn" style="background: #1e293b; color: #f8fafc; border: 1px solid #334155; padding: 4px 6px; border-radius: 4px; font-weight: 500; font-size: 0.74em; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; overflow: hidden;">
+              <i class="fas fa-history" style="color: #38bdf8;"></i><span class="sidebar-btn-label">History</span>
+            </button>
+            <button type="button" id="pic-inspector-btn" title="Picture inspector — find unused or missing images" class="sidebar-action-btn" style="background: #1e293b; color: #f8fafc; border: 1px solid #334155; padding: 4px 6px; border-radius: 4px; font-weight: 500; font-size: 0.74em; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; overflow: hidden;">
+              <i class="fas fa-images" style="color: #38bdf8;"></i><span class="sidebar-btn-label">Pictures</span>
             </button>
           </div>
 
@@ -567,8 +600,8 @@
             <!-- Left Zone: Expand button & Step title -->
             <div style="flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 8px;">
               <!-- Sidebar Expand Toggle (visible when collapsed) -->
-              <button type="button" id="sidebar-expand-btn" title="Show sidebar" style="display: none; background: #0284c7; color: #ffffff; border: none; padding: 4px 10px; border-radius: 4px; font-size: 0.82em; font-weight: 600; cursor: pointer; align-items: center; gap: 6px; flex-shrink: 0;">
-                <i class="fas fa-chevron-right"></i> <i class="fas fa-bars"></i> Steps
+              <button type="button" id="sidebar-expand-btn" title="Show sidebar" class="sidebar-icon-btn" style="display: none; background: transparent; color: #94a3b8; border: 1px solid #334155; padding: 4px 7px; border-radius: 4px; font-size: 0.76em; cursor: pointer; align-items: center; justify-content: center; gap: 5px; flex-shrink: 0;">
+                <i class="fas fa-chevron-right"></i> <i class="fas fa-bars"></i>
               </button>
               <div id="rec-title" style="color: #f8fafc; font-weight: 600; display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; cursor: default;" title="Select a recording">
                 <i id="rec-title-icon" class="fas fa-play-circle w3-text-green" style="flex-shrink: 0;"></i>
@@ -2456,6 +2489,61 @@
         </div>
         <footer style="padding: 10px 18px; background: #0f172a; border-top: 1px solid #334155; display: flex; justify-content: flex-end; gap: 8px;">
           <button type="button" id="close-video-inspector-btn" class="w3-button w3-round" style="background: #334155; color: #f8fafc; font-size: 0.84em; padding: 6px 14px;">Close</button>
+        </footer>
+      </div>
+    </div>
+
+    <!-- Edit Step Tags Modal -->
+    <div id="edit-tags-modal" class="w3-modal" style="z-index: 10004;">
+      <div class="w3-modal-content w3-round-large w3-card-4" style="background-color: #1e293b; color: #f8fafc; max-width: 460px; overflow: hidden; border: 1px solid #334155;">
+        <header class="w3-container" style="background-color: #0f172a; border-top-left-radius: 8px; border-top-right-radius: 8px; padding: 12px 18px; border-bottom: 1px solid #334155; display: flex; justify-content: space-between; align-items: center;">
+          <h3 style="margin: 0; font-size: 1.02em; font-weight: 600; color: #f8fafc; display: flex; align-items: center; gap: 8px;">
+            <i class="fas fa-tags" style="color: #38bdf8;"></i>
+            <span>Edit Step Tags</span>
+          </h3>
+          <span id="close-edit-tags-modal" class="w3-button w3-display-topright w3-hover-red" style="cursor: pointer; background: transparent; color: #94a3b8; font-size: 1.2em; padding: 10px 16px; border-top-right-radius: 8px;">&times;</span>
+        </header>
+        <form id="edit-tags-form" style="margin: 0;">
+          <div style="padding: 16px 18px; display: flex; flex-direction: column; gap: 12px;">
+            <div id="edit-tags-step-label" style="font-size: 0.84em; color: #cbd5e1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"></div>
+            <div id="edit-tags-pills" style="display: flex; flex-wrap: wrap; gap: 6px; min-height: 28px; padding: 6px 8px; background: #0f172a; border: 1px solid #334155; border-radius: 6px;"></div>
+            <div style="display: flex; gap: 6px;">
+              <input type="text" id="edit-tags-input" placeholder="Add tag (press Enter or comma)..." autocomplete="off" list="edit-tags-datalist" style="flex: 1; background: #0f172a; border: 1px solid #475569; color: #f8fafc; padding: 6px 10px; border-radius: 5px; font-size: 0.86em; outline: none;" />
+              <datalist id="edit-tags-datalist"></datalist>
+              <button type="button" id="edit-tags-add-btn" class="w3-button w3-round" style="background: #334155; color: #f8fafc; font-size: 0.84em; padding: 6px 12px;">Add</button>
+            </div>
+            <div id="edit-tags-suggestions" style="display: none; flex-wrap: wrap; gap: 5px; align-items: center;"></div>
+          </div>
+          <footer style="padding: 10px 18px; background: #0f172a; border-top: 1px solid #334155; display: flex; justify-content: flex-end; gap: 8px;">
+            <button type="button" id="cancel-edit-tags-btn" class="w3-button w3-round" style="background: #334155; color: #f8fafc; font-size: 0.84em; padding: 6px 14px;">Cancel</button>
+            <button type="submit" id="save-edit-tags-btn" class="w3-button w3-round" style="background: #0284c7; color: #ffffff; font-size: 0.84em; font-weight: 600; padding: 6px 16px;">Save Tags</button>
+          </footer>
+        </form>
+      </div>
+    </div>
+
+    <!-- Cross-Notebook Search Modal -->
+    <div id="cross-search-modal" class="w3-modal" style="z-index: 10004;">
+      <div class="w3-modal-content w3-round-large w3-card-4" style="background-color: #1e293b; color: #f8fafc; max-width: 720px; overflow: hidden; border: 1px solid #334155;">
+        <header class="w3-container" style="background-color: #0f172a; border-top-left-radius: 8px; border-top-right-radius: 8px; padding: 12px 18px; border-bottom: 1px solid #334155; display: flex; justify-content: space-between; align-items: center;">
+          <h3 style="margin: 0; font-size: 1.05em; font-weight: 600; color: #f8fafc; display: flex; align-items: center; gap: 8px;">
+            <i class="fas fa-search" style="color: #38bdf8;"></i>
+            <span>Search Across All Notebooks</span>
+          </h3>
+          <span id="close-cross-search-modal" class="w3-button w3-display-topright w3-hover-red" style="cursor: pointer; background: transparent; color: #94a3b8; font-size: 1.2em; padding: 10px 16px; border-top-right-radius: 8px;">&times;</span>
+        </header>
+        <div style="padding: 14px 18px; display: flex; flex-direction: column; gap: 10px;">
+          <div style="display: flex; align-items: center; gap: 8px; background: #0f172a; border: 1px solid #475569; border-radius: 6px; padding: 6px 10px;">
+            <i class="fas fa-search" style="color: #64748b;"></i>
+            <input type="text" id="cross-search-input" placeholder="Search step titles, IDs, notebooks, or tags..." autocomplete="off" style="flex: 1; background: transparent; border: none; outline: none; color: #f8fafc; font-size: 0.9em;" />
+            <button type="button" id="cross-search-clear" style="display: none; background: transparent; border: none; color: #94a3b8; cursor: pointer; font-size: 1em;">&times;</button>
+          </div>
+          <div id="cross-search-tag-cloud" style="display: flex; flex-wrap: wrap; gap: 5px; max-height: 76px; overflow-y: auto;"></div>
+          <div id="cross-search-count" style="font-size: 0.78em; color: #94a3b8;"></div>
+          <div id="cross-search-results" style="max-height: 360px; overflow-y: auto; border: 1px solid #334155; border-radius: 6px; background: #0f172a;"></div>
+        </div>
+        <footer style="padding: 10px 18px; background: #0f172a; border-top: 1px solid #334155; display: flex; justify-content: flex-end;">
+          <button type="button" id="close-cross-search-btn" class="w3-button w3-round" style="background: #334155; color: #f8fafc; font-size: 0.84em; padding: 6px 14px;">Close</button>
         </footer>
       </div>
     </div>

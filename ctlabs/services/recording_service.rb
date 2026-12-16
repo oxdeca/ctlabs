@@ -1112,11 +1112,11 @@ class RecordingService
         title = 'Step Note' if title.empty?
 
         begin
-          init_data = {
+          init_data = meta_data.merge(
             'title'      => title,
             'type'       => 'markdown',
-            'created_at' => File.mtime(path).to_i
-          }
+            'created_at' => meta_data['created_at'] || File.mtime(path).to_i
+          )
           target_meta = File.join(File.dirname(path), "#{id}.json")
           File.write(target_meta, JSON.pretty_generate(init_data))
         rescue StandardError
@@ -1136,7 +1136,8 @@ class RecordingService
         created_at: created_at,
         duration:   0.0,
         size:       size,
-        status:     status
+        status:     status,
+        tags:       normalize_tags(meta_data['tags'])
       }
     end
 
@@ -1187,6 +1188,7 @@ class RecordingService
         duration:      0.0,
         size:          size,
         status:        status,
+        tags:          normalize_tags(meta_data['tags']),
         cards_count:   cards.size,
         cards_preview: cards_preview
       }
@@ -1240,6 +1242,7 @@ class RecordingService
         duration:    duration,
         size:        size,
         status:      status,
+        tags:        normalize_tags(meta_data['tags']),
         annotations: (meta_data['annotations'].is_a?(Array) ? meta_data['annotations'] : [])
       }
     end
@@ -1262,12 +1265,16 @@ class RecordingService
     end
 
     status = header['status'].to_s.strip
-    if status.empty?
+    raw_tags = header['tags'] || header.dig('ctlabs', 'tags')
+    if status.empty? || raw_tags.nil?
       meta_file = File.join(File.dirname(path), "#{id}.json")
       if File.file?(meta_file)
         begin
           m = JSON.parse(File.read(meta_file))
-          status = m['status'].to_s.strip if m.is_a?(Hash)
+          if m.is_a?(Hash)
+            status = m['status'].to_s.strip if status.empty?
+            raw_tags = m['tags'] if raw_tags.nil?
+          end
         rescue StandardError
         end
       end
@@ -1285,7 +1292,8 @@ class RecordingService
       created_at: created_at,
       duration:   last_event_time(path, size),
       size:       size,
-      status:     status
+      status:     status,
+      tags:       normalize_tags(raw_tags)
     }
   end
 
@@ -2445,6 +2453,145 @@ class RecordingService
     false
   end
 
+  def self.normalize_tags(raw_tags)
+    arr = case raw_tags
+          when Array then raw_tags
+          when String then raw_tags.split(',')
+          else Array(raw_tags)
+          end
+    arr.map { |t| t.to_s.strip.downcase.gsub(/\s+/, '-') }
+       .reject(&:empty?)
+       .uniq
+  end
+
+  def self.update_tags(id, raw_tags, walkthrough: nil)
+    clean_tags = normalize_tags(raw_tags)
+    id_str = id.to_s
+    target_wk = walkthrough.to_s.strip
+
+    wks = load_walkthroughs
+    wks.each do |slug, entry|
+      next unless target_wk.empty? || target_wk == slug
+      folders = entry['folders'].is_a?(Hash) ? entry['folders'] : {}
+      next unless folders.key?(id_str)
+      fdata = folders[id_str]
+      if clean_tags.empty?
+        fdata.delete('tags')
+      else
+        fdata['tags'] = clean_tags
+      end
+      save_walkthrough(slug, entry)
+      RecordingGitService.commit("Update folder '#{id_str}' tags", files: [File.join(walkthrough_dir(slug), MANIFEST)], slug: slug) rescue nil
+      return clean_tags
+    end
+
+    path = path_for(id)
+    return nil unless path
+
+    sidecar_type = if path.end_with?(FC_EXT)
+                     'flashcards'
+                   elsif path.end_with?(MD_EXT)
+                     'markdown'
+                   elsif VIDEO_EXTS.any? { |e| path.end_with?(e) }
+                     'video'
+                   end
+
+    if sidecar_type
+      ext = File.extname(path)
+      id_clean = File.basename(path, ext)
+      meta_file = File.join(File.dirname(path), "#{id_clean}.json")
+      meta_data = (File.file?(meta_file) ? JSON.parse(File.read(meta_file)) : {}) rescue {}
+      meta_data = {} unless meta_data.is_a?(Hash)
+      if clean_tags.empty?
+        meta_data.delete('tags')
+      else
+        meta_data['tags'] = clean_tags
+      end
+      meta_data['type'] ||= sidecar_type
+      meta_data['created_at'] ||= File.mtime(path).to_i
+      File.write(meta_file, JSON.pretty_generate(meta_data))
+      RecordingGitService.commit("Update #{sidecar_type} '#{id}' tags", files: [meta_file]) rescue nil
+      return clean_tags
+    end
+
+    lines = File.readlines(path)
+    return nil if lines.empty?
+
+    header = (JSON.parse(lines[0]) rescue nil)
+    return nil unless header.is_a?(Hash)
+
+    if clean_tags.empty?
+      header.delete('tags')
+      header['ctlabs'].delete('tags') if header['ctlabs'].is_a?(Hash)
+    else
+      header['tags'] = clean_tags
+      header['ctlabs']['tags'] = clean_tags if header['ctlabs'].is_a?(Hash)
+    end
+    lines[0] = JSON.generate(header) + "\n"
+    File.write(path, lines.join)
+    RecordingGitService.commit("Update recording '#{id}' tags", files: [path]) rescue nil
+    clean_tags
+  rescue StandardError
+    nil
+  end
+
+  def self.search_notebooks(query: '', tags: [])
+    q = query.to_s.strip.downcase
+    filter_tags = normalize_tags(tags)
+    wks = load_walkthroughs
+    results = []
+    tag_counts = Hash.new(0)
+
+    wks.each do |slug, entry|
+      wk_name = entry['name'].to_s.strip
+      wk_name = slug if wk_name.empty?
+      doc_type = normalize_doc_type(entry['doc_type'])
+      items = resolve_entry_items(slug, entry, Array(entry['recording_ids']).map(&:to_s))
+
+      flat_items = []
+      items.each_with_index do |item, idx|
+        step_num = (idx + 1).to_s
+        if item[:type] == :folder
+          flat_items << [item, step_num, nil]
+          Array(item[:children]).each_with_index do |child, cidx|
+            flat_items << [child, "#{step_num}.#{cidx + 1}", item[:title]]
+          end
+        else
+          flat_items << [item, step_num, nil]
+        end
+      end
+
+      flat_items.each do |item, step_label, folder_title|
+        item_tags = Array(item[:tags])
+        item_tags.each { |t| tag_counts[t] += 1 }
+        next unless filter_tags.empty? || filter_tags.all? { |ft| item_tags.include?(ft) }
+
+        title_str = item[:title].to_s
+        unless q.empty?
+          haystack = [title_str, item[:id].to_s, wk_name, item_tags.join(' ')].join(' ').downcase
+          next unless haystack.include?(q)
+        end
+
+        results << {
+          walkthrough:      slug,
+          walkthrough_name: wk_name,
+          doc_type:         doc_type,
+          doc_type_label:   doc_type_label(doc_type),
+          id:               item[:id],
+          title:            title_str.empty? ? item[:id] : title_str,
+          type:             item[:type].to_s,
+          step:             step_label,
+          folder_title:     folder_title,
+          status:           item[:status],
+          tags:             item_tags
+        }
+      end
+    end
+
+    all_tags = tag_counts.sort_by { |tag, count| [-count, tag] }.map { |tag, count| { tag: tag, count: count } }
+    { results: results, all_tags: all_tags }
+  end
+
   def self.get_annotations(id)
     path = path_for(id)
     return [] unless path
@@ -2596,6 +2743,8 @@ class RecordingService
         'recording_ids' => Array(fdata['recording_ids']).map(&:to_s).uniq
       }
       f_entry['status'] = f_status if %w[done open in_progress].include?(f_status)
+      f_tags = normalize_tags(fdata['tags'])
+      f_entry['tags'] = f_tags unless f_tags.empty?
       out[fid.to_s] = f_entry
     end
     out
@@ -3159,6 +3308,7 @@ class RecordingService
           title:      fdata['title'].to_s.strip.empty? ? 'Folder' : fdata['title'].to_s.strip,
           collapsed:  !!fdata['collapsed'],
           status:     f_status,
+          tags:       normalize_tags(fdata['tags']),
           children:   child_ids.filter_map(&resolve_rec),
           created_at: Time.now
         }
