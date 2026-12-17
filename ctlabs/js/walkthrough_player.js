@@ -6205,7 +6205,11 @@ if (metaForm) {
     if (tokens.length === 0) return true;
     const title = (btn.getAttribute('data-title') || '').toLowerCase();
     const id = (btn.getAttribute('data-id') || '').toLowerCase();
-    const haystack = `${title} ${id} ${itemTags.join(' ')}`;
+    const type = (btn.getAttribute('data-type') || '').toLowerCase();
+    const status = (btn.getAttribute('data-status') || '').toLowerCase();
+    const node = (btn.getAttribute('data-node') || '').toLowerCase();
+    const anns = (btn.getAttribute('data-annotations') || '').toLowerCase();
+    const haystack = `${title} ${id} ${type} ${status === 'none' ? '' : status} ${node} ${itemTags.join(' ')} ${anns}`;
     return tokens.every(tok => haystack.includes(tok));
   }
 
@@ -6293,6 +6297,10 @@ if (metaForm) {
         stepsFilterInput.value = '';
         activeFilterTags.clear();
         applyStepsFilter();
+      } else if (e.key === 'Enter' && stepsFilterInput.value.trim()) {
+        e.preventDefault();
+        if (crossSearchInput) crossSearchInput.value = stepsFilterInput.value.trim();
+        openCrossSearchModal();
       }
     });
   }
@@ -6513,6 +6521,21 @@ if (metaForm) {
     return '<i class="fas fa-terminal" style="color: #10b981;"></i>';
   }
 
+  function highlightSearchSnippet(snippet, rawQuery) {
+    if (!snippet) return '';
+    const tokens = String(rawQuery || '').trim().split(/\s+/).filter(t => t && !t.startsWith('#'));
+    if (tokens.length === 0) return escapeHtml(snippet);
+    const escapedTokens = tokens.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).filter(Boolean);
+    if (escapedTokens.length === 0) return escapeHtml(snippet);
+    const re = new RegExp(`(${escapedTokens.join('|')})`, 'gi');
+    return snippet.split(re).map((part, idx) => {
+      if (idx % 2 === 1) {
+        return `<mark style="background: rgba(245, 158, 11, 0.28); color: #fde68a; border-radius: 2px; padding: 0 2px;">${escapeHtml(part)}</mark>`;
+      }
+      return escapeHtml(part);
+    }).join('');
+  }
+
   function runCrossNotebookSearch() {
     if (!crossSearchResults) return;
     const q = crossSearchInput ? crossSearchInput.value.trim() : '';
@@ -6555,7 +6578,16 @@ if (metaForm) {
 
         crossSearchResults.innerHTML = results.map(r => {
           const href = `/notebooks?walkthrough=${encodeURIComponent(r.walkthrough)}&recording=${encodeURIComponent(r.id)}`;
+          const stepBadge = r.unintegrated
+            ? `<span style="color: #94a3b8; font-size: 0.85em;">Note</span>`
+            : `<span style="color: #38bdf8;">#${escapeHtml(r.step)}</span>`;
           const folderBadge = r.folder_title ? `<span style="color: #fbbf24; font-size: 0.78em;"><i class="fas fa-folder"></i> ${escapeHtml(r.folder_title)}</span>` : '';
+          const nodeBadge = r.node ? `<span style="color: #cbd5e1; font-size: 0.78em;"><i class="fas fa-server" style="color: #64748b; margin-right: 3px;"></i>${escapeHtml(r.node)}</span>` : '';
+          const statusBadge = (r.status && r.status !== 'none') ? `<span style="color: #94a3b8; font-size: 0.78em;">&bull; ${escapeHtml(r.status)}</span>` : '';
+          const matchBadge = r.match_in ? `<span style="background: rgba(56, 189, 248, 0.12); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.25); padding: 0 5px; border-radius: 4px; font-size: 0.72em;">${escapeHtml(r.match_in)}</span>` : '';
+          const snippetHtml = r.snippet
+            ? `<div style="margin-top: 4px; font-size: 0.78em; color: #cbd5e1; background: rgba(15, 23, 42, 0.7); border-left: 2px solid #38bdf8; padding: 3px 7px; border-radius: 0 4px 4px 0; line-height: 1.4; word-break: break-word;">${highlightSearchSnippet(r.snippet, q)}</div>`
+            : '';
           const tagsHtml = (Array.isArray(r.tags) && r.tags.length > 0)
             ? `<div style="display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px;">${r.tags.map(tg => `<span style="background: rgba(56, 189, 248, 0.14); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.28); padding: 0 6px; border-radius: 999px; font-size: 0.72em;">#${escapeHtml(tg)}</span>`).join('')}</div>`
             : '';
@@ -6564,15 +6596,19 @@ if (metaForm) {
               <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
                 <div style="display: flex; align-items: center; gap: 7px; min-width: 0; font-weight: 600; font-size: 0.88em;">
                   ${typeIconHtml(r.type)}
-                  <span style="color: #38bdf8;">#${escapeHtml(r.step)}</span>
+                  ${stepBadge}
                   <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(r.title)}</span>
                 </div>
                 <span style="background: rgba(20, 184, 166, 0.14); color: #5eead4; border: 1px solid rgba(20, 184, 166, 0.3); padding: 1px 7px; border-radius: 999px; font-size: 0.72em; flex-shrink: 0;">${escapeHtml(r.walkthrough_name)}</span>
               </div>
-              <div style="display: flex; align-items: center; gap: 8px; margin-top: 2px; font-size: 0.78em; color: #94a3b8;">
+              <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 2px; font-size: 0.78em; color: #94a3b8;">
                 <span>${escapeHtml(r.doc_type_label || r.doc_type || '')}</span>
                 ${folderBadge}
+                ${nodeBadge}
+                ${statusBadge}
+                ${matchBadge}
               </div>
+              ${snippetHtml}
               ${tagsHtml}
             </a>
           `;
@@ -6583,6 +6619,9 @@ if (metaForm) {
 
   function openCrossSearchModal() {
     if (!crossSearchModal) return;
+    if (crossSearchInput && !crossSearchInput.value.trim() && stepsFilterInput && stepsFilterInput.value.trim()) {
+      crossSearchInput.value = stepsFilterInput.value.trim();
+    }
     crossSearchModal.style.display = 'block';
     runCrossNotebookSearch();
     if (crossSearchInput) setTimeout(() => crossSearchInput.focus(), 40);

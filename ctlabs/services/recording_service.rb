@@ -2535,9 +2535,139 @@ class RecordingService
     nil
   end
 
+  def self.strip_ansi_for_search(text)
+    text.to_s
+        .encode('UTF-8', invalid: :replace, undef: :replace, replace: ' ')
+        .gsub(/\e\][^\a\e]*(?:\a|\e\\)/, ' ')
+        .gsub(/\e\[[0-9;?]*[ -\/]*[@-~]/, ' ')
+        .gsub(/\e[@-Z\\-_]/, ' ')
+        .gsub(/[\r\x00-\x08\x0b\x0c\x0e-\x1f]/, ' ')
+        .gsub(/[ \t]+/, ' ')
+  end
+
+  def self.build_search_snippet(text, tokens, max_len: 160)
+    clean = text.to_s.encode('UTF-8', invalid: :replace, undef: :replace, replace: ' ').gsub(/\s+/, ' ').strip
+    return nil if clean.empty?
+
+    lower = clean.downcase
+    match_idx = nil
+    Array(tokens).each do |tok|
+      idx = lower.index(tok)
+      if idx && (match_idx.nil? || idx < match_idx)
+        match_idx = idx
+      end
+    end
+    return nil unless match_idx
+
+    start_idx = [match_idx - 50, 0].max
+    snippet = clean[start_idx, max_len].to_s.strip
+    snippet = "...#{snippet}" if start_idx > 0
+    snippet = "#{snippet}..." if (start_idx + max_len) < clean.length
+    snippet
+  end
+
+  def self.extract_step_search_sections(item)
+    path = item[:path].to_s
+    sections = []
+    extra_meta = []
+
+    if !path.empty? && File.file?(path)
+      id = item[:id].to_s
+      meta_file = File.join(File.dirname(path), "#{id}.json")
+      meta_file = File.join(dir, "#{id}.json") unless File.file?(meta_file)
+      if File.file?(meta_file)
+        m = (JSON.parse(File.read(meta_file, encoding: 'UTF-8')) rescue nil)
+        if m.is_a?(Hash)
+          %w[description notes author command lab].each do |k|
+            v = m[k].to_s.strip
+            extra_meta << v unless v.empty?
+          end
+        end
+      end
+    end
+
+    case item[:type]
+    when :markdown
+      if !path.empty? && File.file?(path)
+        content = (File.read(path, 524_288, encoding: 'UTF-8') rescue '').to_s
+        sections << ['Content', content] unless content.empty?
+      end
+    when :flashcards
+      if !path.empty? && File.file?(path)
+        fc_data = (JSON.parse(File.read(path, 524_288, encoding: 'UTF-8')) rescue {})
+        fc_set  = fc_data.is_a?(Hash) ? (fc_data['set'].is_a?(Hash) ? fc_data['set'] : fc_data) : {}
+        if fc_set.is_a?(Hash)
+          fc_meta = fc_set['meta'].is_a?(Hash) ? fc_set['meta'] : {}
+          extra_meta << fc_meta['name'].to_s unless fc_meta['name'].to_s.strip.empty?
+          extra_meta << fc_meta['description'].to_s unless fc_meta['description'].to_s.strip.empty?
+          cards_text = Array(fc_set['cards']).filter_map do |c|
+            next unless c.is_a?(Hash)
+            parts = [c['question'], c['answer'], c['info']].map { |v| v.to_s.strip }.reject(&:empty?)
+            parts.join(' — ') unless parts.empty?
+          end.join("\n")
+          sections << ['Flashcards', cards_text] unless cards_text.empty?
+        end
+      end
+    when :video
+      anns = Array(item[:annotations]).filter_map do |a|
+        next unless a.is_a?(Hash)
+        parts = %w[title body text label note stepTitle].map { |k| a[k].to_s.strip }.reject(&:empty?)
+        parts.join(' — ') unless parts.empty?
+      end.join("\n")
+      sections << ['Annotations', anns] unless anns.empty?
+    when :cast
+      if !path.empty? && File.file?(path)
+        chunks = []
+        bytes_read = 0
+        max_bytes = 2 * 1024 * 1024
+        File.foreach(path, encoding: 'UTF-8').with_index do |line, idx|
+          bytes_read += line.bytesize
+          break if bytes_read > max_bytes
+          stripped = line.strip
+          next if stripped.empty?
+          parsed = (JSON.parse(stripped) rescue nil)
+          if idx == 0 && parsed.is_a?(Hash)
+            extra_meta << parsed['title'].to_s unless parsed['title'].to_s.strip.empty?
+            if parsed['ctlabs'].is_a?(Hash)
+              parsed['ctlabs'].each_value { |v| extra_meta << v.to_s unless v.nil? }
+            end
+            if parsed['env'].is_a?(Hash)
+              parsed['env'].each_value { |v| extra_meta << v.to_s unless v.nil? }
+            end
+            if parsed['stdout'].is_a?(Array)
+              parsed['stdout'].each do |ev|
+                chunks << ev[1].to_s if ev.is_a?(Array) && ev.size >= 2
+              end
+            end
+          elsif parsed.is_a?(Array) && parsed.size >= 3 && parsed[1].to_s == 'o'
+            chunks << parsed[2].to_s
+          end
+        end
+        term_text = strip_ansi_for_search(chunks.join)
+        sections << ['Terminal', term_text] unless term_text.strip.empty?
+      end
+    end
+
+    sections << ['Metadata', extra_meta.join(' ')] unless extra_meta.empty?
+    sections
+  end
+
   def self.search_notebooks(query: '', tags: [])
-    q = query.to_s.strip.downcase
+    raw_q = query.to_s.strip.downcase
     filter_tags = normalize_tags(tags)
+    tokens = []
+    unless raw_q.empty?
+      raw_q.split(/\s+/).each do |part|
+        next if part.empty?
+        if part.start_with?('#') && part.length > 1
+          tg = normalize_tags([part[1..]]).first
+          filter_tags << tg if tg && !filter_tags.include?(tg)
+        else
+          tokens << part
+        end
+      end
+    end
+
     wks = load_walkthroughs
     results = []
     tag_counts = Hash.new(0)
@@ -2546,44 +2676,101 @@ class RecordingService
       wk_name = entry['name'].to_s.strip
       wk_name = slug if wk_name.empty?
       doc_type = normalize_doc_type(entry['doc_type'])
+      doc_label = doc_type_label(doc_type)
       items = resolve_entry_items(slug, entry, Array(entry['recording_ids']).map(&:to_s))
+      other_items = resolve_entry_items(slug, entry, Array(entry['unintegrated_ids']).map(&:to_s))
 
       flat_items = []
       items.each_with_index do |item, idx|
         step_num = (idx + 1).to_s
         if item[:type] == :folder
-          flat_items << [item, step_num, nil]
+          flat_items << [item, step_num, nil, false]
           Array(item[:children]).each_with_index do |child, cidx|
-            flat_items << [child, "#{step_num}.#{cidx + 1}", item[:title]]
+            flat_items << [child, "#{step_num}.#{cidx + 1}", item[:title], false]
           end
         else
-          flat_items << [item, step_num, nil]
+          flat_items << [item, step_num, nil, false]
+        end
+      end
+      other_items.each do |item|
+        if item[:type] == :folder
+          flat_items << [item, 'Note', nil, true]
+          Array(item[:children]).each do |child|
+            flat_items << [child, 'Note', item[:title], true]
+          end
+        else
+          flat_items << [item, 'Note', nil, true]
         end
       end
 
-      flat_items.each do |item, step_label, folder_title|
+      flat_items.each do |item, step_label, folder_title, is_unintegrated|
         item_tags = Array(item[:tags])
         item_tags.each { |t| tag_counts[t] += 1 }
         next unless filter_tags.empty? || filter_tags.all? { |ft| item_tags.include?(ft) }
 
         title_str = item[:title].to_s
-        unless q.empty?
-          haystack = [title_str, item[:id].to_s, wk_name, item_tags.join(' ')].join(' ').downcase
-          next unless haystack.include?(q)
+        match_in = nil
+        snippet = nil
+
+        unless tokens.empty?
+          meta_haystack = [
+            title_str,
+            item[:id].to_s,
+            wk_name,
+            slug,
+            doc_type,
+            doc_label,
+            item[:type].to_s,
+            item[:status].to_s,
+            item[:node].to_s,
+            folder_title.to_s,
+            item_tags.join(' ')
+          ].join(' ').downcase
+
+          if tokens.all? { |tok| meta_haystack.include?(tok) }
+            title_lower = title_str.downcase
+            tags_lower = item_tags.join(' ').downcase
+            match_in = if tokens.all? { |tok| title_lower.include?(tok) }
+                         'Title'
+                       elsif !tags_lower.empty? && tokens.all? { |tok| tags_lower.include?(tok) }
+                         'Tags'
+                       else
+                         'Metadata'
+                       end
+          else
+            sections = extract_step_search_sections(item)
+            combined_parts = [meta_haystack] + sections.map { |(_, txt)| txt.downcase }
+            combined_haystack = combined_parts.join("\n")
+            next unless tokens.all? { |tok| combined_haystack.include?(tok) }
+
+            # Pick the best matching section for the snippet
+            matched_sec = sections.find { |(_, txt)| tl = txt.downcase; tokens.all? { |tok| tl.include?(tok) } } ||
+                          sections.find { |(_, txt)| tl = txt.downcase; tokens.any? { |tok| tl.include?(tok) } }
+            if matched_sec
+              match_in = matched_sec[0]
+              snippet = build_search_snippet(matched_sec[1], tokens)
+            else
+              match_in = 'Metadata'
+            end
+          end
         end
 
         results << {
           walkthrough:      slug,
           walkthrough_name: wk_name,
           doc_type:         doc_type,
-          doc_type_label:   doc_type_label(doc_type),
+          doc_type_label:   doc_label,
           id:               item[:id],
           title:            title_str.empty? ? item[:id] : title_str,
           type:             item[:type].to_s,
+          node:             item[:node],
           step:             step_label,
+          unintegrated:     is_unintegrated,
           folder_title:     folder_title,
           status:           item[:status],
-          tags:             item_tags
+          tags:             item_tags,
+          match_in:         match_in,
+          snippet:          snippet
         }
       end
     end

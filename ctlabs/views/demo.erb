@@ -262,6 +262,7 @@
                         data-step="<%= ERB::Util.html_escape(step_label) %>"
                         data-duration="<%= (r[:duration] || 0).to_f %>"
                         data-status="<%= ERB::Util.html_escape(r[:status] || 'none') %>"
+                        data-node="<%= ERB::Util.html_escape(r[:node] || '') %>"
                         data-tags="<%= ERB::Util.html_escape(Array(r[:tags]).to_json) %>"
                         data-annotations="<%= ERB::Util.html_escape((r[:annotations] || []).to_json) %>"
                         style="width: 100%; text-align: left; background: transparent; border: none; padding: 10px 14px 10px 10px; color: #e2e8f0; cursor: pointer; display: flex; flex-direction: column; gap: 4px;">
@@ -499,6 +500,7 @@
                         data-step=""
                         data-duration="<%= (r[:duration] || 0).to_f %>"
                         data-status="<%= ERB::Util.html_escape(r[:status] || 'none') %>"
+                        data-node="<%= ERB::Util.html_escape(r[:node] || '') %>"
                         data-tags="<%= ERB::Util.html_escape(Array(r[:tags]).to_json) %>"
                         data-annotations="<%= ERB::Util.html_escape((r[:annotations] || []).to_json) %>"
                         style="width: 100%; text-align: left; background: transparent; border: none; padding: 8px 14px 8px 10px; color: #cbd5e1; cursor: pointer; display: flex; flex-direction: column; gap: 3px;">
@@ -563,13 +565,13 @@
             <div style="display: flex; align-items: center; gap: 5px;">
               <div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; background: #131d31; border: 1px solid #334155; border-radius: 5px; padding: 3px 8px;">
                 <i class="fas fa-filter" style="color: #64748b; font-size: 0.74em; flex-shrink: 0;"></i>
-                <input type="text" id="steps-filter-input" placeholder="Filter steps or #tag..." autocomplete="off" style="flex: 1; min-width: 0; background: transparent; border: none; outline: none; color: #f8fafc; font-size: 0.78em;" />
+                <input type="text" id="steps-filter-input" placeholder="Filter steps, #tag, status..." autocomplete="off" style="flex: 1; min-width: 0; background: transparent; border: none; outline: none; color: #f8fafc; font-size: 0.78em;" />
                 <button type="button" id="steps-filter-clear" title="Clear filter" style="display: none; background: transparent; border: none; color: #94a3b8; cursor: pointer; font-size: 0.85em; padding: 0 2px; line-height: 1;">&times;</button>
               </div>
               <button type="button" id="steps-filter-tags-toggle" title="Show/hide tag filter chips" style="display: none; background: #1e293b; color: #7dd3fc; border: 1px solid #334155; padding: 3px 7px; border-radius: 4px; font-size: 0.74em; cursor: pointer; align-items: center; gap: 3px; flex-shrink: 0;">
                 <i class="fas fa-tags"></i><span id="steps-filter-tags-count">0</span>
               </button>
-              <button type="button" id="cross-notebook-search-btn" title="Search steps &amp; tags across all notebooks" style="background: #1e293b; color: #38bdf8; border: 1px solid #334155; padding: 3px 7px; border-radius: 4px; font-size: 0.74em; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;">
+              <button type="button" id="cross-notebook-search-btn" title="Search steps, content &amp; metadata across all notebooks" style="background: #1e293b; color: #38bdf8; border: 1px solid #334155; padding: 3px 7px; border-radius: 4px; font-size: 0.74em; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;">
                 <i class="fas fa-search"></i>
               </button>
             </div>
@@ -2628,7 +2630,7 @@
         <div style="padding: 14px 18px; display: flex; flex-direction: column; gap: 10px;">
           <div style="display: flex; align-items: center; gap: 8px; background: #0f172a; border: 1px solid #475569; border-radius: 6px; padding: 6px 10px;">
             <i class="fas fa-search" style="color: #64748b;"></i>
-            <input type="text" id="cross-search-input" placeholder="Search step titles, IDs, notebooks, or tags..." autocomplete="off" style="flex: 1; background: transparent; border: none; outline: none; color: #f8fafc; font-size: 0.9em;" />
+            <input type="text" id="cross-search-input" placeholder="Search titles, content, terminal, flashcards, tags, #tag, status, node..." autocomplete="off" style="flex: 1; background: transparent; border: none; outline: none; color: #f8fafc; font-size: 0.9em;" />
             <button type="button" id="cross-search-clear" style="display: none; background: transparent; border: none; color: #94a3b8; cursor: pointer; font-size: 1em;">&times;</button>
           </div>
           <div id="cross-search-tag-cloud" style="display: flex; flex-wrap: wrap; gap: 5px; max-height: 76px; overflow-y: auto;"></div>
