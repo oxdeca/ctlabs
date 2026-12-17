@@ -1318,9 +1318,9 @@
           }
         }
 
-        const link = img.closest('a');
-        if (link && stepIdFromHref(link.getAttribute('href'))) {
-          img.title = img.title || 'Click to open step';
+        const link = img.closest('a[href]');
+        if (link) {
+          img.title = img.title || (stepIdFromHref(link.getAttribute('href')) ? 'Click to open step' : 'Click to open link');
           img.style.cursor = 'pointer';
           return;
         }

@@ -637,9 +637,13 @@
                   <i class="fas fa-edit" style="color: #38bdf8;"></i>
                 </button>
 
-                <!-- 1b. Quiz & Edit (Flashcards step in study/view mode) -->
+                <!-- 1b. Quiz, History & Edit (Flashcards step in study/view mode) -->
                 <button type="button" id="btn-quiz" onclick="if (window.flashcardsApp) window.flashcardsApp.toggleQuiz();" title="Quiz Mode" style="display: none; padding: 4px 10px; font-size: 0.85em; border-radius: 4px; border: 1px solid #475569; background: #1e293b; color: #cbd5e1; cursor: pointer; align-items: center; justify-content: center; height: 28px; transition: background 0.15s, border-color 0.15s; flex-shrink: 0;" onmouseover="if(!this.classList.contains('quiz-active')) this.style.background='#334155'" onmouseout="if(!this.classList.contains('quiz-active')) this.style.background='#1e293b'">
                   <i class="fa fa-graduation-cap" style="color: #f59e0b;"></i>
+                </button>
+                <button type="button" id="btn-quiz-history" onclick="if (window.flashcardsApp) window.flashcardsApp.showQuizHistoryModal();" title="Quiz History &amp; Missed Cards" style="display: none; padding: 4px 9px; font-size: 0.82em; border-radius: 4px; border: 1px solid #475569; background: #1e293b; color: #cbd5e1; cursor: pointer; align-items: center; justify-content: center; gap: 5px; height: 28px; transition: background 0.15s, border-color 0.15s; flex-shrink: 0;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='#1e293b'">
+                  <i class="fas fa-history" style="color: #38bdf8;"></i>
+                  <span id="fc-missed-badge" style="display: none; background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.45); padding: 0 5px; border-radius: 999px; font-size: 0.82em; font-weight: 700;">0</span>
                 </button>
                 <button type="button" id="fc-tab-edit" onclick="if (window.flashcardsApp) window.flashcardsApp.enterEditMode();" title="Edit flashcards" style="display: none; padding: 4px 10px; font-size: 0.85em; border-radius: 4px; border: 1px solid #475569; background: #1e293b; color: #cbd5e1; cursor: pointer; align-items: center; justify-content: center; height: 28px; transition: background 0.15s, border-color 0.15s; flex-shrink: 0;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='#1e293b'">
                   <i class="fas fa-edit" style="color: #ec4899;"></i>
@@ -1448,6 +1452,9 @@
                 </span>
                 <span id="fc-live-answered" style="font-size: 0.78em; color: #94a3b8; font-weight: 600;">0 / 0</span>
               </div>
+              <div id="fc-quiz-mode-badge" style="display: none; font-size: 0.74em; font-weight: 600; color: #fca5a5; background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.35); border-radius: 5px; padding: 3px 8px; text-align: center;">
+                <i class="fas fa-bullseye"></i> Studying Missed Cards
+              </div>
               <div style="text-align: center; padding: 4px 0;">
                 <div id="fc-live-pct" style="font-size: 2.1em; font-weight: 700; color: #38bdf8; line-height: 1.1;">0%</div>
                 <div style="font-size: 0.75em; color: #94a3b8; margin-top: 2px;">Accuracy</div>
@@ -1456,6 +1463,10 @@
               <div style="border-top: 1px solid #334155; padding-top: 10px;">
                 <div style="font-size: 0.72em; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; margin-bottom: 6px;">Questions</div>
                 <div id="fc-live-dots" style="display: flex; flex-wrap: wrap; gap: 5px;"></div>
+              </div>
+              <div id="fc-live-history-section" style="display: none; border-top: 1px solid #334155; padding-top: 10px;">
+                <div style="font-size: 0.72em; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; margin-bottom: 6px;">Recent Attempts</div>
+                <div id="fc-live-history" style="display: flex; flex-direction: column; gap: 4px; font-size: 0.76em;"></div>
               </div>
             </div>
             </div>
@@ -2463,6 +2474,9 @@
       </div>
       <button type="button" id="md-img-context-download" style="width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: transparent; border: none; color: #f8fafc; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
         <i class="fas fa-download" style="color: #38bdf8; width: 14px; text-align: center;"></i> Download / Export
+      </button>
+      <button type="button" id="md-img-context-download-png" style="width: 100%; display: none; align-items: center; gap: 8px; padding: 8px 12px; background: transparent; border: none; color: #f8fafc; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
+        <i class="fas fa-file-image" style="color: #10b981; width: 14px; text-align: center;"></i> Export as PNG
       </button>
       <button type="button" id="md-img-context-edit-diagram" style="width: 100%; display: none; align-items: center; gap: 8px; padding: 8px 12px; background: transparent; border: none; color: #f8fafc; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
         <i class="fas fa-project-diagram" style="color: #38bdf8; width: 14px; text-align: center;"></i> Edit diagram

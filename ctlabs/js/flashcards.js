@@ -712,7 +712,7 @@ class FlashCardsView {
     this.updatePreviews();
     this._renderingEdit = false;
   }
-  renderResults(correct, total, chartHTML, title = "Results", subtext = "", elapsedLabel = "") {
+  renderResults(correct, total, chartHTML, title = "Results", subtext = "", elapsedLabel = "", extraHTML = "", missedCount = 0) {
     document.querySelectorAll('.results-screen').forEach(r => r.remove());
     document.getElementById('display-area').style.display = 'none';
     document.getElementById('qfooter').style.display = 'none';
@@ -725,9 +725,14 @@ class FlashCardsView {
     const timePill = elapsedLabel
       ? `<span class="results-stat-pill"><i class="fas fa-clock" style="color: #38bdf8;"></i> ${elapsedLabel}</span>`
       : '';
+    const studyMissedBtn = missedCount > 0
+      ? `<button type="button" onclick="app.startMissedQuiz()" style="padding: 8px 16px; border-radius: 6px; border: 1px solid rgba(239, 68, 68, 0.55); background: rgba(239, 68, 68, 0.16); color: #fca5a5; font-size: 0.9em; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 7px;" onmouseover="this.style.background='rgba(239, 68, 68, 0.28)'" onmouseout="this.style.background='rgba(239, 68, 68, 0.16)'">
+           <i class="fas fa-bullseye" style="font-size: 0.9em;"></i> Study Missed (${missedCount})
+         </button>`
+      : '';
     document.getElementById('ccard').insertAdjacentHTML('afterbegin', `
     <div class="results-screen">
-      <div class="results-card">
+      <div class="results-card" style="max-width: 560px; width: 100%;">
         <div style="display: flex; align-items: center; gap: 10px;">
           <span style="width: 36px; height: 36px; border-radius: 10px; background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.28); display: inline-flex; align-items: center; justify-content: center;">
             <i class="fas ${iconCls}" style="color: ${iconColor}; font-size: 1.05em;"></i>
@@ -742,7 +747,9 @@ class FlashCardsView {
         </div>
         ${chartHTML}
         <div style="color: #94a3b8; font-size: 0.88em; font-weight: 500;">${subtext}</div>
-        <div style="display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 4px; width: 100%;">
+        ${extraHTML}
+        <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin-top: 4px; width: 100%;">
+          ${studyMissedBtn}
           <button type="button" onclick="app.restartQuiz()" style="padding: 8px 16px; border-radius: 6px; border: 1px solid #38bdf8; background: #0284c7; color: #ffffff; font-size: 0.9em; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 7px;" onmouseover="this.style.background='#0369a1'" onmouseout="this.style.background='#0284c7'">
             <i class="fas fa-redo" style="font-size: 0.9em;"></i> Restart
           </button>
@@ -772,6 +779,8 @@ class FlashCardsController {
     this.isEditing            = false;
     this.isQuiz               = false;
     this.quizScores           = [];
+    this.fullDeckCards        = null;
+    this.quizSubsetMode       = false;
     this.timer                = { seconds: 0, interval: null };
     const container           = document.getElementById('flashcards-container');
     this.stepMode             = container ? (container.dataset.stepMode === "true") : false;
@@ -886,6 +895,8 @@ class FlashCardsController {
     this.readOnly = false;
     this.isEditing = false;
     this.isQuiz = false;
+    this.fullDeckCards = null;
+    this.quizSubsetMode = false;
     this.editBuffer = null;
     this.shuffledAnswersCache = [];
     if (this.timer && this.timer.interval) {
@@ -1335,12 +1346,15 @@ class FlashCardsController {
       const fcTabEdit = document.getElementById('fc-tab-edit');
       const fcEditorToolbar = document.getElementById('fc-editor-toolbar');
       const fcQuizBtn = document.getElementById('btn-quiz');
+      const fcQuizHistBtn = document.getElementById('btn-quiz-history');
       if (fcTabEdit) fcTabEdit.style.display = this.isEditing ? 'none' : 'inline-flex';
       if (fcQuizBtn) fcQuizBtn.style.display = this.isEditing ? 'none' : 'inline-flex';
+      if (fcQuizHistBtn) fcQuizHistBtn.style.display = this.isEditing ? 'none' : 'inline-flex';
       if (fcEditorToolbar) fcEditorToolbar.style.display = this.isEditing ? 'flex' : 'none';
       if (typeof window.syncFlashcardsSidebar === 'function' && this.stepId) {
         window.syncFlashcardsSidebar(this.stepId, this.cardset.cards, this.cardset.index);
       }
+      this.updateMissedBadge();
       this.updateLiveStatsPanel();
     }
     if (this.isEditing && this.editBuffer) {
@@ -1379,6 +1393,7 @@ class FlashCardsController {
     });
     if (this.isQuiz && !isReplay) {
       this.quizScores[this.cardset.index] = perfect;
+      this.recordCardOutcome(card.id, perfect);
       if(this.cardset.index < this.cardset.cards.length) document.getElementById('btn-next').disabled = false;
       if (this.stepMode) this.updateLiveStatsPanel();
     }
@@ -1603,26 +1618,213 @@ class FlashCardsController {
   
   togglePreview(key) { this.view.togglePreviewClass(key); }
   
+  quizStatsKey() {
+    const base = this.stepId || (this.cardset && this.cardset.meta ? this.cardset.meta.name : '') || 'default';
+    return `ctlabs_fc_quiz_stats_${base}`;
+  }
+
+  loadQuizStats() {
+    try {
+      const raw = localStorage.getItem(this.quizStatsKey());
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed && typeof parsed === 'object') {
+        return {
+          history: Array.isArray(parsed.history) ? parsed.history : [],
+          missedIds: Array.isArray(parsed.missedIds) ? parsed.missedIds.map(String) : [],
+          wrongCounts: (parsed.wrongCounts && typeof parsed.wrongCounts === 'object') ? parsed.wrongCounts : {}
+        };
+      }
+    } catch (e) {}
+    return { history: [], missedIds: [], wrongCounts: {} };
+  }
+
+  saveQuizStats(stats) {
+    try {
+      localStorage.setItem(this.quizStatsKey(), JSON.stringify(stats));
+    } catch (e) {}
+    this.updateMissedBadge(stats);
+  }
+
+  recordCardOutcome(cardId, isCorrect) {
+    if (cardId === undefined || cardId === null) return;
+    const idStr = String(cardId);
+    const stats = this.loadQuizStats();
+    if (isCorrect) {
+      stats.missedIds = stats.missedIds.filter(id => id !== idStr);
+    } else {
+      if (!stats.missedIds.includes(idStr)) stats.missedIds.push(idStr);
+      stats.wrongCounts[idStr] = (stats.wrongCounts[idStr] || 0) + 1;
+    }
+    this.saveQuizStats(stats);
+  }
+
+  updateMissedBadge(statsOverride = null) {
+    const badge = document.getElementById('fc-missed-badge');
+    if (!badge) return;
+    const stats = statsOverride || this.loadQuizStats();
+    const deck = this.fullDeckCards || (this.cardset ? this.cardset.cards : []);
+    const validIds = new Set(deck.map(c => String(c.id)));
+    const count = stats.missedIds.filter(id => validIds.has(id)).length;
+    badge.textContent = String(count);
+    badge.style.display = count > 0 ? 'inline-block' : 'none';
+  }
+
+  getMissedCardsFromDeck() {
+    const stats = this.loadQuizStats();
+    const deck = this.fullDeckCards || (this.cardset ? this.cardset.cards : []);
+    const missedSet = new Set(stats.missedIds);
+    return deck.filter(c => missedSet.has(String(c.id)));
+  }
+
   toggleQuiz() {
     const quizBtn = document.getElementById('btn-quiz');
     if (quizBtn) quizBtn.blur();
-    if(this.isQuiz) {
+    if (this.isQuiz) {
       this.exitQuiz();
     } else {
-      this.isQuiz = true;
-      this.cardset.cards = this.cardset.cards.sort(() => Math.random() - 0.5);
-      this.cardset.index = 0;
-      this.quizScores = [];
-      this.timer.seconds = 0;
-      this.timer.interval = setInterval(() => {
-        this.timer.seconds++;
-        const min = Math.floor(this.timer.seconds/60).toString().padStart(2,'0');
-        const sec = (this.timer.seconds%60).toString().padStart(2,'0');
-        document.getElementById('timer-display').innerText = `${min}:${sec}`;
-      }, 1000);
-      this.shuffledAnswersCache = null;
-      this.update();
+      this.startQuiz(null);
     }
+  }
+
+  startQuiz(cardsSubset = null) {
+    if (!this.fullDeckCards) {
+      this.fullDeckCards = [...this.cardset.cards];
+    }
+    const source = Array.isArray(cardsSubset) && cardsSubset.length > 0 ? [...cardsSubset] : [...this.fullDeckCards];
+    if (source.length === 0) return;
+
+    for (let i = source.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [source[i], source[j]] = [source[j], source[i]];
+    }
+
+    this.isQuiz = true;
+    this.quizSubsetMode = !!(Array.isArray(cardsSubset) && cardsSubset.length > 0);
+    this.cardset.cards = source;
+    this.cardset.index = 0;
+    this.quizScores = [];
+    clearInterval(this.timer.interval);
+    this.timer.seconds = 0;
+    document.getElementById('timer-display').innerText = '00:00';
+    this.timer.interval = setInterval(() => {
+      this.timer.seconds++;
+      const min = Math.floor(this.timer.seconds/60).toString().padStart(2,'0');
+      const sec = (this.timer.seconds%60).toString().padStart(2,'0');
+      document.getElementById('timer-display').innerText = `${min}:${sec}`;
+    }, 1000);
+    this.shuffledAnswersCache = null;
+    this.update();
+  }
+
+  startMissedQuiz() {
+    this.closeModal();
+    const missed = this.getMissedCardsFromDeck();
+    if (missed.length === 0) {
+      alert('No missed cards to study!');
+      return;
+    }
+    this.startQuiz(missed);
+  }
+
+  removeMissedCard(cardId) {
+    const idStr = String(cardId);
+    const stats = this.loadQuizStats();
+    stats.missedIds = stats.missedIds.filter(id => id !== idStr);
+    this.saveQuizStats(stats);
+    this.showQuizHistoryModal();
+  }
+
+  clearMissedCards() {
+    const stats = this.loadQuizStats();
+    stats.missedIds = [];
+    this.saveQuizStats(stats);
+    this.showQuizHistoryModal();
+  }
+
+  clearQuizHistory() {
+    const stats = this.loadQuizStats();
+    stats.history = [];
+    this.saveQuizStats(stats);
+    this.showQuizHistoryModal();
+  }
+
+  formatQuizTimestamp(ts) {
+    try {
+      const d = new Date(ts);
+      return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' +
+             d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    } catch (e) {
+      return '';
+    }
+  }
+
+  showQuizHistoryModal() {
+    const stats = this.loadQuizStats();
+    const missedCards = this.getMissedCardsFromDeck();
+    const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+    const missedHtml = missedCards.length === 0
+      ? `<div style="color: #64748b; font-size: 0.85em; font-style: italic; padding: 8px 0;">No missed cards right now — nice work!</div>`
+      : `<div style="display: flex; flex-direction: column; gap: 6px; max-height: 180px; overflow-y: auto;">
+          ${missedCards.map(c => {
+            const q = String(c.question || '').replace(/\s+/g, ' ').trim();
+            const preview = q.length > 90 ? q.slice(0, 90) + '...' : (q || `Card #${c.id}`);
+            const cnt = stats.wrongCounts[String(c.id)] || 1;
+            return `<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; background: #0f172a; border: 1px solid #334155; border-radius: 6px;">
+              <span style="font-size: 0.84em; color: #e2e8f0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${esc(preview)}</span>
+              <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+                <span style="font-size: 0.72em; color: #fca5a5; background: rgba(239,68,68,0.14); border: 1px solid rgba(239,68,68,0.3); padding: 1px 6px; border-radius: 999px;">${cnt}x</span>
+                <button type="button" onclick="app.removeMissedCard('${esc(c.id)}')" title="Remove from missed list" style="background: transparent; border: none; color: #94a3b8; cursor: pointer; font-size: 0.9em; padding: 0 3px;">&times;</button>
+              </div>
+            </div>`;
+          }).join('')}
+        </div>`;
+
+    const historyHtml = stats.history.length === 0
+      ? `<div style="color: #64748b; font-size: 0.85em; font-style: italic; padding: 8px 0;">No quiz attempts recorded yet.</div>`
+      : `<div style="display: flex; flex-direction: column; gap: 5px; max-height: 200px; overflow-y: auto;">
+          ${stats.history.map(h => {
+            const c = h.pct >= 80 ? '#34d399' : (h.pct >= 50 ? '#38bdf8' : '#f87171');
+            const m = String(Math.floor((h.elapsedSec || 0) / 60)).padStart(2, '0');
+            const s = String((h.elapsedSec || 0) % 60).padStart(2, '0');
+            const tag = h.subset ? `<span style="font-size:0.7em; color:#fca5a5; background:rgba(239,68,68,0.14); padding:1px 5px; border-radius:4px;">Missed</span>` : '';
+            return `<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; background: #0f172a; border: 1px solid #334155; border-radius: 6px; font-size: 0.82em;">
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <span style="font-weight: 700; color: ${c}; min-width: 38px;">${h.pct}%</span>
+                <span style="color: #cbd5e1;">${h.correct}/${h.total}</span>
+                ${tag}
+              </div>
+              <div style="display: flex; align-items: center; gap: 10px; color: #94a3b8; font-size: 0.9em;">
+                <span><i class="fas fa-clock"></i> ${m}:${s}</span>
+                <span>${esc(this.formatQuizTimestamp(h.ts))}</span>
+              </div>
+            </div>`;
+          }).join('')}
+        </div>`;
+
+    const body = `
+      <div style="display: flex; flex-direction: column; gap: 14px;">
+        <div>
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
+            <span style="font-weight: 600; font-size: 0.85em; color: #fca5a5; text-transform: uppercase; letter-spacing: 0.04em;"><i class="fas fa-bullseye"></i> Missed Cards (${missedCards.length})</span>
+            ${missedCards.length > 0 ? `<button type="button" onclick="app.clearMissedCards()" style="background: transparent; border: none; color: #94a3b8; font-size: 0.76em; cursor: pointer; text-decoration: underline;">Clear missed</button>` : ''}
+          </div>
+          ${missedHtml}
+        </div>
+        <div>
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
+            <span style="font-weight: 600; font-size: 0.85em; color: #38bdf8; text-transform: uppercase; letter-spacing: 0.04em;"><i class="fas fa-history"></i> Quiz History (${stats.history.length})</span>
+            ${stats.history.length > 0 ? `<button type="button" onclick="app.clearQuizHistory()" style="background: transparent; border: none; color: #94a3b8; font-size: 0.76em; cursor: pointer; text-decoration: underline;">Clear history</button>` : ''}
+          </div>
+          ${historyHtml}
+        </div>
+      </div>`;
+
+    const studyBtn = missedCards.length > 0
+      ? `<button type="button" class="w3-button w3-round" style="background: #b91c1c; color: #ffffff; font-weight: 600; margin-right: 6px;" onclick="app.startMissedQuiz()"><i class="fas fa-bullseye"></i> Study Missed (${missedCards.length})</button>`
+      : '';
+    const footer = `${studyBtn}<button type="button" class="w3-button w3-round" style="background: #334155; color: #f8fafc;" onclick="app.closeModal()">Close</button>`;
+    this.view.showModal('Quiz History & Missed Cards', body, footer);
   }
 
   showQuizResults(earlyExit = false) {
@@ -1631,19 +1833,84 @@ class FlashCardsController {
     const correct = this.quizScores.filter(s => s === true).length;
     const totalCards = this.cardset.cards.length;
     const base = answered;
+    const pct = base > 0 ? Math.round((correct / base) * 100) : 0;
+
+    const stats = this.loadQuizStats();
+    if (answered > 0) {
+      stats.history.unshift({
+        ts: Date.now(),
+        pct: pct,
+        correct: correct,
+        wrong: base - correct,
+        total: base,
+        elapsedSec: this.timer.seconds,
+        subset: this.quizSubsetMode
+      });
+      stats.history = stats.history.slice(0, 20);
+      this.saveQuizStats(stats);
+    }
+
+    const missedThisRun = [];
+    this.cardset.cards.forEach((c, idx) => {
+      if (this.quizScores[idx] === false) missedThisRun.push(c);
+    });
+    const savedMissedCount = this.getMissedCardsFromDeck().length;
+
+    const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    let extraHTML = '';
+    if (missedThisRun.length > 0) {
+      extraHTML += `<div style="width: 100%; text-align: left; background: #0f172a; border: 1px solid rgba(239,68,68,0.35); border-radius: 6px; padding: 8px 10px;">
+        <div style="font-size: 0.74em; font-weight: 700; color: #fca5a5; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 5px;">Answered Wrong (${missedThisRun.length})</div>
+        <div style="max-height: 110px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; font-size: 0.8em; color: #e2e8f0;">
+          ${missedThisRun.map(c => {
+            const q = String(c.question || '').replace(/\s+/g, ' ').trim();
+            return `<div style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">&bull; ${esc(q || `Card #${c.id}`)}</div>`;
+          }).join('')}
+        </div>
+      </div>`;
+    }
+    if (stats.history.length > 0) {
+      extraHTML += `<div style="width: 100%; text-align: left; background: #0f172a; border: 1px solid #334155; border-radius: 6px; padding: 8px 10px;">
+        <div style="font-size: 0.74em; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 5px;">Recent History</div>
+        <div style="display: flex; flex-direction: column; gap: 3px; font-size: 0.78em;">
+          ${stats.history.slice(0, 4).map(h => {
+            const col = h.pct >= 80 ? '#34d399' : (h.pct >= 50 ? '#38bdf8' : '#f87171');
+            return `<div style="display:flex; justify-content:space-between; color:#cbd5e1;">
+              <span><strong style="color:${col};">${h.pct}%</strong> (${h.correct}/${h.total})${h.subset ? ' &middot; Missed' : ''}</span>
+              <span style="color:#64748b;">${esc(this.formatQuizTimestamp(h.ts))}</span>
+            </div>`;
+          }).join('')}
+        </div>
+      </div>`;
+    }
+
     const chart = this.getChartHTML(correct, base - correct, base);
-    const title = earlyExit ? "Partial Results" : "Final Results";
+    const title = this.quizSubsetMode ? "Missed Cards Quiz" : (earlyExit ? "Partial Results" : "Final Results");
     const subtext = `Answered: ${answered} / ${totalCards}`;
     const min = String(Math.floor(this.timer.seconds / 60)).padStart(2, '0');
     const sec = String(this.timer.seconds % 60).padStart(2, '0');
-    this.view.renderResults(correct, base, chart, title, subtext, `${min}:${sec}`);
+    this.view.renderResults(correct, base, chart, title, subtext, `${min}:${sec}`, extraHTML, savedMissedCount);
   }
 
-  restartQuiz() { this.exitQuiz(); setTimeout(() => this.toggleQuiz(), 100); }
-  
+  restartQuiz() {
+    const wasSubset = this.quizSubsetMode;
+    this.exitQuiz();
+    setTimeout(() => {
+      if (wasSubset) this.startMissedQuiz();
+      else this.toggleQuiz();
+    }, 100);
+  }
+
   exitQuiz() {
     this.isQuiz = false;
+    this.fullDeckCards = null;
+    this.quizSubsetMode = false;
     clearInterval(this.timer.interval);
+    if (this.fullDeckCards) {
+      this.cardset.cards = this.fullDeckCards;
+      this.fullDeckCards = null;
+    }
+    this.quizSubsetMode = false;
     this.quizScores = [];
     this.timer.seconds = 0;
     document.getElementById('timer-display').innerText = "00:00";
@@ -1774,9 +2041,28 @@ class FlashCardsController {
     const ansEl = document.getElementById('fc-live-answered');
     const barsEl = document.getElementById('fc-live-bars');
     const dotsEl = document.getElementById('fc-live-dots');
+    const modeBadge = document.getElementById('fc-quiz-mode-badge');
+    const histSec = document.getElementById('fc-live-history-section');
+    const histEl = document.getElementById('fc-live-history');
+    if (modeBadge) modeBadge.style.display = this.quizSubsetMode ? 'block' : 'none';
     if (pctEl) pctEl.textContent = `${pct}%`;
     if (ansEl) ansEl.textContent = `${answered} / ${total}`;
     if (barsEl) barsEl.innerHTML = this.getChartHTML(correct, wrong, answered);
+    if (histSec && histEl) {
+      const stats = this.loadQuizStats();
+      if (stats.history.length > 0) {
+        histSec.style.display = 'block';
+        histEl.innerHTML = stats.history.slice(0, 3).map(h => {
+          const col = h.pct >= 80 ? '#34d399' : (h.pct >= 50 ? '#38bdf8' : '#f87171');
+          return `<div style="display:flex; justify-content:space-between; color:#cbd5e1;">
+            <span><strong style="color:${col};">${h.pct}%</strong> (${h.correct}/${h.total})</span>
+            <span style="color:#64748b;">${this.formatQuizTimestamp(h.ts)}</span>
+          </div>`;
+        }).join('');
+      } else {
+        histSec.style.display = 'none';
+      }
+    }
     if (dotsEl) {
       dotsEl.innerHTML = this.cardset.cards.map((_, idx) => {
         const score = this.quizScores[idx];

@@ -58,6 +58,7 @@
   const mdImgContextMenu = document.getElementById('md-img-context-menu');
   const mdImgContextTitle = document.getElementById('md-img-context-title');
   const mdImgContextDownload = document.getElementById('md-img-context-download');
+  const mdImgContextDownloadPng = document.getElementById('md-img-context-download-png');
   const mdImgContextEditDiagram = document.getElementById('md-img-context-edit-diagram');
   const mdImgContextCopyLink = document.getElementById('md-img-context-copy-link');
   const mdImgContextOpenTab = document.getElementById('md-img-context-open-tab');
@@ -1035,6 +1036,55 @@
     currentContextImg = null;
   }
 
+  function resolveImageFilename(src, img) {
+    const s = String(src || '');
+    if (s.startsWith('data:')) {
+      let ext = '.png';
+      if (/^data:image\/svg\+xml/i.test(s)) ext = '.svg';
+      else if (/^data:image\/jpeg/i.test(s)) ext = '.jpg';
+      else if (/^data:image\/webp/i.test(s)) ext = '.webp';
+      const gvNameEl = document.getElementById('md-graphviz-name');
+      const inGv = img && (img.id === 'md-graphviz-preview-img' || img.closest('#md-graphviz-preview'));
+      let base = (inGv && gvNameEl && gvNameEl.value.trim()) ? gvNameEl.value.trim() : ((img && img.alt) ? img.alt.trim() : 'diagram');
+      base = base.replace(/\.(svg|png|jpe?g|webp)$/i, '').replace(/[^\w.-]+/g, '_') || 'diagram';
+      return base + ext;
+    }
+    let fname = '';
+    try {
+      const u = new URL(s, window.location.href);
+      fname = decodeURIComponent(u.pathname.split('/').pop() || '');
+    } catch (_) {
+      fname = (img && img.alt ? img.alt : 'image').trim();
+    }
+    fname = (fname || 'image').split('?')[0];
+    if (!fname.includes('.')) fname += '.png';
+    return fname;
+  }
+
+  function isSvgImage(src, fname) {
+    return /^data:image\/svg\+xml/i.test(String(src || '')) || /\.svg$/i.test(String(fname || ''));
+  }
+
+  function exportSvgAsPng(img, src, pngFilename) {
+    if (!src) return;
+    const loader = new Image();
+    loader.crossOrigin = 'anonymous';
+    loader.onload = () => {
+      const w = loader.naturalWidth || (img ? img.naturalWidth : 0) || 1200;
+      const h = loader.naturalHeight || (img ? img.naturalHeight : 0) || 800;
+      const scale = 2;
+      const canvas = document.createElement('canvas');
+      canvas.width = w * scale;
+      canvas.height = h * scale;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(scale, scale);
+      ctx.drawImage(loader, 0, 0, w, h);
+      const pngUrl = canvas.toDataURL('image/png');
+      downloadImageOrDiagram(pngUrl, pngFilename);
+    };
+    loader.src = src;
+  }
+
   function downloadImageOrDiagram(src, suggestedName) {
     if (!src) return;
     let filename = (suggestedName || '').trim();
@@ -1193,17 +1243,13 @@
 
         currentContextImg = img;
         const src = img.currentSrc || img.src || '';
-        let fname = '';
-        try {
-          const u = new URL(src, window.location.href);
-          fname = decodeURIComponent(u.pathname.split('/').pop() || '');
-        } catch (_) {
-          fname = (img.alt || 'image').trim();
-        }
-        fname = (fname || 'image').split('?')[0];
+        const fname = resolveImageFilename(src, img);
 
         if (mdImgContextTitle) {
           mdImgContextTitle.textContent = fname || img.alt || 'IMAGE';
+        }
+        if (mdImgContextDownloadPng) {
+          mdImgContextDownloadPng.style.display = isSvgImage(src, fname) ? 'flex' : 'none';
         }
 
         if (mdImgContextOpenTab) {
@@ -1926,15 +1972,20 @@
       if (!currentContextImg) return;
       const img = currentContextImg;
       const src = img.currentSrc || img.src;
-      let fname = '';
-      try {
-        const u = new URL(src, window.location.href);
-        fname = decodeURIComponent(u.pathname.split('/').pop() || '');
-      } catch (_) {
-        fname = (img.alt || 'image').trim();
-      }
-      fname = (fname || 'image').split('?')[0];
+      const fname = resolveImageFilename(src, img);
       downloadImageOrDiagram(src, fname);
+      hideImageContextMenu();
+    });
+  }
+
+  if (mdImgContextDownloadPng) {
+    mdImgContextDownloadPng.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!currentContextImg) return;
+      const img = currentContextImg;
+      const src = img.currentSrc || img.src;
+      const fname = resolveImageFilename(src, img).replace(/\.[^.]+$/, '') + '.png';
+      exportSvgAsPng(img, src, fname);
       hideImageContextMenu();
     });
   }
@@ -4315,9 +4366,11 @@ if (metaForm) {
       if (videoPlayer) { videoPlayer.pause(); videoPlayer.src = ''; }
       const fcTabEditMd = document.getElementById('fc-tab-edit');
       const fcQuizBtnMd = document.getElementById('btn-quiz');
+      const fcQuizHistBtnMd = document.getElementById('btn-quiz-history');
       const fcEditorToolbarMd = document.getElementById('fc-editor-toolbar');
       if (fcTabEditMd) fcTabEditMd.style.display = 'none';
       if (fcQuizBtnMd) fcQuizBtnMd.style.display = 'none';
+      if (fcQuizHistBtnMd) fcQuizHistBtnMd.style.display = 'none';
       if (fcEditorToolbarMd) fcEditorToolbarMd.style.display = 'none';
       if (mdContainer) mdContainer.style.display = 'flex';
       let mdMode = 'preview';
@@ -4382,10 +4435,12 @@ if (metaForm) {
       pendingFcOptions = null;
       const fcTabEditBtn = document.getElementById('fc-tab-edit');
       const fcQuizBtn = document.getElementById('btn-quiz');
+      const fcQuizHistBtn = document.getElementById('btn-quiz-history');
       const fcEditorToolbar = document.getElementById('fc-editor-toolbar');
       const isFcEdit = !!(fcOpts.edit || fcOpts.addCard);
       if (fcTabEditBtn) fcTabEditBtn.style.display = isFcEdit ? 'none' : 'inline-flex';
       if (fcQuizBtn) fcQuizBtn.style.display = isFcEdit ? 'none' : 'inline-flex';
+      if (fcQuizHistBtn) fcQuizHistBtn.style.display = isFcEdit ? 'none' : 'inline-flex';
       if (fcEditorToolbar) fcEditorToolbar.style.display = isFcEdit ? 'flex' : 'none';
       if (window.flashcardsApp && typeof window.flashcardsApp.loadStep === 'function') {
         window.flashcardsApp.loadStep(id, fcOpts);
@@ -4405,9 +4460,11 @@ if (metaForm) {
       if (mdTabEditVideo) mdTabEditVideo.style.display = 'none';
       const fcTabEditVid = document.getElementById('fc-tab-edit');
       const fcQuizBtnVid = document.getElementById('btn-quiz');
+      const fcQuizHistBtnVid = document.getElementById('btn-quiz-history');
       const fcEditorToolbarVid = document.getElementById('fc-editor-toolbar');
       if (fcTabEditVid) fcTabEditVid.style.display = 'none';
       if (fcQuizBtnVid) fcQuizBtnVid.style.display = 'none';
+      if (fcQuizHistBtnVid) fcQuizHistBtnVid.style.display = 'none';
       if (fcEditorToolbarVid) fcEditorToolbarVid.style.display = 'none';
       const videoAnnBtn = document.getElementById('video-annotate-toggle-btn');
       if (videoAnnBtn) videoAnnBtn.style.display = 'inline-flex';
@@ -4505,9 +4562,11 @@ if (metaForm) {
       if (mdTabEditCast) mdTabEditCast.style.display = 'none';
       const fcTabEditCast = document.getElementById('fc-tab-edit');
       const fcQuizBtnCast = document.getElementById('btn-quiz');
+      const fcQuizHistBtnCast = document.getElementById('btn-quiz-history');
       const fcEditorToolbarCast = document.getElementById('fc-editor-toolbar');
       if (fcTabEditCast) fcTabEditCast.style.display = 'none';
       if (fcQuizBtnCast) fcQuizBtnCast.style.display = 'none';
+      if (fcQuizHistBtnCast) fcQuizHistBtnCast.style.display = 'none';
       if (fcEditorToolbarCast) fcEditorToolbarCast.style.display = 'none';
       const videoAnnBtn = document.getElementById('video-annotate-toggle-btn');
       if (videoAnnBtn) videoAnnBtn.style.display = 'none';
