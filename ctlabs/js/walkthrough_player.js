@@ -82,6 +82,8 @@
   const mdInsertImgBtn = document.getElementById('md-insert-img-btn');
   const mdImgFileInput = document.getElementById('md-img-file-input');
   const mdGraphvizBtn = document.getElementById('md-graphviz-btn');
+  const mdTagsBtn = document.getElementById('md-tags-btn');
+  const mdTagsCount = document.getElementById('md-tags-count');
   const mdSaveBtn = document.getElementById('md-save-btn');
   const mdGitWrapper = document.getElementById('md-git-wrapper');
   const mdGitCommitBtn = document.getElementById('md-git-commit-btn');
@@ -4430,7 +4432,12 @@ if (metaForm) {
       if (mdSettingsDivider) mdSettingsDivider.style.display = 'none';
       if (mdInsertImgBtn) mdInsertImgBtn.title = 'Upload picture or import markdown / zip note (or drag & drop)';
       if (mdGraphvizBtn) mdGraphvizBtn.style.display = (mdMode === 'preview') ? 'none' : 'inline-flex';
+      if (mdTagsBtn) mdTagsBtn.style.display = (mdMode === 'preview') ? 'none' : 'inline-flex';
       if (mdSaveBtn) mdSaveBtn.style.display = (mdMode === 'preview') ? 'none' : 'inline-flex';
+      if (typeof updateMdTagsBadge === 'function') {
+        const curBtn = document.querySelector(`.rec-item[data-id="${CSS.escape(id)}"]`);
+        updateMdTagsBadge(curBtn);
+      }
       if (mdGitWrapper) mdGitWrapper.style.display = (mdMode === 'preview') ? 'none' : 'inline-block';
       const mdTabEditBtn = document.getElementById('md-tab-edit');
       const mdTabViewBtn = document.getElementById('md-tab-preview');
@@ -4460,6 +4467,7 @@ if (metaForm) {
       if (mdSettingsDivider) mdSettingsDivider.style.display = 'none';
       if (mdInsertImgBtn) mdInsertImgBtn.title = 'Import flashcards JSON';
       if (mdGraphvizBtn) mdGraphvizBtn.style.display = 'none';
+      if (mdTagsBtn) mdTagsBtn.style.display = 'none';
       if (mdSaveBtn) mdSaveBtn.style.display = 'none';
       if (mdGitWrapper) mdGitWrapper.style.display = 'none';
       const mdTabEditFc = document.getElementById('md-tab-edit');
@@ -4500,6 +4508,7 @@ if (metaForm) {
       if (mdSettingsDivider) mdSettingsDivider.style.display = 'none';
       if (mdInsertImgBtn) mdInsertImgBtn.title = 'Import recording / walkthrough';
       if (mdGraphvizBtn) mdGraphvizBtn.style.display = 'none';
+      if (mdTagsBtn) mdTagsBtn.style.display = 'none';
       if (mdSaveBtn) mdSaveBtn.style.display = 'none';
       if (mdGitWrapper) mdGitWrapper.style.display = 'none';
       const mdTabEditVideo = document.getElementById('md-tab-edit');
@@ -4602,6 +4611,7 @@ if (metaForm) {
       if (mdSettingsDivider) mdSettingsDivider.style.display = 'none';
       if (mdInsertImgBtn) mdInsertImgBtn.title = 'Import recording / walkthrough';
       if (mdGraphvizBtn) mdGraphvizBtn.style.display = 'none';
+      if (mdTagsBtn) mdTagsBtn.style.display = 'none';
       if (mdSaveBtn) mdSaveBtn.style.display = 'none';
       if (mdGitWrapper) mdGitWrapper.style.display = 'none';
       const mdTabEditCast = document.getElementById('md-tab-edit');
@@ -6159,6 +6169,21 @@ if (metaForm) {
     }).join('');
   }
 
+  function updateMdTagsBadge(btn) {
+    if (!mdTagsCount) return;
+    const count = btn ? parseTagsAttr(btn).length : 0;
+    mdTagsCount.textContent = String(count);
+    mdTagsCount.style.display = count > 0 ? 'inline-block' : 'none';
+  }
+
+  if (mdTagsBtn) {
+    mdTagsBtn.addEventListener('click', () => {
+      const id = window.activeId || activeId;
+      const btn = (id ? document.querySelector(`.rec-item[data-id="${CSS.escape(id)}"]`) : null) || document.querySelector('.rec-item.active');
+      if (btn) openEditTagsModal(btn);
+    });
+  }
+
   function renderStepTagsOnCard(btn, tags) {
     if (!btn) return;
     const clean = Array.isArray(tags) ? tags.map(normalizeTag).filter(Boolean) : [];
@@ -6500,6 +6525,7 @@ if (metaForm) {
       .then(data => {
         if (data && data.ok) {
           renderStepTagsOnCard(targetBtn, data.tags || []);
+          updateMdTagsBadge(targetBtn);
           const propTagsList = document.getElementById('prop-tags-list');
           if (propTagsList && videoInspectorModal && videoInspectorModal.style.display === 'block') {
             propTagsList.innerHTML = renderInspectorTagsPills(data.tags || []);

@@ -127,6 +127,7 @@
   const mdGraphvizLayoutSide = document.getElementById('md-graphviz-layout-side');
   const mdGraphvizLayoutStack = document.getElementById('md-graphviz-layout-stack');
 
+  const mdTagsBtn = document.getElementById('md-tags-btn');
   const mdSaveBtn = document.getElementById('md-save-btn');
   const mdSaveBtnText = document.getElementById('md-save-btn-text');
   const mdGitWrapper = document.getElementById('md-git-wrapper');
@@ -1165,6 +1166,9 @@
     }
     if (mdGraphvizBtn) {
       mdGraphvizBtn.style.display = (mode === 'preview') ? 'none' : 'inline-flex';
+    }
+    if (mdTagsBtn) {
+      mdTagsBtn.style.display = (mode === 'preview') ? 'none' : 'inline-flex';
     }
     if (mdSaveBtn) {
       mdSaveBtn.style.display = (mode === 'preview') ? 'none' : 'inline-flex';
