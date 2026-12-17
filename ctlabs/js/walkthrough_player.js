@@ -58,7 +58,12 @@
   const mdImgContextMenu = document.getElementById('md-img-context-menu');
   const mdImgContextTitle = document.getElementById('md-img-context-title');
   const mdImgContextDownload = document.getElementById('md-img-context-download');
-  const mdImgContextDownloadPng = document.getElementById('md-img-context-download-png');
+  const exportImageModal = document.getElementById('export-image-modal');
+  const closeExportImageModalBtn = document.getElementById('close-export-image-modal');
+  const cancelExportImageBtn = document.getElementById('cancel-export-image-btn');
+  const exportImageForm = document.getElementById('export-image-form');
+  const exportImageNameInput = document.getElementById('export-image-name');
+  let pendingExportImage = null;
   const mdImgContextEditDiagram = document.getElementById('md-img-context-edit-diagram');
   const mdImgContextCopyLink = document.getElementById('md-img-context-copy-link');
   const mdImgContextOpenTab = document.getElementById('md-img-context-open-tab');
@@ -1038,15 +1043,15 @@
 
   function resolveImageFilename(src, img) {
     const s = String(src || '');
-    if (s.startsWith('data:')) {
-      let ext = '.png';
+    const inGv = !!(img && (img.id === 'md-graphviz-preview-img' || img.closest('#md-graphviz-preview')));
+    if (s.startsWith('data:') || s.startsWith('blob:')) {
+      let ext = inGv ? '.svg' : '.png';
       if (/^data:image\/svg\+xml/i.test(s)) ext = '.svg';
       else if (/^data:image\/jpeg/i.test(s)) ext = '.jpg';
       else if (/^data:image\/webp/i.test(s)) ext = '.webp';
       const gvNameEl = document.getElementById('md-graphviz-name');
-      const inGv = img && (img.id === 'md-graphviz-preview-img' || img.closest('#md-graphviz-preview'));
-      let base = (inGv && gvNameEl && gvNameEl.value.trim()) ? gvNameEl.value.trim() : ((img && img.alt) ? img.alt.trim() : 'diagram');
-      base = base.replace(/\.(svg|png|jpe?g|webp)$/i, '').replace(/[^\w.-]+/g, '_') || 'diagram';
+      let base = (inGv && gvNameEl && gvNameEl.value.trim()) ? gvNameEl.value.trim() : ((img && img.alt) ? img.alt.trim() : (inGv ? 'diagram' : 'image'));
+      base = base.replace(/\.(svg|png|jpe?g|webp)$/i, '').replace(/[^\w.-]+/g, '_') || (inGv ? 'diagram' : 'image');
       return base + ext;
     }
     let fname = '';
@@ -1061,12 +1066,16 @@
     return fname;
   }
 
-  function isSvgImage(src, fname) {
-    return /^data:image\/svg\+xml/i.test(String(src || '')) || /\.svg$/i.test(String(fname || ''));
+  function isSvgImage(src, fname, img) {
+    const inGv = !!(img && (img.id === 'md-graphviz-preview-img' || img.closest('#md-graphviz-preview')));
+    return inGv || /^data:image\/svg\+xml/i.test(String(src || '')) || /\.svg$/i.test(String(fname || ''));
   }
 
-  function exportSvgAsPng(img, src, pngFilename) {
+  function exportSvgAsRaster(img, src, filename, format) {
     if (!src) return;
+    const isJpg = (format === 'jpg' || format === 'jpeg');
+    const isWebp = (format === 'webp');
+    const mime = isJpg ? 'image/jpeg' : (isWebp ? 'image/webp' : 'image/png');
     const loader = new Image();
     loader.crossOrigin = 'anonymous';
     loader.onload = () => {
@@ -1078,11 +1087,59 @@
       canvas.height = h * scale;
       const ctx = canvas.getContext('2d');
       ctx.scale(scale, scale);
+      if (isJpg) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+      }
       ctx.drawImage(loader, 0, 0, w, h);
-      const pngUrl = canvas.toDataURL('image/png');
-      downloadImageOrDiagram(pngUrl, pngFilename);
+      const dataUrl = (isJpg || isWebp) ? canvas.toDataURL(mime, 0.92) : canvas.toDataURL(mime);
+      downloadImageOrDiagram(dataUrl, filename);
     };
     loader.src = src;
+  }
+
+  function openExportImageModal(img, src, defaultFilename) {
+    if (!exportImageModal) {
+      downloadImageOrDiagram(src, defaultFilename);
+      return;
+    }
+    pendingExportImage = { img, src };
+    const base = String(defaultFilename || 'diagram').replace(/\.[^.]+$/, '') || 'diagram';
+    if (exportImageNameInput) exportImageNameInput.value = base;
+    const svgRadio = exportImageModal.querySelector('input[name="export-image-format"][value="svg"]');
+    if (svgRadio) svgRadio.checked = true;
+    exportImageModal.style.display = 'block';
+    if (exportImageNameInput) setTimeout(() => { exportImageNameInput.focus(); exportImageNameInput.select(); }, 40);
+  }
+
+  function closeExportImageModalFn() {
+    if (exportImageModal) exportImageModal.style.display = 'none';
+    pendingExportImage = null;
+  }
+
+  if (closeExportImageModalBtn) closeExportImageModalBtn.addEventListener('click', closeExportImageModalFn);
+  if (cancelExportImageBtn) cancelExportImageBtn.addEventListener('click', closeExportImageModalFn);
+  if (exportImageModal) {
+    exportImageModal.addEventListener('click', (e) => {
+      if (e.target === exportImageModal) closeExportImageModalFn();
+    });
+  }
+  if (exportImageForm) {
+    exportImageForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!pendingExportImage) return;
+      const { img, src } = pendingExportImage;
+      const checked = exportImageForm.querySelector('input[name="export-image-format"]:checked');
+      const fmt = checked ? checked.value : 'svg';
+      const rawName = (exportImageNameInput ? exportImageNameInput.value.trim() : '') || 'diagram';
+      const base = rawName.replace(/\.(svg|png|jpe?g|webp)$/i, '').replace(/[^\w.-]+/g, '_') || 'diagram';
+      closeExportImageModalFn();
+      if (fmt === 'svg') {
+        downloadImageOrDiagram(src, `${base}.svg`);
+      } else {
+        exportSvgAsRaster(img, src, `${base}.${fmt}`, fmt);
+      }
+    });
   }
 
   function downloadImageOrDiagram(src, suggestedName) {
@@ -1247,9 +1304,6 @@
 
         if (mdImgContextTitle) {
           mdImgContextTitle.textContent = fname || img.alt || 'IMAGE';
-        }
-        if (mdImgContextDownloadPng) {
-          mdImgContextDownloadPng.style.display = isSvgImage(src, fname) ? 'flex' : 'none';
         }
 
         if (mdImgContextOpenTab) {
@@ -1973,20 +2027,12 @@
       const img = currentContextImg;
       const src = img.currentSrc || img.src;
       const fname = resolveImageFilename(src, img);
-      downloadImageOrDiagram(src, fname);
       hideImageContextMenu();
-    });
-  }
-
-  if (mdImgContextDownloadPng) {
-    mdImgContextDownloadPng.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (!currentContextImg) return;
-      const img = currentContextImg;
-      const src = img.currentSrc || img.src;
-      const fname = resolveImageFilename(src, img).replace(/\.[^.]+$/, '') + '.png';
-      exportSvgAsPng(img, src, fname);
-      hideImageContextMenu();
+      if (isSvgImage(src, fname, img)) {
+        openExportImageModal(img, src, fname);
+      } else {
+        downloadImageOrDiagram(src, fname);
+      }
     });
   }
 
