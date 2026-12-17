@@ -2389,6 +2389,9 @@
       <button type="button" id="step-context-copy-link" style="width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: transparent; border: none; color: #f8fafc; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
         <i class="fas fa-link" style="color: #38bdf8; width: 14px; text-align: center;"></i> Copy step link
       </button>
+      <button type="button" id="step-context-move-notebook" style="width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: transparent; border: none; color: #f8fafc; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
+        <i class="fas fa-exchange-alt" style="color: #14b8a6; width: 14px; text-align: center;"></i> Move to notebook...
+      </button>
       <div id="step-context-add-folder-section" style="display: none;">
         <div style="height: 1px; background: #334155; margin: 4px 0;"></div>
         <div style="padding: 4px 12px 2px; font-size: 0.70em; text-transform: uppercase; letter-spacing: 0.5px; color: #64748b; font-weight: 700;">Add Step in Folder</div>
@@ -2490,6 +2493,43 @@
         <footer style="padding: 10px 18px; background: #0f172a; border-top: 1px solid #334155; display: flex; justify-content: flex-end; gap: 8px;">
           <button type="button" id="close-video-inspector-btn" class="w3-button w3-round" style="background: #334155; color: #f8fafc; font-size: 0.84em; padding: 6px 14px;">Close</button>
         </footer>
+      </div>
+    </div>
+
+    <!-- Move Step to Notebook Modal -->
+    <div id="move-step-modal" class="w3-modal" style="z-index: 10004;">
+      <div class="w3-modal-content w3-round-large w3-card-4" style="background-color: #1e293b; color: #f8fafc; max-width: 440px; overflow: hidden; border: 1px solid #334155;">
+        <header class="w3-container" style="background-color: #0f172a; border-top-left-radius: 8px; border-top-right-radius: 8px; padding: 12px 18px; border-bottom: 1px solid #334155; display: flex; justify-content: space-between; align-items: center;">
+          <h3 style="margin: 0; font-size: 1.02em; font-weight: 600; color: #f8fafc; display: flex; align-items: center; gap: 8px;">
+            <i class="fas fa-exchange-alt" style="color: #14b8a6;"></i>
+            <span>Move Step to Notebook</span>
+          </h3>
+          <span id="close-move-step-modal" class="w3-button w3-display-topright w3-hover-red" style="cursor: pointer; background: transparent; color: #94a3b8; font-size: 1.2em; padding: 10px 16px; border-top-right-radius: 8px;">&times;</span>
+        </header>
+        <form id="move-step-form" style="margin: 0;">
+          <div style="padding: 16px 18px; display: flex; flex-direction: column; gap: 12px;">
+            <div id="move-step-label" style="font-size: 0.86em; color: #cbd5e1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"></div>
+            <div>
+              <label for="move-step-target-select" style="display: block; font-size: 0.8em; color: #94a3b8; margin-bottom: 6px;">Target Notebook</label>
+              <select id="move-step-target-select" style="width: 100%; background: #0f172a; border: 1px solid #475569; color: #f8fafc; padding: 7px 10px; border-radius: 5px; font-size: 0.88em; outline: none;">
+                <% (@walkthroughs || {}).each do |slug, data| %>
+                  <% next if slug == @active_walkthrough %>
+                  <% dtype_lbl = RecordingService.doc_type_label(data['doc_type']) %>
+                  <option value="<%= ERB::Util.html_escape(slug) %>">[<%= ERB::Util.html_escape(dtype_lbl) %>] <%= ERB::Util.html_escape(data['name'] || slug) %></option>
+                <% end %>
+              </select>
+            </div>
+            <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82em; color: #cbd5e1; cursor: pointer;">
+              <input type="checkbox" id="move-step-open-target" style="accent-color: #14b8a6;" />
+              <span>Switch to target notebook after moving</span>
+            </label>
+            <div id="move-step-error" style="display: none; color: #fca5a5; font-size: 0.82em; background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3); padding: 6px 10px; border-radius: 5px;"></div>
+          </div>
+          <footer style="padding: 10px 18px; background: #0f172a; border-top: 1px solid #334155; display: flex; justify-content: flex-end; gap: 8px;">
+            <button type="button" id="cancel-move-step-btn" class="w3-button w3-round" style="background: #334155; color: #f8fafc; font-size: 0.84em; padding: 6px 14px;">Cancel</button>
+            <button type="submit" id="confirm-move-step-btn" class="w3-button w3-round" style="background: #0d9488; color: #ffffff; font-size: 0.84em; font-weight: 600; padding: 6px 16px;">Move Step</button>
+          </footer>
+        </form>
       </div>
     </div>
 

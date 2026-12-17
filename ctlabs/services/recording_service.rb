@@ -3444,6 +3444,90 @@ class RecordingService
     key
   end
 
+  def self.move_step_to_walkthrough(id, target_slug:, source_slug: nil)
+    id_str = id.to_s.strip
+    target_key = target_slug.to_s.strip
+    return { ok: false, error: 'Invalid step id' } unless valid_id?(id_str)
+
+    wks = load_walkthroughs
+    return { ok: false, error: 'Target notebook not found' } unless wks.key?(target_key)
+
+    src_path = path_for(id_str, walkthrough: source_slug)
+    return { ok: false, error: 'Step not found' } unless src_path && File.file?(src_path)
+
+    src_key = source_slug.to_s.strip
+    src_key = walkthrough_for(src_path).to_s if src_key.empty? || !wks.key?(src_key)
+    return { ok: false, error: 'Source notebook not found' } unless wks.key?(src_key)
+    return { ok: false, error: 'Step is already in that notebook' } if src_key == target_key
+
+    clean_ext = src_path.end_with?(FC_EXT) ? FC_EXT : File.extname(src_path)
+    old_id = File.basename(src_path, clean_ext)
+    new_id = unique_step_id(old_id, walkthrough: target_key)
+
+    target_dir = walkthrough_dir(target_key)
+    FileUtils.mkdir_p(target_dir)
+    dest_path = File.join(target_dir, "#{new_id}#{clean_ext}")
+    FileUtils.mv(src_path, dest_path)
+
+    old_sidecar = File.join(File.dirname(src_path), "#{old_id}.json")
+    if File.file?(old_sidecar)
+      FileUtils.mv(old_sidecar, File.join(target_dir, "#{new_id}.json"))
+    end
+
+    if [MD_EXT, FC_EXT].include?(clean_ext)
+      content = (File.read(dest_path, encoding: 'UTF-8') rescue '')
+      refs_in_src = image_references(src_key)
+      src_img_dir = images_dir_for(src_key)
+      dest_img_dir = ensure_images_dir(target_key)
+
+      content.scan(IMAGE_REF_RE).flatten.uniq.each do |img_name|
+        src_img = File.join(src_img_dir, img_name)
+        next unless File.file?(src_img)
+
+        dest_img = File.join(dest_img_dir, img_name)
+        move_img = refs_in_src[img_name].empty? && !File.exist?(dest_img)
+        if move_img
+          FileUtils.mv(src_img, dest_img)
+        elsif !File.exist?(dest_img)
+          FileUtils.cp(src_img, dest_img)
+        end
+
+        dot_name = "#{File.basename(img_name, '.*')}.dot"
+        src_dot = File.join(src_img_dir, dot_name)
+        dest_dot = File.join(dest_img_dir, dot_name)
+        if File.file?(src_dot)
+          if move_img && !File.exist?(dest_dot)
+            FileUtils.mv(src_dot, dest_dot)
+          elsif !File.exist?(dest_dot)
+            FileUtils.cp(src_dot, dest_dot)
+          end
+        end
+      end
+    end
+
+    src_entry = wks[src_key]
+    src_entry['recording_ids'] = Array(src_entry['recording_ids']).map(&:to_s) - [old_id]
+    src_entry['unintegrated_ids'] = Array(src_entry['unintegrated_ids']).map(&:to_s) - [old_id]
+    if src_entry['folders'].is_a?(Hash)
+      src_entry['folders'].each_value do |fdata|
+        fdata['recording_ids'] = Array(fdata['recording_ids']).map(&:to_s) - [old_id] if fdata.is_a?(Hash)
+      end
+    end
+    save_walkthrough(src_key, src_entry)
+
+    target_entry = wks[target_key]
+    target_ids = Array(target_entry['recording_ids']).map(&:to_s)
+    target_ids << new_id unless target_ids.include?(new_id)
+    target_entry['recording_ids'] = target_ids
+    target_entry['unintegrated_ids'] = Array(target_entry['unintegrated_ids']).map(&:to_s) - [new_id]
+    save_walkthrough(target_key, target_entry)
+
+    RecordingGitService.commit("Move step '#{old_id}' from '#{src_key}' to '#{target_key}'") rescue nil
+    { ok: true, id: new_id, old_id: old_id, source_walkthrough: src_key, target_walkthrough: target_key }
+  rescue StandardError => e
+    { ok: false, error: e.message }
+  end
+
   def self.recording_in_sealed_walkthrough?(_id)
     false
   end

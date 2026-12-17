@@ -1488,6 +1488,32 @@ class RecordingsController < BaseController
     { ok: true, id: params[:id], tags: updated_tags }.to_json
   end
 
+  post '/recordings/:id/move' do
+    halt 403, 'Invalid recording id' unless RecordingService.valid_id?(params[:id])
+
+    target_wk = params[:target_walkthrough].to_s.strip
+    source_wk = params[:walkthrough].to_s.strip
+    if target_wk.empty? && (request.media_type == 'application/json' || request.content_type =~ /application\/json/)
+      begin
+        body_json = JSON.parse(request.body.read)
+        if body_json.is_a?(Hash)
+          target_wk = body_json['target_walkthrough'].to_s.strip
+          source_wk = body_json['walkthrough'].to_s.strip if source_wk.empty? && body_json['walkthrough']
+        end
+      rescue StandardError
+      end
+    end
+
+    res = RecordingService.move_step_to_walkthrough(
+      params[:id],
+      target_slug: target_wk,
+      source_slug: source_wk.empty? ? nil : source_wk
+    )
+    content_type :json
+    status(res[:ok] ? 200 : 400)
+    res.to_json
+  end
+
   post '/recordings/:id/duration' do
     halt 403, 'Invalid recording id' unless RecordingService.valid_id?(params[:id])
 

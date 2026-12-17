@@ -1142,6 +1142,10 @@
       if (stepContextCopyLink) {
         stepContextCopyLink.style.display = isFolder ? 'none' : 'flex';
       }
+      if (stepContextMoveNotebook) {
+        const hasOtherNotebooks = !!(moveStepTargetSelect && moveStepTargetSelect.options.length > 0);
+        stepContextMoveNotebook.style.display = (!isFolder && hasOtherNotebooks) ? 'flex' : 'none';
+      }
       if (stepContextAddFolderSection) {
         stepContextAddFolderSection.style.display = isFolder ? 'block' : 'none';
       }
@@ -6518,6 +6522,107 @@ if (metaForm) {
         crossSearchActiveTags.add(tg);
       }
       runCrossNotebookSearch();
+    });
+  }
+
+  const stepContextMoveNotebook = document.getElementById('step-context-move-notebook');
+  const moveStepModal = document.getElementById('move-step-modal');
+  const closeMoveStepModalBtn = document.getElementById('close-move-step-modal');
+  const cancelMoveStepBtn = document.getElementById('cancel-move-step-btn');
+  const moveStepForm = document.getElementById('move-step-form');
+  const moveStepLabel = document.getElementById('move-step-label');
+  const moveStepTargetSelect = document.getElementById('move-step-target-select');
+  const moveStepOpenTarget = document.getElementById('move-step-open-target');
+  const moveStepError = document.getElementById('move-step-error');
+  let moveStepTargetBtn = null;
+
+  function openMoveStepModal(btn) {
+    if (!btn || !moveStepModal) return;
+    moveStepTargetBtn = btn;
+    const step = btn.getAttribute('data-step') || '';
+    const title = btn.getAttribute('data-title') || btn.getAttribute('data-id') || 'Step';
+    if (moveStepLabel) {
+      moveStepLabel.textContent = (step ? `#${step} ` : '') + title;
+    }
+    if (moveStepError) {
+      moveStepError.style.display = 'none';
+      moveStepError.textContent = '';
+    }
+    moveStepModal.style.display = 'block';
+    if (moveStepTargetSelect) setTimeout(() => moveStepTargetSelect.focus(), 40);
+  }
+
+  function closeMoveStepModalFn() {
+    if (moveStepModal) moveStepModal.style.display = 'none';
+    moveStepTargetBtn = null;
+  }
+
+  if (stepContextMoveNotebook) {
+    stepContextMoveNotebook.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const targetBtn = stepContextBtn;
+      hideStepContextMenu();
+      if (targetBtn) openMoveStepModal(targetBtn);
+    });
+  }
+  if (closeMoveStepModalBtn) closeMoveStepModalBtn.addEventListener('click', closeMoveStepModalFn);
+  if (cancelMoveStepBtn) cancelMoveStepBtn.addEventListener('click', closeMoveStepModalFn);
+  if (moveStepModal) {
+    moveStepModal.addEventListener('click', (e) => {
+      if (e.target === moveStepModal) closeMoveStepModalFn();
+    });
+  }
+  if (moveStepForm) {
+    moveStepForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!moveStepTargetBtn || !moveStepTargetSelect) return;
+      const targetBtn = moveStepTargetBtn;
+      const id = targetBtn.getAttribute('data-id');
+      const targetWk = moveStepTargetSelect.value;
+      if (!id || !targetWk) return;
+      const wk = (window.activeWalkthrough || (typeof getActiveWalkthrough === 'function' ? getActiveWalkthrough() : ''));
+
+      fetch(`/recordings/${encodeURIComponent(id)}/move`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ target_walkthrough: targetWk, walkthrough: wk }),
+        credentials: 'same-origin'
+      })
+      .then(r => r.json())
+      .then(data => {
+        if (!data || !data.ok) {
+          if (moveStepError) {
+            moveStepError.textContent = (data && data.error) ? data.error : 'Failed to move step';
+            moveStepError.style.display = 'block';
+          }
+          return;
+        }
+        if (moveStepOpenTarget && moveStepOpenTarget.checked) {
+          window.location.href = `/notebooks?walkthrough=${encodeURIComponent(data.target_walkthrough)}&recording=${encodeURIComponent(data.id)}`;
+          return;
+        }
+        const wrapper = targetBtn.closest('.rec-item-wrapper');
+        if (wrapper) wrapper.remove();
+        closeMoveStepModalFn();
+        if (typeof updateListMeta === 'function') updateListMeta();
+        if (typeof applyStepsFilter === 'function') applyStepsFilter();
+        if (activeId === id) {
+          const remaining = getStepButtons();
+          if (remaining.length > 0) {
+            selectRecording(remaining[0], false);
+          } else {
+            activeId = '';
+            window.activeId = '';
+            updateStepNav();
+          }
+        }
+      })
+      .catch(err => {
+        if (moveStepError) {
+          moveStepError.textContent = err.message || 'Failed to move step';
+          moveStepError.style.display = 'block';
+        }
+      });
     });
   }
 
