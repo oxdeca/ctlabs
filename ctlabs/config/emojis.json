@@ -660,7 +660,7 @@
     "char": "💻",
     "name": "Laptop",
     "cat": "office",
-    "keywords": "laptop pc code developer dev work",
+    "keywords": "code dev developer host laptop pc vm work workstation",
     "entity": "&#128187;"
   },
   {
@@ -668,7 +668,7 @@
     "char": "🖥️",
     "name": "Desktop Computer",
     "cat": "tech",
-    "keywords": "desktop monitor workstation screen",
+    "keywords": "desktop host monitor screen workstation",
     "entity": "&#128421;&#65039;"
   },
   {
@@ -700,7 +700,7 @@
     "char": "🗄️",
     "name": "File Cabinet / Server Rack",
     "cat": "tech",
-    "keywords": "server rack hosting storage database infra",
+    "keywords": "database datacenter host hosting infra rack server storage",
     "entity": "&#128452;&#65039;"
   },
   {
@@ -748,7 +748,7 @@
     "char": "🔌",
     "name": "Electric Plug",
     "cat": "office",
-    "keywords": "power socket connect cable plug",
+    "keywords": "cable connect ethernet interface nic plug port power socket",
     "entity": "&#128268;"
   },
   {
@@ -756,7 +756,7 @@
     "char": "📡",
     "name": "Satellite Antenna",
     "cat": "tech",
-    "keywords": "dish signal wireless telecom comms",
+    "keywords": "antenna comms dish router signal telecom wireless",
     "entity": "&#128225;"
   },
   {
@@ -764,7 +764,7 @@
     "char": "⚙️",
     "name": "Gear / Settings",
     "cat": "office",
-    "keywords": "cog config setup configure options settings",
+    "keywords": "ansible automation cog config configure controller options settings setup",
     "entity": "&gear;"
   },
   {
@@ -868,7 +868,7 @@
     "char": "🔒",
     "name": "Locked",
     "cat": "office",
-    "keywords": "security safe closed auth ssl https private encrypted",
+    "keywords": "auth closed encrypted https private safe security ssl tls tunnel vpn",
     "entity": "&#128274;"
   },
   {
@@ -900,7 +900,7 @@
     "char": "🛡️",
     "name": "Shield",
     "cat": "tech",
-    "keywords": "security protect defense firewall safe guard",
+    "keywords": "defense firewall guard protect safe security waf",
     "entity": "&#128737;&#65039;"
   },
   {
@@ -940,7 +940,7 @@
     "char": "🌐",
     "name": "Globe with Meridians",
     "cat": "tech",
-    "keywords": "internet web network world dns wan cloud",
+    "keywords": "cloud dns internet network router wan web world",
     "entity": "&#127760;"
   },
   {
@@ -1644,7 +1644,7 @@
     "char": "⇄",
     "name": "Rightwards Arrow Over Leftwards Arrow",
     "cat": "arrows",
-    "keywords": "exchange swap transfer duplex sync",
+    "keywords": "duplex exchange l2 network swap switch sync transfer",
     "entity": "&#8644;"
   },
   {
@@ -6092,7 +6092,7 @@
     "char": "☁️",
     "name": "Cloud",
     "cat": "nature",
-    "keywords": "weather overcast sky cumulus storm fluffy white overcast",
+    "keywords": "aws azure cloud cumulus fluffy gcp overcast sky storm vpc weather white",
     "entity": "&#9729;&#65039;"
   },
   {
@@ -6262,5 +6262,125 @@
     "cat": "nature",
     "keywords": "galaxy space astronomy stars cosmos universe night sky",
     "entity": "&#127756;"
+  },
+  {
+    "code": "net_host",
+    "char": "",
+    "svg": "/net-icons/host.svg",
+    "gv": "net:host",
+    "name": "Host / Workstation",
+    "cat": "network",
+    "keywords": "network affinity host workstation client desktop pc vm",
+    "entity": ""
+  },
+  {
+    "code": "net_server",
+    "char": "",
+    "svg": "/net-icons/server.svg",
+    "gv": "net:server",
+    "name": "Server",
+    "cat": "network",
+    "keywords": "network affinity server rack host baremetal linux",
+    "entity": ""
+  },
+  {
+    "code": "net_router",
+    "char": "",
+    "svg": "/net-icons/router.svg",
+    "gv": "net:router",
+    "name": "Router",
+    "cat": "network",
+    "keywords": "network affinity router routing bgp ospf wan edge",
+    "entity": ""
+  },
+  {
+    "code": "net_switch",
+    "char": "",
+    "svg": "/net-icons/switch.svg",
+    "gv": "net:switch",
+    "name": "Switch",
+    "cat": "network",
+    "keywords": "network affinity switch vlan bridge l2 ovs ethernet",
+    "entity": ""
+  },
+  {
+    "code": "net_firewall",
+    "char": "",
+    "svg": "/net-icons/firewall.svg",
+    "gv": "net:firewall",
+    "name": "Firewall",
+    "cat": "network",
+    "keywords": "network affinity firewall security dmz iptables nftables",
+    "entity": ""
+  },
+  {
+    "code": "net_gateway",
+    "char": "",
+    "svg": "/net-icons/gateway.svg",
+    "gv": "net:gateway",
+    "name": "Gateway",
+    "cat": "network",
+    "keywords": "network affinity gateway nat interconnect portal border",
+    "entity": ""
+  },
+  {
+    "code": "net_tunnel",
+    "char": "",
+    "svg": "/net-icons/tunnel.svg",
+    "gv": "net:tunnel",
+    "name": "VPN / Tunnel",
+    "cat": "network",
+    "keywords": "network affinity vpn tunnel wireguard ipsec openvpn shield",
+    "entity": ""
+  },
+  {
+    "code": "net_cloud",
+    "char": "",
+    "svg": "/net-icons/cloud.svg",
+    "gv": "net:cloud",
+    "name": "Cloud / WAN",
+    "cat": "network",
+    "keywords": "network affinity cloud wan internet vpc aws gcp azure",
+    "entity": ""
+  },
+  {
+    "code": "net_hypervisor",
+    "char": "",
+    "svg": "/net-icons/hypervisor.svg",
+    "gv": "net:hypervisor",
+    "name": "Hypervisor / VM",
+    "cat": "network",
+    "keywords": "network affinity hypervisor vm qemu kvm host",
+    "entity": ""
+  },
+  {
+    "code": "net_controller",
+    "char": "",
+    "svg": "/net-icons/controller.svg",
+    "gv": "net:controller",
+    "name": "Controller",
+    "cat": "network",
+    "keywords": "network affinity controller ansible automation orchestrator",
+    "entity": ""
+  },
+  {
+    "code": "net_loadbalancer",
+    "char": "",
+    "svg": "/net-icons/loadbalancer.svg",
+    "gv": "net:loadbalancer",
+    "name": "Load Balancer",
+    "cat": "network",
+    "keywords": "network affinity loadbalancer haproxy nginx proxy",
+    "entity": ""
+  },
+  {
+    "code": "net_database",
+    "char": "",
+    "svg": "/net-icons/database.svg",
+    "gv": "net:database",
+    "name": "Database / Storage",
+    "cat": "network",
+    "keywords": "network affinity database storage sql postgres nas",
+    "entity": ""
   }
 ]

@@ -54,19 +54,6 @@
   const mdGraphvizTabDotBadge = document.getElementById('md-graphviz-tab-dot-badge');
   const mdGraphvizBlocksBtn = document.getElementById('md-graphviz-blocks-btn');
   const mdGraphvizBlocksMenu = document.getElementById('md-graphviz-blocks-menu');
-  const mdGraphvizEmojiBtn = document.getElementById('md-graphviz-emoji-btn');
-  const mdGraphvizEmojiMenu = document.getElementById('md-graphviz-emoji-menu');
-  const mdGraphvizEmojiSearch = document.getElementById('md-graphviz-emoji-search');
-  const mdGraphvizEmojiSearchClear = document.getElementById('md-graphviz-emoji-search-clear');
-  const mdGraphvizEmojiGrid = document.getElementById('md-graphviz-emoji-grid');
-  const mdGraphvizEmojiFooterPreview = document.getElementById('md-graphviz-emoji-footer-preview');
-  const mdGraphvizEmojiCatBtns = document.querySelectorAll('.md-gv-emoji-cat-btn');
-  const mdGraphvizEmojiCatPrev = document.getElementById('md-graphviz-emoji-cat-prev');
-  const mdGraphvizEmojiCatNext = document.getElementById('md-graphviz-emoji-cat-next');
-  const mdGraphvizEmojiCatViewport = document.getElementById('md-graphviz-emoji-cat-viewport');
-  const mdGraphvizEmojiCatMenuBtn = document.getElementById('md-graphviz-emoji-cat-menu-btn');
-  const mdGraphvizEmojiCatDropdown = document.getElementById('md-graphviz-emoji-cat-dropdown');
-  const mdGraphvizEmojiMenuItems = document.querySelectorAll('.md-gv-emoji-menu-item');
   const mdGraphvizDotContainer = document.getElementById('md-graphviz-dot-container');
   const mdGraphvizDotOutput = document.getElementById('md-graphviz-dot-output');
   const mdGraphvizDotUseBtn = document.getElementById('md-graphviz-dot-use-btn');
@@ -719,6 +706,8 @@
         foldGutter: true,
         foldOptions: { scanUp: true },
         extraKeys: {
+          'Ctrl-Shift-S': () => toggleGraphvizSnippetsMenu(),
+          'Cmd-Shift-S': () => toggleGraphvizSnippetsMenu(),
           'Ctrl-Q': (cm) => cm.foldCode(cm.getCursor(), { scanUp: true }),
           'Cmd-Q': (cm) => cm.foldCode(cm.getCursor(), { scanUp: true }),
           'Ctrl-S': () => saveMarkdownContent(false),
@@ -1840,7 +1829,6 @@
   // --- Unified Curated Emoji Dictionary (loaded from /recordings/emojis) ---
   const RECENT_EMOJIS_KEY = 'ctlabs_recent_emojis';
   const LAST_EMOJI_CAT_KEY = 'ctlabs_emoji_last_cat';
-  const LAST_GV_EMOJI_CAT_KEY = 'ctlabs_graphviz_emoji_last_cat';
   const MAX_RECENT_EMOJIS = 32;
 
   function getRecentEmojis() {
@@ -1902,10 +1890,15 @@
   function buildEmojiCellHtml(item, cssClass = 'md-emoji-cell') {
     const code = item.code || '';
     const ch = item.char || '';
+    const svg = item.svg || '';
+    const gv = item.gv || '';
     const name = item.name || code || '';
     const entity = item.entity || '';
     const titleText = code ? `:${code}: (${name})` : name;
-    return `<button type="button" class="${cssClass}" data-code="${code}" data-char="${ch}" data-entity="${entity}" data-name="${name}" title="${titleText}" style="display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; font-size: 1.25em; color: #f8fafc; font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', 'Segoe UI Symbol', 'DejaVu Sans', sans-serif; border: 1px solid rgba(255, 255, 255, 0.05); background: rgba(255, 255, 255, 0.04); border-radius: 4px; cursor: pointer; transition: background 0.1s, border-color 0.1s, transform 0.1s;" onmouseover="this.style.background='#334155'; this.style.borderColor='#64748b'; this.style.color='#ffffff'; this.style.transform='scale(1.15)';" onmouseout="this.style.background='rgba(255, 255, 255, 0.04)'; this.style.borderColor='rgba(255, 255, 255, 0.05)'; this.style.color='#f8fafc'; this.style.transform='none';">${ch}</button>`;
+    const inner = svg
+      ? `<img src="${svg}" alt="${name}" style="width: 20px; height: 20px; object-fit: contain; pointer-events: none;" />`
+      : ch;
+    return `<button type="button" class="${cssClass}" data-code="${code}" data-char="${ch}" data-svg="${svg}" data-gv="${gv}" data-entity="${entity}" data-name="${name}" title="${titleText}" style="display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; font-size: 1.25em; color: #f8fafc; font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', 'Segoe UI Symbol', 'DejaVu Sans', sans-serif; border: 1px solid rgba(255, 255, 255, 0.05); background: rgba(255, 255, 255, 0.04); border-radius: 4px; cursor: pointer; transition: background 0.1s, border-color 0.1s, transform 0.1s;" onmouseover="this.style.background='#334155'; this.style.borderColor='#64748b'; this.style.color='#ffffff'; this.style.transform='scale(1.15)';" onmouseout="this.style.background='rgba(255, 255, 255, 0.04)'; this.style.borderColor='rgba(255, 255, 255, 0.05)'; this.style.color='#f8fafc'; this.style.transform='none';">${inner}</button>`;
   }
 
   window.clearCtlabsRecentEmojis = function() {
@@ -1914,11 +1907,6 @@
     let mdCat = mdActiveBtn ? mdActiveBtn.getAttribute('data-cat') : 'all';
     if (mdCat === 'recent') mdCat = 'all';
     selectEmojiCategory(mdCat);
-
-    const gvActiveBtn = document.querySelector('.md-gv-emoji-cat-btn.active');
-    let gvCat = gvActiveBtn ? gvActiveBtn.getAttribute('data-cat') : 'all';
-    if (gvCat === 'recent') gvCat = 'all';
-    selectGraphvizEmojiCategory(gvCat);
   };
 
   let ctlabsEmojiList = [];
@@ -2180,12 +2168,14 @@
         e.stopPropagation();
         const code = cell.getAttribute('data-code');
         const ch = cell.getAttribute('data-char');
+        const svg = cell.getAttribute('data-svg');
+        const gv = cell.getAttribute('data-gv');
         const entity = cell.getAttribute('data-entity');
         const name = cell.getAttribute('data-name');
 
-        addRecentEmoji({ code, char: ch, entity, name });
+        addRecentEmoji({ code, char: ch, svg, gv, entity, name });
 
-        let snippet = ch;
+        let snippet = svg ? `![${name || code}](${svg} =20x20)` : ch;
         if (forceCode) {
           snippet = code ? `:${code}:` : (entity || ch);
         }
@@ -2422,8 +2412,9 @@
     step: '<%= step("step1", name: "Process Task", subtitle: "Worker") %>',
     decision: '<%= decision("check", label: "Is Valid?") %>',
     state_node: '<%= state_node("state1", label: "Active") %>',
-    plain_node: '<%= plain_node("node1", label: "Application Server", shape: "box") %>',
+    plain_node: '<%= plain_node("node1", label: "Application Server", icon: :server, shape: "box") %>',
     plain_node_dot: `node1 [label="Application Server", shape=box, style="rounded,filled", color="#38bdf8", fillcolor="#0f172a", fontcolor="#f8fafc"];`,
+    image_node: '<%= image_node("img1", image: :router) %>',
     html_node: '<%= html_node("web01", title: "Web Frontend", content: "Nginx • Port 443", color: "#38bdf8", text_color: "#38bdf8", font: "Helvetica") %>',
     html_node_dot: `html_card [shape=plain, label=<
   <table border="1" cellborder="0" cellspacing="0" cellpadding="6" bgcolor="#0f172a" color="#38bdf8">
@@ -2439,11 +2430,12 @@
   </table>
 >];`,
     html_font_attr: `<font color="#38bdf8" face="Helvetica, Arial, sans-serif" point-size="12">Label Text</font>`,
-    table_node: '<%= table_node("metrics", title: "Node Metrics", icon: "📊", rows: [["CPU", "4 Cores"], ["RAM", "16 GB"], ["Disk", "250 GB SSD"]]) %>',
+    table_node: '<%= table_node("metrics", title: "Node Metrics", rows: [["CPU", "4 Cores"], ["RAM", "16 GB"], ["Disk", "250 GB SSD"]]) %>',
     badge: '<%= badge("status", "HEALTHY", color: "#22c55e") %>',
 
     // Network & Hardware
-    host: '<%= host("web1", name: "Web Server", ip: "192.168.1.10") %>',
+    host: '<%= host("h1", name: "Workstation", ip: "192.168.1.10") %>',
+    server: '<%= server("srv1", name: "Web Server", ip: "192.168.1.20") %>',
     router: '<%= router("rtr1", name: "Core Router", ip: "10.0.0.1") %>',
     switch: '<%= switch("sw1", name: "Access Switch", subtitle: "VLAN 10") %>',
     firewall: '<%= firewall("fw1", name: "Edge Firewall", ip: "203.0.113.1") %>',
@@ -3181,7 +3173,6 @@
     if (shouldOpen) {
       if (mdGraphvizOpenMenu) mdGraphvizOpenMenu.style.display = 'none';
       if (mdGraphvizBlocksMenu) mdGraphvizBlocksMenu.style.display = 'none';
-      if (mdGraphvizEmojiMenu) mdGraphvizEmojiMenu.style.display = 'none';
       if (mdGraphvizSettingWrapCheckbox) mdGraphvizSettingWrapCheckbox.checked = !!mdGraphvizLineWrap;
       if (mdGraphvizSettingVimCheckbox) mdGraphvizSettingVimCheckbox.checked = !!mdGraphvizVimMode;
       if (mdGraphvizFontFamily) mdGraphvizFontFamily.value = mdGraphvizFont;
@@ -3539,218 +3530,6 @@
     }
   }
 
-  function insertGraphvizEmoji(snippet) {
-    if (!snippet) return;
-    if (mdGraphvizActiveTab !== 'source') {
-      setGraphvizActiveTab('source');
-    }
-
-    if (mdGraphvizCodeEditor) {
-      mdGraphvizCodeEditor.replaceSelection(snippet, 'end');
-      mdGraphvizCodeEditor.focus();
-    } else if (mdGraphvizSource) {
-      const start = mdGraphvizSource.selectionStart || 0;
-      const end = mdGraphvizSource.selectionEnd || 0;
-      const current = mdGraphvizSource.value;
-      mdGraphvizSource.value = current.substring(0, start) + snippet + current.substring(end);
-      mdGraphvizSource.selectionStart = mdGraphvizSource.selectionEnd = start + snippet.length;
-      mdGraphvizSource.focus();
-    }
-
-    if (mdGraphvizEmojiMenu) mdGraphvizEmojiMenu.style.display = 'none';
-    scheduleGraphvizPreview();
-  }
-
-  function selectGraphvizEmojiCategory(cat = 'recent') {
-    try { localStorage.setItem(LAST_GV_EMOJI_CAT_KEY, cat); } catch (e) {}
-
-    mdGraphvizEmojiCatBtns.forEach(b => {
-      const isMatch = b.getAttribute('data-cat') === cat;
-      b.classList.toggle('active', isMatch);
-      b.style.background = isMatch ? '#0284c7' : 'transparent';
-      b.style.color = isMatch ? '#fff' : '#94a3b8';
-      if (isMatch && mdGraphvizEmojiCatViewport) {
-        scrollEmojiCatBtnIntoView(mdGraphvizEmojiCatViewport, b);
-      }
-    });
-
-    mdGraphvizEmojiMenuItems.forEach(m => {
-      const isMatch = m.getAttribute('data-cat') === cat;
-      m.classList.toggle('active', isMatch);
-      m.style.background = isMatch ? '#0284c7' : 'transparent';
-      m.style.color = isMatch ? '#fff' : '#cbd5e1';
-    });
-
-    if (mdGraphvizEmojiCatDropdown) mdGraphvizEmojiCatDropdown.style.display = 'none';
-
-    const recentCountEl = document.getElementById('md-graphviz-emoji-recent-count');
-    if (recentCountEl) {
-      recentCountEl.textContent = getRecentEmojis().length;
-    }
-
-    const query = mdGraphvizEmojiSearch ? mdGraphvizEmojiSearch.value : '';
-    renderGraphvizEmojiGrid(cat, query);
-  }
-
-  async function toggleGraphvizEmojiMenu(open) {
-    if (!mdGraphvizEmojiMenu) return;
-    const isClosed = !mdGraphvizEmojiMenu.style.display || mdGraphvizEmojiMenu.style.display === 'none';
-    const shouldOpen = (open !== undefined) ? open : isClosed;
-    mdGraphvizEmojiMenu.style.display = shouldOpen ? 'flex' : 'none';
-    if (shouldOpen) {
-      if (mdSnippetsMenu && mdSnippetsMenu.style.display !== 'none') {
-        toggleMdSnippetsMenu(false);
-      }
-      if (ctlabsEmojiList.length === 0) {
-        await loadCtlabsEmojis();
-      }
-      if (mdGraphvizBlocksMenu) mdGraphvizBlocksMenu.style.display = 'none';
-      if (mdGraphvizEmojiCatDropdown) mdGraphvizEmojiCatDropdown.style.display = 'none';
-      if (mdGraphvizEmojiSearch) {
-        mdGraphvizEmojiSearch.value = '';
-        if (mdGraphvizEmojiSearchClear) mdGraphvizEmojiSearchClear.style.display = 'none';
-        setTimeout(() => mdGraphvizEmojiSearch.focus(), 30);
-      }
-      let savedCat = 'recent';
-      try {
-        savedCat = localStorage.getItem(LAST_GV_EMOJI_CAT_KEY) || localStorage.getItem(LAST_EMOJI_CAT_KEY) || (getRecentEmojis().length > 0 ? 'recent' : 'all');
-      } catch (e) {}
-      if (savedCat === 'recent' && getRecentEmojis().length === 0) {
-        savedCat = 'all';
-      }
-      selectGraphvizEmojiCategory(savedCat);
-    } else {
-      if (mdGraphvizEmojiCatDropdown) mdGraphvizEmojiCatDropdown.style.display = 'none';
-    }
-  }
-
-  function renderGraphvizEmojiGrid(cat = 'all', query = '') {
-    const list = getEmojiList();
-    if (!mdGraphvizEmojiGrid || !list) return;
-    const rawQuery = query.trim().toLowerCase();
-    const cleanQuery = rawQuery.replace(/^[:&]+|[:;]+$/g, '');
-
-    if (cat === 'recent') {
-      const recents = getRecentEmojis();
-      const filtered = cleanQuery ? recents.filter(item => {
-        return (
-          (item.code && item.code.toLowerCase().includes(cleanQuery)) ||
-          (item.name && item.name.toLowerCase().includes(cleanQuery)) ||
-          (item.char && item.char.includes(rawQuery)) ||
-          (item.keywords && item.keywords.toLowerCase().includes(cleanQuery)) ||
-          (item.entity && item.entity.toLowerCase().includes(rawQuery))
-        );
-      }) : recents;
-
-      if (filtered.length === 0) {
-        if (cleanQuery) {
-          mdGraphvizEmojiGrid.innerHTML = '<div style="grid-column: 1 / -1; padding: 16px; text-align: center; color: #94a3b8; font-size: 0.8em;">No matching recent emojis</div>';
-        } else {
-          mdGraphvizEmojiGrid.innerHTML = '<div style="grid-column: 1 / -1; padding: 24px 16px; text-align: center; color: #94a3b8; font-size: 0.8em;"><i class="fas fa-history" style="font-size: 1.8em; margin-bottom: 8px; display: block; opacity: 0.4; color: #38bdf8;"></i>No recently used emojis yet.<br><span style="color: #64748b; font-size: 0.9em;">Click any emoji to add it here.</span></div>';
-        }
-        return;
-      }
-
-      const headerHtml = `<div style="grid-column: 1 / -1; font-size: 0.72em; text-transform: uppercase; color: #94a3b8; font-weight: 700; letter-spacing: 0.5px; padding: 2px 4px 4px 4px; display: flex; align-items: center; justify-content: space-between;"><span><i class="fas fa-history" style="color: #38bdf8; margin-right: 5px;"></i> Recently Used (${filtered.length})</span><button type="button" onclick="window.clearCtlabsRecentEmojis()" style="background: transparent; border: none; color: #64748b; font-size: 0.85em; cursor: pointer; text-decoration: underline;" onmouseover="this.style.color='#ef4444'" onmouseout="this.style.color='#64748b'">clear all</button></div>`;
-      mdGraphvizEmojiGrid.innerHTML = headerHtml + filtered.map(item => buildEmojiCellHtml(item, 'md-gv-emoji-cell')).join('');
-      attachGraphvizEmojiCellListeners();
-      return;
-    }
-
-    if (cat === 'all') {
-      const recents = getRecentEmojis();
-      const filtered = list.filter(item => {
-        if (!cleanQuery) return true;
-        return (
-          (item.code && item.code.toLowerCase().includes(cleanQuery)) ||
-          (item.name && item.name.toLowerCase().includes(cleanQuery)) ||
-          (item.char && item.char.includes(rawQuery)) ||
-          (item.keywords && item.keywords.toLowerCase().includes(cleanQuery)) ||
-          (item.entity && item.entity.toLowerCase().includes(rawQuery))
-        );
-      });
-
-      if (filtered.length === 0) {
-        mdGraphvizEmojiGrid.innerHTML = '<div style="grid-column: 1 / -1; padding: 16px; text-align: center; color: #94a3b8; font-size: 0.8em;">No matching emojis or symbols</div>';
-        return;
-      }
-
-      let gridHtml = '';
-      if (!cleanQuery && recents.length > 0) {
-        const recentDisplay = recents.slice(0, 16);
-        const recentHeader = `<div style="grid-column: 1 / -1; font-size: 0.72em; text-transform: uppercase; color: #94a3b8; font-weight: 700; letter-spacing: 0.5px; padding: 2px 4px 2px 4px; display: flex; align-items: center; justify-content: space-between;"><span><i class="fas fa-history" style="color: #38bdf8; margin-right: 5px;"></i> Recently Used</span><button type="button" onclick="window.clearCtlabsRecentEmojis()" style="background: transparent; border: none; color: #64748b; font-size: 0.85em; cursor: pointer; text-decoration: underline;" onmouseover="this.style.color='#ef4444'" onmouseout="this.style.color='#64748b'">clear</button></div>`;
-        const recentCells = recentDisplay.map(item => buildEmojiCellHtml(item, 'md-gv-emoji-cell')).join('');
-
-        const allHeader = `<div style="grid-column: 1 / -1; font-size: 0.72em; text-transform: uppercase; color: #94a3b8; font-weight: 700; letter-spacing: 0.5px; padding: 8px 4px 2px 4px; border-top: 1px solid #334155; margin-top: 4px;"><span>⚡ All Emojis &amp; Symbols</span></div>`;
-        const allCells = filtered.slice(0, 480).map(item => buildEmojiCellHtml(item, 'md-gv-emoji-cell')).join('');
-
-        gridHtml = recentHeader + recentCells + allHeader + allCells;
-      } else {
-        const displayItems = cleanQuery ? filtered : filtered.slice(0, 480);
-        gridHtml = displayItems.map(item => buildEmojiCellHtml(item, 'md-gv-emoji-cell')).join('');
-      }
-
-      mdGraphvizEmojiGrid.innerHTML = gridHtml;
-      attachGraphvizEmojiCellListeners();
-      return;
-    }
-
-    const filtered = list.filter(item => {
-      if (item.cat !== cat) return false;
-      if (cleanQuery) {
-        return (
-          (item.code && item.code.toLowerCase().includes(cleanQuery)) ||
-          (item.name && item.name.toLowerCase().includes(cleanQuery)) ||
-          (item.char && item.char.includes(rawQuery)) ||
-          (item.keywords && item.keywords.toLowerCase().includes(cleanQuery)) ||
-          (item.entity && item.entity.toLowerCase().includes(rawQuery))
-        );
-      }
-      return true;
-    });
-
-    if (filtered.length === 0) {
-      mdGraphvizEmojiGrid.innerHTML = '<div style="grid-column: 1 / -1; padding: 16px; text-align: center; color: #94a3b8; font-size: 0.8em;">No matching emojis or symbols</div>';
-      return;
-    }
-
-    mdGraphvizEmojiGrid.innerHTML = filtered.map(item => buildEmojiCellHtml(item, 'md-gv-emoji-cell')).join('');
-    attachGraphvizEmojiCellListeners();
-  }
-
-  function attachGraphvizEmojiCellListeners() {
-    if (!mdGraphvizEmojiGrid) return;
-    mdGraphvizEmojiGrid.querySelectorAll('.md-gv-emoji-cell').forEach(cell => {
-      cell.addEventListener('mouseenter', () => {
-        if (mdGraphvizEmojiFooterPreview) {
-          const code = cell.getAttribute('data-code');
-          const name = cell.getAttribute('data-name');
-          const entity = cell.getAttribute('data-entity');
-          const codeDisplay = entity ? `:${code}: (${entity})` : `:${code}:`;
-          mdGraphvizEmojiFooterPreview.textContent = `${codeDisplay} — ${name}`;
-        }
-      });
-
-      const handleGraphvizEmojiInsert = (e, asCode) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const code = cell.getAttribute('data-code');
-        const ch = cell.getAttribute('data-char');
-        const entity = cell.getAttribute('data-entity');
-        const name = cell.getAttribute('data-name');
-
-        addRecentEmoji({ code, char: ch, entity, name });
-
-        const snippet = (asCode || !ch) ? `:${code}:` : ch;
-        insertGraphvizEmoji(snippet);
-        toggleGraphvizEmojiMenu(false);
-      };
-
-      cell.addEventListener('click', (e) => handleGraphvizEmojiInsert(e, false));
-      cell.addEventListener('contextmenu', (e) => handleGraphvizEmojiInsert(e, true));
-    });
-  }
-
   function setGraphvizPreviewBg(bg) {
     mdGraphvizBg = bg || 'white';
     try { localStorage.setItem('ctlabs_graphviz_bg', mdGraphvizBg); } catch (e) {}
@@ -3945,8 +3724,8 @@
         foldGutter: true,
         foldOptions: { scanUp: true },
         extraKeys: {
-          'Ctrl-E': () => toggleGraphvizEmojiMenu(),
-          'Cmd-E': () => toggleGraphvizEmojiMenu(),
+          'Ctrl-Shift-S': () => toggleGraphvizSnippetsMenu(),
+          'Cmd-Shift-S': () => toggleGraphvizSnippetsMenu(),
           'Ctrl-Q': (cm) => cm.foldCode(cm.getCursor(), { scanUp: true }),
           'Cmd-Q': (cm) => cm.foldCode(cm.getCursor(), { scanUp: true }),
           'Ctrl-S': () => saveAndInsertGraphviz({ saveAsNew: false, closeAfter: false }),
@@ -5058,7 +4837,6 @@
     setGraphvizActiveTab('source');
     if (mdGraphvizOpenMenu) mdGraphvizOpenMenu.style.display = 'none';
     if (mdGraphvizBlocksMenu) mdGraphvizBlocksMenu.style.display = 'none';
-    if (mdGraphvizEmojiMenu) mdGraphvizEmojiMenu.style.display = 'none';
     if (mdGraphvizSettingsMenu) mdGraphvizSettingsMenu.style.display = 'none';
     fetchGlobalCustomBlocks();
 
@@ -5134,15 +4912,15 @@
       return;
     }
 
-    if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 's') {
       e.preventDefault();
-      saveAndInsertGraphviz({ saveAsNew: false, closeAfter: false });
+      toggleGraphvizSnippetsMenu();
       return;
     }
 
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'e') {
+    if ((e.ctrlKey || e.metaKey) && e.key === 's') {
       e.preventDefault();
-      toggleGraphvizEmojiMenu();
+      saveAndInsertGraphviz({ saveAsNew: false, closeAfter: false });
       return;
     }
 
@@ -5150,6 +4928,69 @@
       e.preventDefault();
       renderGraphviz();
       return;
+    }
+  }
+
+  let activeGvSnippetIndex = -1;
+
+  function setGvSnippetActiveIndex(idx, shouldFocus = true) {
+    if (!mdGraphvizBlocksMenu) return;
+    const items = Array.from(mdGraphvizBlocksMenu.querySelectorAll('.md-gv-snippet-item'));
+    if (!items.length) {
+      activeGvSnippetIndex = -1;
+      return;
+    }
+    if (idx < 0) {
+      activeGvSnippetIndex = -1;
+      items.forEach(item => {
+        item.classList.remove('active');
+        item.style.background = 'transparent';
+      });
+      return;
+    }
+    if (idx >= items.length) idx = items.length - 1;
+    activeGvSnippetIndex = idx;
+
+    items.forEach((item, i) => {
+      if (i === idx) {
+        item.classList.add('active');
+        item.style.background = '#334155';
+        if (shouldFocus) {
+          try {
+            item.focus({ preventScroll: true });
+          } catch (err) {
+            item.focus();
+          }
+        }
+        if (typeof item.scrollIntoView === 'function') {
+          item.scrollIntoView({ block: 'nearest' });
+        }
+      } else {
+        item.classList.remove('active');
+        item.style.background = 'transparent';
+      }
+    });
+  }
+
+  function toggleGraphvizSnippetsMenu(force) {
+    if (!mdGraphvizBlocksMenu) return;
+    if (mdGraphvizSettingsMenu) mdGraphvizSettingsMenu.style.display = 'none';
+    const isOpen = mdGraphvizBlocksMenu.style.display === 'block';
+    const shouldOpen = (force !== undefined) ? force : !isOpen;
+    if (shouldOpen) {
+      renderGraphvizBlocksMenu();
+      mdGraphvizBlocksMenu.style.display = 'block';
+      setGvSnippetActiveIndex(0, true);
+      setTimeout(() => {
+        if (mdGraphvizBlocksMenu && mdGraphvizBlocksMenu.style.display === 'block') {
+          setGvSnippetActiveIndex(activeGvSnippetIndex >= 0 ? activeGvSnippetIndex : 0, true);
+        }
+      }, 30);
+    } else {
+      mdGraphvizBlocksMenu.style.display = 'none';
+      setGvSnippetActiveIndex(-1, false);
+      if (mdGraphvizCodeEditor) mdGraphvizCodeEditor.focus();
+      else if (mdGraphvizSource) mdGraphvizSource.focus();
     }
   }
 
@@ -5166,21 +5007,22 @@
     if (mdGraphvizBlocksBtn && mdGraphvizBlocksMenu) {
       mdGraphvizBlocksBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        if (mdGraphvizEmojiMenu) mdGraphvizEmojiMenu.style.display = 'none';
-        if (mdGraphvizSettingsMenu) mdGraphvizSettingsMenu.style.display = 'none';
-        const isOpen = mdGraphvizBlocksMenu.style.display === 'block';
-        if (!isOpen) {
-          renderGraphvizBlocksMenu();
-          mdGraphvizBlocksMenu.style.display = 'block';
-        } else {
-          mdGraphvizBlocksMenu.style.display = 'none';
-        }
+        toggleGraphvizSnippetsMenu();
       });
 
       document.addEventListener('click', (e) => {
         if (mdGraphvizBlocksMenu && !mdGraphvizBlocksMenu.contains(e.target) && e.target !== mdGraphvizBlocksBtn && !mdGraphvizBlocksBtn.contains(e.target)) {
           mdGraphvizBlocksMenu.style.display = 'none';
+          setGvSnippetActiveIndex(-1, false);
         }
+      });
+
+      mdGraphvizBlocksMenu.addEventListener('mouseover', (e) => {
+        const item = e.target.closest('.md-gv-snippet-item');
+        if (!item) return;
+        const items = Array.from(mdGraphvizBlocksMenu.querySelectorAll('.md-gv-snippet-item'));
+        const idx = items.indexOf(item);
+        if (idx >= 0) setGvSnippetActiveIndex(idx, false);
       });
 
       mdGraphvizBlocksMenu.addEventListener('click', (e) => {
@@ -5189,8 +5031,52 @@
           e.preventDefault();
           e.stopPropagation();
           insertGraphvizSnippet(item.dataset.snippet);
+          setGvSnippetActiveIndex(-1, false);
         }
       });
+
+      window.addEventListener('keydown', (e) => {
+        if (!mdGraphvizBlocksMenu || mdGraphvizBlocksMenu.style.display !== 'block') return;
+        const items = Array.from(mdGraphvizBlocksMenu.querySelectorAll('.md-gv-snippet-item'));
+        if (!items.length) return;
+
+        const key = e.key;
+        if (key === 'ArrowDown' || key === 'Down') {
+          e.preventDefault();
+          e.stopPropagation();
+          setGvSnippetActiveIndex((activeGvSnippetIndex + 1) % items.length, true);
+        } else if (key === 'ArrowUp' || key === 'Up') {
+          e.preventDefault();
+          e.stopPropagation();
+          setGvSnippetActiveIndex((activeGvSnippetIndex - 1 + items.length) % items.length, true);
+        } else if (key === 'Home') {
+          e.preventDefault();
+          e.stopPropagation();
+          setGvSnippetActiveIndex(0, true);
+        } else if (key === 'End') {
+          e.preventDefault();
+          e.stopPropagation();
+          setGvSnippetActiveIndex(items.length - 1, true);
+        } else if (key === 'Enter' || key === ' ' || key === 'Spacebar') {
+          e.preventDefault();
+          e.stopPropagation();
+          const targetIdx = (activeGvSnippetIndex >= 0 && activeGvSnippetIndex < items.length) ? activeGvSnippetIndex : 0;
+          items[targetIdx].click();
+        } else if (key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          toggleGraphvizSnippetsMenu(false);
+        } else if (key === 'Tab') {
+          e.preventDefault();
+          e.stopPropagation();
+          const step = e.shiftKey ? -1 : 1;
+          setGvSnippetActiveIndex((activeGvSnippetIndex + step + items.length) % items.length, true);
+        } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && (key === 's' || key === 'S')) {
+          e.preventDefault();
+          e.stopPropagation();
+          toggleGraphvizSnippetsMenu(false);
+        }
+      }, true);
     }
 
     if (mdGraphvizSettingsBtn && mdGraphvizSettingsMenu) {
@@ -5235,104 +5121,6 @@
       });
     }
 
-    if (mdGraphvizEmojiBtn && mdGraphvizEmojiMenu) {
-      mdGraphvizEmojiBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (mdGraphvizBlocksMenu) mdGraphvizBlocksMenu.style.display = 'none';
-        toggleGraphvizEmojiMenu();
-      });
-
-      if (mdGraphvizEmojiSearch) {
-        mdGraphvizEmojiSearch.addEventListener('input', () => {
-          const val = mdGraphvizEmojiSearch.value;
-          if (mdGraphvizEmojiSearchClear) mdGraphvizEmojiSearchClear.style.display = val ? 'inline-block' : 'none';
-          const activeTab = document.querySelector('.md-gv-emoji-cat-btn.active');
-          const cat = activeTab ? activeTab.getAttribute('data-cat') : 'all';
-          renderGraphvizEmojiGrid(cat, val);
-        });
-      }
-
-      if (mdGraphvizEmojiSearchClear) {
-        mdGraphvizEmojiSearchClear.addEventListener('click', () => {
-          if (mdGraphvizEmojiSearch) {
-            mdGraphvizEmojiSearch.value = '';
-            mdGraphvizEmojiSearch.focus();
-          }
-          mdGraphvizEmojiSearchClear.style.display = 'none';
-          const activeTab = document.querySelector('.md-gv-emoji-cat-btn.active');
-          const cat = activeTab ? activeTab.getAttribute('data-cat') : 'all';
-          renderGraphvizEmojiGrid(cat, '');
-        });
-      }
-
-      mdGraphvizEmojiCatBtns.forEach(btn => {
-        btn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          const cat = btn.getAttribute('data-cat') || 'all';
-          selectGraphvizEmojiCategory(cat);
-        });
-      });
-
-      mdGraphvizEmojiMenuItems.forEach(item => {
-        item.addEventListener('click', (e) => {
-          e.stopPropagation();
-          const cat = item.getAttribute('data-cat') || 'all';
-          selectGraphvizEmojiCategory(cat);
-        });
-      });
-
-      if (mdGraphvizEmojiCatPrev && mdGraphvizEmojiCatViewport) {
-        mdGraphvizEmojiCatPrev.addEventListener('click', (e) => {
-          e.stopPropagation();
-          const current = mdGraphvizEmojiCatViewport.scrollLeft;
-          const scrollStep = 264;
-          if (current <= 10) {
-            mdGraphvizEmojiCatViewport.scrollTo({ left: mdGraphvizEmojiCatViewport.scrollWidth, behavior: 'smooth' });
-          } else {
-            mdGraphvizEmojiCatViewport.scrollBy({ left: -scrollStep, behavior: 'smooth' });
-          }
-        });
-      }
-
-      if (mdGraphvizEmojiCatNext && mdGraphvizEmojiCatViewport) {
-        mdGraphvizEmojiCatNext.addEventListener('click', (e) => {
-          e.stopPropagation();
-          const current = mdGraphvizEmojiCatViewport.scrollLeft;
-          const maxScroll = mdGraphvizEmojiCatViewport.scrollWidth - mdGraphvizEmojiCatViewport.clientWidth - 10;
-          const scrollStep = 264;
-          if (current >= maxScroll) {
-            mdGraphvizEmojiCatViewport.scrollTo({ left: 0, behavior: 'smooth' });
-          } else {
-            mdGraphvizEmojiCatViewport.scrollBy({ left: scrollStep, behavior: 'smooth' });
-          }
-        });
-      }
-
-      if (mdGraphvizEmojiCatMenuBtn && mdGraphvizEmojiCatDropdown) {
-        mdGraphvizEmojiCatMenuBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          const isClosed = !mdGraphvizEmojiCatDropdown.style.display || mdGraphvizEmojiCatDropdown.style.display === 'none';
-          mdGraphvizEmojiCatDropdown.style.display = isClosed ? 'flex' : 'none';
-          if (isClosed) {
-            const activeItem = mdGraphvizEmojiCatDropdown.querySelector('.md-gv-emoji-menu-item.active');
-            if (activeItem) activeItem.scrollIntoView({ block: 'nearest' });
-          }
-        });
-      }
-
-      document.addEventListener('click', (e) => {
-        if (mdGraphvizEmojiCatDropdown && mdGraphvizEmojiCatDropdown.style.display !== 'none') {
-          if (!mdGraphvizEmojiCatDropdown.contains(e.target) && e.target !== mdGraphvizEmojiCatMenuBtn && !mdGraphvizEmojiCatMenuBtn.contains(e.target)) {
-            mdGraphvizEmojiCatDropdown.style.display = 'none';
-          }
-        }
-        if (mdGraphvizEmojiMenu && mdGraphvizEmojiMenu.style.display !== 'none') {
-          if (!mdGraphvizEmojiMenu.contains(e.target) && e.target !== mdGraphvizEmojiBtn && !mdGraphvizEmojiBtn.contains(e.target)) {
-            toggleGraphvizEmojiMenu(false);
-          }
-        }
-      });
-    }
     if (mdGraphvizDotUseBtn) {
       mdGraphvizDotUseBtn.addEventListener('click', () => {
         const text = mdGraphvizLastDot || (mdGraphvizDotEditor ? mdGraphvizDotEditor.getValue() : (mdGraphvizDotOutput ? (mdGraphvizDotOutput.value || mdGraphvizDotOutput.textContent) : ''));
@@ -5571,7 +5359,13 @@
     if (mdGraphvizModal) {
       mdGraphvizModal.addEventListener('keydown', (e) => {
         if (e.defaultPrevented) return;
-        if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+        if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      toggleGraphvizSnippetsMenu();
+      return;
+    }
+
+    if ((e.ctrlKey || e.metaKey) && e.key === 's') {
           e.preventDefault();
           saveAndInsertGraphviz({ saveAsNew: false, closeAfter: false });
         } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {

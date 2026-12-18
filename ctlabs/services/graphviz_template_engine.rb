@@ -149,6 +149,38 @@ class GraphvizTemplateContext
     DOT
   end
 
+  NET_ICONS_DIR = File.expand_path('../assets/net-icons', __dir__).freeze
+
+  def net_icon_path(icon)
+    return nil if icon.nil? || icon == false
+    key = if icon.is_a?(Symbol)
+            icon.to_s.sub(/\Anet_/, '')
+          else
+            raw = icon.to_s.strip.gsub(/\A:+|:+\z/, '')
+            if raw =~ /\A(?:\/?net-icons\/)?([a-zA-Z0-9_-]+)\.(?:svg|png)\z/i
+              $1
+            elsif raw.start_with?('net:', 'net_')
+              raw.sub(/\Anet[:_]/, '')
+            else
+              return nil
+            end
+          end
+    clean = key.gsub(/[^a-zA-Z0-9_-]/, '')
+    return nil if clean.empty?
+    path = File.join(NET_ICONS_DIR, "#{clean}.png")
+    File.file?(path) ? "net-icons/#{clean}.png" : nil
+  end
+
+  def render_icon_title_html(icon, title_text, title_col, face_attr, font_size)
+    if (img_path = net_icon_path(icon))
+      %(<table border="0" cellborder="0" cellspacing="3" cellpadding="0"><tr><td align="center" valign="middle"><img src="#{img_path}"/></td><td align="left" valign="middle"><b><font color="#{title_col}"#{face_attr} point-size="#{font_size}">#{h(title_text)}</font></b></td></tr></table>)
+    else
+      ico = resolve_icon(icon)
+      icon_str = ico.empty? ? '' : "#{ico} "
+      %(<b><font color="#{title_col}"#{face_attr} point-size="#{font_size}">#{icon_str}#{h(title_text)}</font></b>)
+    end
+  end
+
   def resolve_icon(icon)
     return '' if icon.nil? || icon == false
     raw = icon.to_s.strip
@@ -180,32 +212,54 @@ class GraphvizTemplateContext
     font_face = font || fontname || th[:fontname]
     face_attr = font_face ? %( face="#{h(font_face)}") : ''
     sub_row = details ? %(<tr><td><font color="#{sub_col}"#{face_attr} point-size="11">#{h(details)}</font></td></tr>) : ''
-    ico = resolve_icon(icon)
-    icon_str = ico.empty? ? '' : "#{ico} "
+    title_html = render_icon_title_html(icon, display_name, title_col, face_attr, font_size)
     extra = format_dot_attrs(attr)
     extra_prefix = extra.empty? ? '' : ", #{extra}"
     <<~DOT
       #{safe_id(id)} [color="#{border_col}", fillcolor="#{fill_col}"#{extra_prefix}, label=<
         <table border="#{border}" cellborder="#{cellborder}" cellspacing="#{cellspacing}" cellpadding="#{cellpadding}">
-          <tr><td><b><font color="#{title_col}"#{face_attr} point-size="#{font_size}">#{icon_str}#{h(display_name)}</font></b></td></tr>
+          <tr><td>#{title_html}</td></tr>
           #{sub_row}
         </table>
       >];
     DOT
   end
 
-  def plain_node(id, label: nil, shape: 'box', color: nil, fillcolor: nil,
+  def plain_node(id, label: nil, name: nil, subtitle: nil, icon: nil, shape: 'box', color: nil, fillcolor: nil,
                  text_color: nil, fontcolor: nil, font: nil, fontname: nil,
                  fontsize: 13, style: 'rounded,filled', **attr)
     th = current_theme
     border_col = color || th[:node_border]
     fill_col = fillcolor || th[:node_fill]
-    display_label = label || id
+    display_label = label || name || id
     tc = text_color || fontcolor || th[:node_text]
     fn = font || fontname || th[:fontname]
     extra = format_dot_attrs(attr)
     extra_suffix = extra.empty? ? '' : ", #{extra}"
-    %(#{safe_id(id)} [shape=#{shape}, style="#{style}", color="#{border_col}", fillcolor="#{fill_col}", fontcolor="#{tc}", fontname="#{fn}", fontsize="#{fontsize}"#{extra_suffix}, label=#{h(display_label).inspect}];\n)
+    if icon || subtitle
+      face_attr = fn ? %( face="#{h(fn)}") : ''
+      title_html = render_icon_title_html(icon, display_label, tc, face_attr, fontsize)
+      sub_col = th[:name] == :light ? '#64748b' : '#94a3b8'
+      sub_row = subtitle ? %(<tr><td><font color="#{sub_col}"#{face_attr} point-size="11">#{h(subtitle)}</font></td></tr>) : ''
+      <<~DOT
+        #{safe_id(id)} [shape=#{shape}, style="#{style}", color="#{border_col}", fillcolor="#{fill_col}", fontname="#{fn}"#{extra_suffix}, label=<
+          <table border="0" cellborder="0" cellspacing="0" cellpadding="4">
+            <tr><td>#{title_html}</td></tr>
+            #{sub_row}
+          </table>
+        >];
+      DOT
+    else
+      %(#{safe_id(id)} [shape=#{shape}, style="#{style}", color="#{border_col}", fillcolor="#{fill_col}", fontcolor="#{tc}", fontname="#{fn}", fontsize="#{fontsize}"#{extra_suffix}, label=#{h(display_label).inspect}];\n)
+    end
+  end
+
+  def image_node(id, image: :server, icon: nil, shape: 'none', **attr)
+    raw = image || icon
+    img_ref = net_icon_path(raw) || raw.to_s
+    extra = format_dot_attrs(attr)
+    extra_suffix = extra.empty? ? '' : ", #{extra}"
+    %(#{safe_id(id)} [shape=#{shape}, label="", image=#{img_ref.inspect}#{extra_suffix}];\n)
   end
 
   def step(id, label: nil, name: nil, subtitle: nil, icon: nil, color: nil, fillcolor: nil, **attr)
@@ -253,11 +307,9 @@ class GraphvizTemplateContext
     sub_col = subtitle_color || '#cbd5e1'
     font_face = font || fontname
     face_attr = font_face ? %( face="#{h(font_face)}") : ''
-    ico = resolve_icon(icon)
-    icon_str = ico.empty? ? '' : "#{ico} "
     display_title = title || (id unless html || block_given? || content || subtitle)
 
-    header_row = display_title ? %(<tr><td align="center"><b><font color="#{title_col}"#{face_attr} point-size="#{font_size}">#{icon_str}#{h(display_title)}</font></b></td></tr>) : ''
+    header_row = display_title ? %(<tr><td align="center">#{render_icon_title_html(icon, display_title, title_col, face_attr, font_size)}</td></tr>) : ''
 
     body_html = if block_given?
                   yield.to_s
@@ -282,40 +334,44 @@ class GraphvizTemplateContext
     DOT
   end
 
-  def host(id, name: nil, ip: nil, subtitle: nil, icon: '💻', color: '#38bdf8', fillcolor: '#0f172a', **attr)
+  def host(id, name: nil, ip: nil, subtitle: nil, icon: :host, color: '#38bdf8', fillcolor: '#0f172a', **attr)
     node(id, name: name, ip: ip, subtitle: subtitle, icon: icon, color: color, fillcolor: fillcolor, **attr)
   end
 
-  def router(id, name: nil, ip: nil, subtitle: nil, icon: '🔀', color: '#f59e0b', fillcolor: '#0f172a', **attr)
+  def server(id, name: nil, ip: nil, subtitle: nil, icon: :server, color: '#60a5fa', fillcolor: '#0f172a', **attr)
     node(id, name: name, ip: ip, subtitle: subtitle, icon: icon, color: color, fillcolor: fillcolor, **attr)
   end
 
-  def switch(id, name: nil, ip: nil, subtitle: nil, icon: '🎛️', color: '#10b981', fillcolor: '#0f172a', **attr)
+  def router(id, name: nil, ip: nil, subtitle: nil, icon: :router, color: '#f59e0b', fillcolor: '#0f172a', **attr)
     node(id, name: name, ip: ip, subtitle: subtitle, icon: icon, color: color, fillcolor: fillcolor, **attr)
   end
 
-  def firewall(id, name: nil, ip: nil, subtitle: nil, icon: '🛡️', color: '#ef4444', fillcolor: '#0f172a', **attr)
+  def switch(id, name: nil, ip: nil, subtitle: nil, icon: :switch, color: '#10b981', fillcolor: '#0f172a', **attr)
     node(id, name: name, ip: ip, subtitle: subtitle, icon: icon, color: color, fillcolor: fillcolor, **attr)
   end
 
-  def gateway(id, name: nil, ip: nil, subtitle: nil, icon: '🚪', color: '#a855f7', fillcolor: '#0f172a', **attr)
+  def firewall(id, name: nil, ip: nil, subtitle: nil, icon: :firewall, color: '#ef4444', fillcolor: '#0f172a', **attr)
     node(id, name: name, ip: ip, subtitle: subtitle, icon: icon, color: color, fillcolor: fillcolor, **attr)
   end
 
-  def loadbalancer(id, name: nil, ip: nil, subtitle: nil, icon: '⚖️', color: '#a855f7', fillcolor: '#0f172a', **attr)
+  def gateway(id, name: nil, ip: nil, subtitle: nil, icon: :gateway, color: '#a855f7', fillcolor: '#0f172a', **attr)
     node(id, name: name, ip: ip, subtitle: subtitle, icon: icon, color: color, fillcolor: fillcolor, **attr)
   end
 
-  def cloud(id, name: nil, ip: nil, subtitle: nil, icon: '☁️', color: '#0ea5e9', fillcolor: '#0f172a', **attr)
+  def loadbalancer(id, name: nil, ip: nil, subtitle: nil, icon: :loadbalancer, color: '#a855f7', fillcolor: '#0f172a', **attr)
     node(id, name: name, ip: ip, subtitle: subtitle, icon: icon, color: color, fillcolor: fillcolor, **attr)
   end
 
-  def database(id, name: nil, ip: nil, engine: nil, subtitle: nil, icon: '🗄️', color: '#ec4899', fillcolor: '#0f172a', **attr)
+  def cloud(id, name: nil, ip: nil, subtitle: nil, icon: :cloud, color: '#0ea5e9', fillcolor: '#0f172a', **attr)
+    node(id, name: name, ip: ip, subtitle: subtitle, icon: icon, color: color, fillcolor: fillcolor, **attr)
+  end
+
+  def database(id, name: nil, ip: nil, engine: nil, subtitle: nil, icon: :database, color: '#ec4899', fillcolor: '#0f172a', **attr)
     details = [engine, ip || subtitle].compact.join(' &bull; ')
     node(id, name: name, subtitle: (details.empty? ? nil : details), icon: icon, color: color, fillcolor: fillcolor, **attr)
   end
 
-  def k8s_pod(id, name: nil, namespace: nil, ip: nil, subtitle: nil, icon: '☸️', color: '#38bdf8', fillcolor: '#0f172a', **attr)
+  def k8s_pod(id, name: nil, namespace: nil, ip: nil, subtitle: nil, icon: :k8s_pod, color: '#38bdf8', fillcolor: '#0f172a', **attr)
     details = [namespace ? "ns: #{namespace}" : nil, ip || subtitle].compact.join(' &bull; ')
     node(id, name: name, subtitle: (details.empty? ? nil : details), icon: icon, color: color, fillcolor: fillcolor, **attr)
   end
@@ -369,7 +425,7 @@ class GraphvizTemplateContext
     flat.each_cons(2).map { |a, b| invis_edge(a, b, minlen: minlen, weight: weight, directed: directed, op: op, **attr) }.join
   end
 
-  def table_node(id, title: nil, rows: [], icon: '📊', color: nil, fillcolor: nil,
+  def table_node(id, title: nil, rows: [], icon: :table_node, color: nil, fillcolor: nil,
                  text_color: nil, fontcolor: nil, font: nil, fontname: nil, font_size: 13,
                  key_color: nil, val_color: nil,
                  border: 0, cellborder: 0, cellpadding: 4, cellspacing: 0, **attr)
@@ -387,14 +443,13 @@ class GraphvizTemplateContext
       %(<tr><td align="left"><font color="#{kc}"#{face_attr} point-size="11">#{h(k)}</font></td><td align="right"><font color="#{vc}"#{face_attr} point-size="11">#{h(v)}</font></td></tr>)
     end.join("\n")
 
-    ico = resolve_icon(icon)
-    icon_str = ico.empty? ? '' : "#{ico} "
+    title_html = render_icon_title_html(icon, title || id, title_col, face_attr, font_size)
     extra = format_dot_attrs(attr)
     extra_prefix = extra.empty? ? '' : ", #{extra}"
     <<~DOT
       #{safe_id(id)} [color="#{border_col}", fillcolor="#{fill_col}"#{extra_prefix}, label=<
         <table border="#{border}" cellborder="#{cellborder}" cellspacing="#{cellspacing}" cellpadding="#{cellpadding}">
-          <tr><td colspan="2"><b><font color="#{title_col}"#{face_attr} point-size="#{font_size}">#{icon_str}#{h(title || id)}</font></b></td></tr>
+          <tr><td colspan="2">#{title_html}</td></tr>
           <hr/>
           #{rows_html}
         </table>

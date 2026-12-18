@@ -7,9 +7,63 @@
 # Desc: creates the various graphs by generating modern graphviz code
 #
 require 'erb'
+require 'base64'
+require 'open3'
 
 class Graph
+  NET_ICONS_DIR = File.expand_path('../assets/net-icons', __dir__).freeze
+  ASSETS_DIR    = File.expand_path('../assets', __dir__).freeze
   attr_reader :colors
+
+  def net_icon_path(kind)
+    return nil if kind.nil?
+    clean = kind.to_s.gsub(/[^a-zA-Z0-9_-]/, '')
+    return nil if clean.empty?
+    path = File.join(NET_ICONS_DIR, "#{clean}.png")
+    File.file?(path) ? "net-icons/#{clean}.png" : nil
+  end
+
+  def net_icon_title(kind, text, color: '#f8fafc', point_size: 16)
+    escaped_text = ERB::Util.html_escape(text.to_s)
+    icon_ref = net_icon_path(kind)
+    if icon_ref
+      %(<table border="0" cellborder="0" cellspacing="3" cellpadding="0"><tr><td align="center" valign="middle"><img src="#{icon_ref}"/></td><td align="left" valign="middle"><b><font color="#{color}" point-size="#{point_size}">#{escaped_text}</font></b></td></tr></table>)
+    else
+      %(<b><font color="#{color}" point-size="#{point_size}">#{escaped_text}</font></b>)
+    end
+  end
+
+  def inline_svg_net_icons(svg_path)
+    return unless File.file?(svg_path)
+    svg = File.read(svg_path, encoding: 'UTF-8')
+    changed = false
+    svg.gsub!(/<image\b([^>]*)\b(?:xlink:)?href=(["'])(?:[^"']*\/)?net-icons\/([a-zA-Z0-9_-]+)\.png\2([^>]*)\/?>(?:\s*<\/image>)?/) do
+      attrs = "#{$1} #{$4}"
+      icon_name = $3
+      png_path = File.join(NET_ICONS_DIR, "#{icon_name}.png")
+      vec_path = File.join(NET_ICONS_DIR, "#{icon_name}.svg")
+      if File.file?(vec_path)
+        vec_src = File.read(vec_path, encoding: 'UTF-8')
+        vb = vec_src[/\bviewBox=(["'])([^"']+)\1/i, 2] || '0 0 24 24'
+        inner = vec_src.sub(/\A.*?<svg\b[^>]*>/m, '').sub(/<\/svg>\s*\z/m, '')
+        x = attrs[/\bx=(["'])([^"']+)\1/i, 2] || '0'
+        y = attrs[/\by=(["'])([^"']+)\1/i, 2] || '0'
+        w = (attrs[/\bwidth=(["'])([^"']+)\1/i, 2] || '20').sub(/px\z/i, '')
+        h = (attrs[/\bheight=(["'])([^"']+)\1/i, 2] || '20').sub(/px\z/i, '')
+        changed = true
+        %(<svg x="#{x}" y="#{y}" width="#{w}" height="#{h}" viewBox="#{vb}" preserveAspectRatio="xMidYMid meet">#{inner}</svg>)
+      elsif File.file?(png_path)
+        changed = true
+        b64 = Base64.strict_encode64(File.binread(png_path))
+        %(<image#{$1} xlink:href="data:image/png;base64,#{b64}"#{$4}/>)
+      else
+        $&
+      end
+    end
+    File.write(svg_path, svg, encoding: 'UTF-8') if changed
+  rescue StandardError
+    nil
+  end
 
   def initialize(args)
     @log = args[:log] || LabLog.null
@@ -221,29 +275,35 @@ class Graph
               group = node.type
 
               border_color = "#10b981"
-              n_icon = "🎛️ "
+              n_icon = "switch"
 
               if node.remote?
                 is_transit = (node.plane == 'transit') || (node.nics && node.nics.keys.any? { |k| k.start_with?('tun', 'wg') })
                 border_color = is_transit ? "#14b8a6" : "#0ea5e9"
-                n_icon = is_transit ? "🛡️ " : "☁️ "
+                n_icon = is_transit ? "tunnel" : "cloud"
               else
                 case node.type
                   when 'host', 'vhost'
                     border_color = "#38bdf8"
-                    n_icon = "💻 "
+                    n_icon = "host"
+                  when 'server'
+                    border_color = "#60a5fa"
+                    n_icon = "server"
                   when 'router'
                     border_color = "#f59e0b"
-                    n_icon = "🔀 "
+                    n_icon = "router"
+                  when 'firewall'
+                    border_color = "#ef4444"
+                    n_icon = "firewall"
                   when 'tunnel'
                     border_color = "#14b8a6"
-                    n_icon = "🛡️ "
+                    n_icon = "tunnel"
                   when 'gateway'
                     border_color = "#a855f7"
-                    n_icon = "🚪 "
+                    n_icon = "gateway"
                   when 'controller'
                     border_color = "#ef4444"
-                    n_icon = "⚙️ "
+                    n_icon = "controller"
                 end
               end
 
@@ -257,9 +317,9 @@ class Graph
             node[shape=rect, style="rounded,filled", fillcolor="#0f172a", color="<%= border_color %>", penwidth="2.5", fontname="Helvetica, Arial, sans-serif", fontcolor="#f8fafc", margin="0.1"]
             <%= node.name.gsub(/[.-]/, "_") %>[href="<%= node_link %>",target="_blank",tooltip="<%= @graph.build_tooltip(node) %>",label=<
             <table border="0" cellborder="0" cellspacing="6" cellpadding="4">
-        <%- if !['host', 'vhost', 'external'].include?(group) -%>
+        <%- if !['host', 'vhost', 'server', 'external'].include?(group) -%>
               <tr>
-                <td align="center" colspan="<%= col_span %>"><b><font color="<%= border_color %>" point-size="16"><%= n_icon %><%= node.name.gsub(/[.-]/, "_") %></font></b></td>
+                <td align="center" colspan="<%= col_span %>"><%= @graph.net_icon_title(n_icon, node.name.gsub(/[.-]/, "_"), color: border_color) %></td>
               </tr>
         <%- end -%>
               <tr>
@@ -274,9 +334,9 @@ class Graph
         <%-     end -%>
         <%-   end -%>
               </tr>
-        <%- if ['host', 'vhost', 'external'].include?(group) -%>
+        <%- if ['host', 'vhost', 'server', 'external'].include?(group) -%>
               <tr>
-                <td align="center" colspan="<%= col_span %>"><b><font color="<%= border_color %>" point-size="16"><%= n_icon %><%= node.name.gsub(/[.-]/, "_") %></font></b></td>
+                <td align="center" colspan="<%= col_span %>"><%= @graph.net_icon_title(n_icon, node.name.gsub(/[.-]/, "_"), color: border_color) %></td>
               </tr>
         <%- end -%>
             </table> >]
@@ -335,7 +395,7 @@ class Graph
             node[shape=rect, style="rounded,filled", fillcolor="#0f172a", color="#ec4899", penwidth="2.5", fontname="Helvetica, Arial, sans-serif", fontcolor="#f8fafc", margin="0.1"]
             ctlabs_host[tooltip="<%= host_tt %>",label=<
             <table border="0" cellborder="0" cellspacing="6" cellpadding="4">
-              <tr><td align="center"><b><font color="#ec4899" point-size="16">🏢 <%= host_name %></font></b></td></tr>
+              <tr><td align="center"><%= @graph.net_icon_title('hypervisor', host_name, color: '#ec4899') %></td></tr>
               <tr><td port="eth0" bgcolor="#1e293b" align="text"><font color="#cbd5e1" point-size="12"> <%= server_ip %> </font></td></tr>
             </table> >]
           }
@@ -364,29 +424,35 @@ class Graph
               group = node.type
 
               border_color = "#10b981"
-              n_icon = "🎛️ "
+              n_icon = "switch"
 
               if node.remote?
                 is_transit = (node.plane == 'transit') || (node.nics && node.nics.keys.any? { |k| k.start_with?('tun', 'wg') })
                 border_color = is_transit ? "#14b8a6" : "#0ea5e9"
-                n_icon = is_transit ? "🛡️ " : "☁️ "
+                n_icon = is_transit ? "tunnel" : "cloud"
               else
                 case node.type
                   when 'host', 'vhost'
                     border_color = "#38bdf8"
-                    n_icon = "💻 "
+                    n_icon = "host"
+                  when 'server'
+                    border_color = "#60a5fa"
+                    n_icon = "server"
                   when 'router'
                     border_color = "#f59e0b"
-                    n_icon = "🔀 "
+                    n_icon = "router"
+                  when 'firewall'
+                    border_color = "#ef4444"
+                    n_icon = "firewall"
                   when 'tunnel'
                     border_color = "#14b8a6"
-                    n_icon = "🛡️ "
+                    n_icon = "tunnel"
                   when 'gateway'
                     border_color = "#a855f7"
-                    n_icon = "🚪 "
+                    n_icon = "gateway"
                   when 'controller'
                     border_color = "#ef4444"
-                    n_icon = "⚙️ "
+                    n_icon = "controller"
                 end
               end
 
@@ -399,9 +465,9 @@ class Graph
             node[shape=rect, style="rounded,filled", fillcolor="#0f172a", color="<%= border_color %>", penwidth="2.5", fontname="Helvetica, Arial, sans-serif", fontcolor="#f8fafc", margin="0.1"]
             <%= node.name.gsub(/[.-]/, "_") %>[href="<%= node_link %>",target="_blank",tooltip="<%= @graph.build_tooltip(node) %>",label=<
             <table border="0" cellborder="0" cellspacing="6" cellpadding="4">
-        <%- if ![ 'host', 'vhost', 'controller', 'external' ].include?(group) -%>
+        <%- if ![ 'host', 'vhost', 'server', 'controller', 'external' ].include?(group) -%>
               <tr>
-                <td align="center" colspan="<%= col_span %>"><b><font color="<%= border_color %>" point-size="16"><%= n_icon %><%= node.name.gsub(/[.-]/, "_") %></font></b></td>
+                <td align="center" colspan="<%= col_span %>"><%= @graph.net_icon_title(n_icon, node.name.gsub(/[.-]/, "_"), color: border_color) %></td>
               </tr>
         <%- end -%>
               <tr>
@@ -416,9 +482,9 @@ class Graph
         <%-     end -%>
         <%-   end -%>
               </tr>
-        <%- if [ 'host', 'vhost', 'controller', 'external'].include?(group) -%>
+        <%- if [ 'host', 'vhost', 'server', 'controller', 'external'].include?(group) -%>
               <tr>
-                <td align="center" colspan="<%= col_span %>"><b><font color="<%= border_color %>" point-size="16"><%= n_icon %><%= node.name.gsub(/[.-]/, "_") %></font></b></td>
+                <td align="center" colspan="<%= col_span %>"><%= @graph.net_icon_title(n_icon, node.name.gsub(/[.-]/, "_"), color: border_color) %></td>
               </tr>
         <%- end -%>
             </table> >]
@@ -477,7 +543,7 @@ class Graph
             node[shape=rect, style="rounded,filled", fillcolor="#0f172a", color="#ec4899", penwidth="2.5", fontname="Helvetica, Arial, sans-serif", fontcolor="#f8fafc", margin="0.1"]
             ctlabs_host[tooltip="<%= host_tt %>",label=<
             <table border="0" cellborder="0" cellspacing="6" cellpadding="4">
-              <tr><td align="center"><b><font color="#ec4899" point-size="16">🏢 <%= host_name %></font></b></td></tr>
+              <tr><td align="center"><%= @graph.net_icon_title('hypervisor', host_name, color: '#ec4899') %></td></tr>
               <tr><td port="eth0" bgcolor="#1e293b" align="text"><font color="#cbd5e1" point-size="12"> <%= server_ip %> </font></td></tr>
             </table> >]
           }
@@ -509,16 +575,18 @@ class Graph
                 server_ip = Socket::getaddrinfo(Socket.gethostname,"echo",Socket::AF_INET)[0][3] rescue "127.0.0.1"
                 node_link = (node.dnat.nil? || !node.dnat.is_a?(Array)) ? "" : "https://" + server_ip + ":" + node.dnat[0][0].to_s
         -%>
-        <%-     if node.type == 'host' || node.type == 'vhost' -%>
+        <%-     if ['host', 'vhost', 'server', 'firewall'].include?(node.type) -%>
         <%-       host_ip = node.nics['eth1'] || node.nics['tun0'] || node.nics['wg0'] || node.ipv4 -%>
-        <%=       node.name.gsub(/[.-]/, "_") %> [color="#38bdf8", href="<%= node_link %>",target="_blank",tooltip="<%= @graph.build_tooltip(node) %>",label=< <table cellborder="0" border="0" cellspacing="0" cellpadding="4"><tr><td><b><font color="#38bdf8" point-size="16">💻 <%= node.fqdn || node.name %></font></b></td></tr><tr><td><font color="#cbd5e1" point-size="12"><%= host_ip.to_s.strip.empty? ? '&nbsp;' : host_ip %></font></td></tr></table> >]
+        <%-       h_color = node.type == 'firewall' ? '#ef4444' : (node.type == 'server' ? '#60a5fa' : '#38bdf8') -%>
+        <%-       h_icon  = node.type == 'firewall' ? 'firewall' : (node.type == 'server' ? 'server' : 'host') -%>
+        <%=       node.name.gsub(/[.-]/, "_") %> [color="<%= h_color %>", href="<%= node_link %>",target="_blank",tooltip="<%= @graph.build_tooltip(node) %>",label=< <table cellborder="0" border="0" cellspacing="0" cellpadding="4"><tr><td><%= @graph.net_icon_title(h_icon, node.fqdn || node.name, color: h_color) %></td></tr><tr><td><font color="#cbd5e1" point-size="12"><%= host_ip.to_s.strip.empty? ? '&nbsp;' : host_ip %></font></td></tr></table> >]
         <%-     elsif node.remote? -%>
         <%-       is_transit = (node.plane == 'transit') || (node.nics && node.nics.keys.any? { |k| k.start_with?('tun', 'wg') }) -%>
         <%-       n_color = is_transit ? '#14b8a6' : '#0ea5e9' -%>
-        <%-       n_icon  = is_transit ? '🛡️' : '☁️' -%>
+        <%-       n_icon  = is_transit ? 'tunnel' : 'cloud' -%>
         <%-       data_ip = node.nics.is_a?(Hash) ? (node.nics['tun0'] || node.nics['wg0'] || node.nics['eth1']) : nil -%>
         <%-       data_ip_str = data_ip.to_s.strip.empty? ? '&nbsp;' : data_ip.to_s.split('/').first -%>
-        <%=       node.name.gsub(/[.-]/, "_") %> [color="<%= n_color %>", href="<%= node_link %>",target="_blank",tooltip="<%= @graph.build_tooltip(node) %>",label=< <table cellborder="0" border="0" cellspacing="0" cellpadding="4"><tr><td><b><font color="<%= n_color %>" point-size="16"><%= n_icon %> <%= node.fqdn || node.name %></font></b></td></tr><tr><td><font color="#cbd5e1" point-size="12"><%= data_ip_str %></font></td></tr></table> >]
+        <%=       node.name.gsub(/[.-]/, "_") %> [color="<%= n_color %>", href="<%= node_link %>",target="_blank",tooltip="<%= @graph.build_tooltip(node) %>",label=< <table cellborder="0" border="0" cellspacing="0" cellpadding="4"><tr><td><%= @graph.net_icon_title(n_icon, node.fqdn || node.name, color: n_color) %></td></tr><tr><td><font color="#cbd5e1" point-size="12"><%= data_ip_str %></font></td></tr></table> >]
         <%-     end -%>
         <%-   end -%>
         <%- end -%>
@@ -531,7 +599,7 @@ class Graph
                 end
         -%>
         <%-     if node.type == 'router' && !node.remote? -%>
-        <%=       node.name.gsub(/[.-]/, "_") %> [color="#f59e0b", tooltip="<%= @graph.build_tooltip(node) %>", label=< <table cellborder="0" border="0" cellspacing="0" cellpadding="4"><tr><td><b><font color="#f59e0b" point-size="16">🔀 <%= node.name %></font></b></td></tr></table> >]
+        <%=       node.name.gsub(/[.-]/, "_") %> [color="#f59e0b", tooltip="<%= @graph.build_tooltip(node) %>", label=< <table cellborder="0" border="0" cellspacing="0" cellpadding="4"><tr><td><%= @graph.net_icon_title('router', node.name, color: '#f59e0b') %></td></tr></table> >]
         <%-     end -%>
         <%-   end -%>
         <%- end -%>
@@ -545,7 +613,7 @@ class Graph
                 end
         -%>
         <%-     if node.type == 'switch' && node.snat.nil? -%>
-        <%=       node.name.gsub(/[.-]/, "_") %> [color="#10b981", tooltip="<%= @graph.build_tooltip(node) %>", label=<<b><font point-size="16">🎛️ <%= node.name %></font></b>>]
+        <%=       node.name.gsub(/[.-]/, "_") %> [color="#10b981", tooltip="<%= @graph.build_tooltip(node) %>", label=< <%= @graph.net_icon_title('switch', node.name, color: '#10b981') %> >]
         <%-     end -%>
         <%-   end -%>
         <%- end -%>
@@ -558,9 +626,9 @@ class Graph
         -%>
         <%-   if node.type == 'gateway' && !node.remote? -%>
         <%-     if !node.dnat.nil? -%>
-                <%= node.name.gsub(/[.-]/, "_") %> [color="#a855f7", tooltip="<%= @graph.build_tooltip(node) %>", label=<<b><font point-size="16">🚪 <%= node.name %></font></b>>]
+                <%= node.name.gsub(/[.-]/, "_") %> [color="#a855f7", tooltip="<%= @graph.build_tooltip(node) %>", label=< <%= @graph.net_icon_title('gateway', node.name, color: '#a855f7') %> >]
         <%-     elsif ['openvpn', 'wireguard', 'ipsec'].include?(node.provider.to_s.downcase) -%>
-                <%= node.name.gsub(/[.-]/, "_") %> [color="#14b8a6", tooltip="<%= @graph.build_tooltip(node) %>", label=<<b><font point-size="16">🛡️ <%= node.name %></font></b>>]
+                <%= node.name.gsub(/[.-]/, "_") %> [color="#14b8a6", tooltip="<%= @graph.build_tooltip(node) %>", label=< <%= @graph.net_icon_title('tunnel', node.name, color: '#14b8a6') %> >]
         <%-     end -%>
         <%-   end -%>
         <%- end -%>
@@ -609,7 +677,7 @@ class Graph
             host_name = (@cfg&.dig('topology', 0, 'hv') rescue nil) || 'CTLABS_HOST'
             host_tt = "CTLABS_HOST  [ Hypervisor ]&#10;━━━━━━━━━━━━━━━━━━━━━━━━&#10;ℹ️ Host VM: " + host_name + "&#10;━━━━━━━━━━━━━━━━━━━━━━━━&#10;🌐 IPv4: " + server_ip
         -%>
-        ctlabs_host [color="#ec4899", tooltip="<%= host_tt %>", label=< <table cellborder="0" border="0" cellspacing="0" cellpadding="4"><tr><td><b><font color="#ec4899" point-size="16">🏢 <%= host_name %></font></b></td></tr><tr><td><font color="#cbd5e1" point-size="12"><%= server_ip %></font></td></tr></table> >]
+        ctlabs_host [color="#ec4899", tooltip="<%= host_tt %>", label=< <table cellborder="0" border="0" cellspacing="0" cellpadding="4"><tr><td><%= @graph.net_icon_title('hypervisor', host_name, color: '#ec4899') %></td></tr><tr><td><font color="#cbd5e1" point-size="12"><%= server_ip %></font></td></tr></table> >]
         <%= @graph.render_remote_cloud_edges(target_node: dnat_target_node, include_ports: false, plane: :data) %>
 
           fontsize  = "20"
@@ -630,20 +698,26 @@ class Graph
         <%- @cfg['topology'].each do |vm| -%>
         <%-   nodes = init_nodes(vm['hv']) -%>
         <%-   nodes.each do |node| -%>
-        <%-     if ['host', 'vhost', 'controller'].include?(node.type) || node.remote?
+        <%-     if ['host', 'vhost', 'server', 'firewall', 'controller'].include?(node.type) || node.remote?
                   server_ip = Socket::getaddrinfo(Socket.gethostname,"echo",Socket::AF_INET)[0][3] rescue "127.0.0.1"
                   node_link = (node.dnat.nil? || !node.dnat.is_a?(Array)) ? "" : "https://" + server_ip + ":" + node.dnat[0][0].to_s
 
                   if node.type == 'controller'
                     node_color = '#ef4444'
-                    n_icon = '⚙️ '
+                    n_icon = 'controller'
+                  elsif node.type == 'firewall'
+                    node_color = '#ef4444'
+                    n_icon = 'firewall'
+                  elsif node.type == 'server'
+                    node_color = '#60a5fa'
+                    n_icon = 'server'
                   elsif node.remote?
                     is_transit = (node.plane == 'transit') || (node.nics && node.nics.keys.any? { |k| k.start_with?('tun', 'wg') })
                     node_color = is_transit ? '#14b8a6' : '#0ea5e9'
-                    n_icon = is_transit ? '🛡️ ' : '☁️ '
+                    n_icon = is_transit ? 'tunnel' : 'cloud'
                   else
                     node_color = '#38bdf8'
-                    n_icon = '💻 '
+                    n_icon = 'host'
                   end
 
                   # Use eth0 explicitly for Mgmt Topo; fall back to mgmt tunnel / cloud subnet / gw for remote nodes
@@ -655,7 +729,7 @@ class Graph
                               end
                             end || node.gw
         -%>
-        <%=       node.name.gsub(/[.-]/, "_") %> [color="<%= node_color %>", href="<%= node_link %>",target="_blank",tooltip="<%= @graph.build_tooltip(node) %>",label=< <table cellborder="0" border="0" cellspacing="0" cellpadding="4"><tr><td><b><font color="<%= node_color %>" point-size="16"><%= n_icon %><%= node.fqdn || node.name %></font></b></td></tr><tr><td><font color="#cbd5e1" point-size="12"><%= mgmt_ip.to_s.empty? ? '&nbsp;' : mgmt_ip %></font></td></tr></table> >]
+        <%=       node.name.gsub(/[.-]/, "_") %> [color="<%= node_color %>", href="<%= node_link %>",target="_blank",tooltip="<%= @graph.build_tooltip(node) %>",label=< <table cellborder="0" border="0" cellspacing="0" cellpadding="4"><tr><td><%= @graph.net_icon_title(n_icon, node.fqdn || node.name, color: node_color) %></td></tr><tr><td><font color="#cbd5e1" point-size="12"><%= mgmt_ip.to_s.empty? ? '&nbsp;' : mgmt_ip %></font></td></tr></table> >]
         <%-     end -%>
         <%-   end -%>
         <%- end -%>
@@ -664,7 +738,7 @@ class Graph
         <%-   nodes = init_nodes(vm['hv']) -%>
         <%-   nodes.each do |node| -%>
         <%-     if node.type == 'router' && !node.remote? -%>
-        <%=       node.name.gsub(/[.-]/, "_") %> [color="#f59e0b", tooltip="<%= @graph.build_tooltip(node) %>", label=< <table cellborder="0" border="0" cellspacing="0" cellpadding="4"><tr><td><b><font color="#f59e0b" point-size="16">🔀 <%= node.name %></font></b></td></tr></table> >]
+        <%=       node.name.gsub(/[.-]/, "_") %> [color="#f59e0b", tooltip="<%= @graph.build_tooltip(node) %>", label=< <table cellborder="0" border="0" cellspacing="0" cellpadding="4"><tr><td><%= @graph.net_icon_title('router', node.name, color: '#f59e0b') %></td></tr></table> >]
         <%-     end -%>
         <%-   end -%>
         <%- end -%>
@@ -675,7 +749,7 @@ class Graph
               nodes.each do |node|
         -%>
         <%-     if node.type == 'switch' && node.snat.nil? -%>
-        <%=       node.name.gsub(/[.-]/, "_") %> [color="#10b981", tooltip="<%= @graph.build_tooltip(node) %>", label=<<b><font point-size="16">🎛️ <%= node.name %></font></b>>]
+        <%=       node.name.gsub(/[.-]/, "_") %> [color="#10b981", tooltip="<%= @graph.build_tooltip(node) %>", label=< <%= @graph.net_icon_title('switch', node.name, color: '#10b981') %> >]
         <%-     end -%>
         <%-   end -%>
         <%- end -%>
@@ -685,9 +759,9 @@ class Graph
         -%>
         <%-   if node.type == 'gateway' && !node.remote? -%>
         <%-     if !node.dnat.nil? -%>
-                <%= node.name.gsub(/[.-]/, "_") %> [color="#a855f7", tooltip="<%= @graph.build_tooltip(node) %>", label=<<b><font point-size="16">🚪 <%= node.name %></font></b>>]
+                <%= node.name.gsub(/[.-]/, "_") %> [color="#a855f7", tooltip="<%= @graph.build_tooltip(node) %>", label=< <%= @graph.net_icon_title('gateway', node.name, color: '#a855f7') %> >]
         <%-     elsif ['openvpn', 'wireguard', 'ipsec'].include?(node.provider.to_s.downcase) -%>
-                <%= node.name.gsub(/[.-]/, "_") %> [color="#14b8a6", tooltip="<%= @graph.build_tooltip(node) %>", label=<<b><font point-size="16">🛡️ <%= node.name %></font></b>>]
+                <%= node.name.gsub(/[.-]/, "_") %> [color="#14b8a6", tooltip="<%= @graph.build_tooltip(node) %>", label=< <%= @graph.net_icon_title('tunnel', node.name, color: '#14b8a6') %> >]
         <%-     end -%>
         <%-   end -%>
         <%- end -%>
@@ -737,7 +811,7 @@ class Graph
             host_name = (@cfg&.dig('topology', 0, 'hv') rescue nil) || 'CTLABS_HOST'
             host_tt = "CTLABS_HOST  [ Hypervisor ]&#10;━━━━━━━━━━━━━━━━━━━━━━━━&#10;ℹ️ Host VM: " + host_name + "&#10;━━━━━━━━━━━━━━━━━━━━━━━━&#10;🌐 IPv4: " + server_ip
         -%>
-        ctlabs_host [color="#ec4899", tooltip="<%= host_tt %>", label=< <table cellborder="0" border="0" cellspacing="0" cellpadding="4"><tr><td><b><font color="#ec4899" point-size="16">🏢 <%= host_name %></font></b></td></tr><tr><td><font color="#cbd5e1" point-size="12"><%= server_ip %></font></td></tr></table> >]
+        ctlabs_host [color="#ec4899", tooltip="<%= host_tt %>", label=< <table cellborder="0" border="0" cellspacing="0" cellpadding="4"><tr><td><%= @graph.net_icon_title('hypervisor', host_name, color: '#ec4899') %></td></tr><tr><td><font color="#cbd5e1" point-size="12"><%= server_ip %></font></td></tr></table> >]
         <%= @graph.render_remote_cloud_edges(target_node: dnat_target_node, include_ports: false, plane: :mgmt) %>
 
           fontsize  = "20"
@@ -909,14 +983,19 @@ host-record=<%= node.name %>.mgmt.<%= @domain %>,<%= ip.to_s.split('/')[0] %>
     @log.write "#{__method__}(): data=#{data},name=#{name}", "debug"
 
     to_dot(data, name)
-    %x( dot -Tpng #{@dotfile} -o #{@pubdir}/#{name}.png )
+    dot_abs = File.expand_path(@dotfile)
+    png_abs = File.expand_path("#{@pubdir}/#{name}.png")
+    Open3.capture3('dot', '-Tpng', dot_abs, '-o', png_abs, chdir: ASSETS_DIR)
   end
 
   def to_svg(data, name)
     @log.write "#{__method__}(): data=#{data},name=#{name}", "debug"
 
     to_dot(data, name)
-    %x( dot -Tsvg #{@dotfile} -o #{@pubdir}/#{name}.svg )
+    dot_abs = File.expand_path(@dotfile)
+    svg_abs = File.expand_path("#{@pubdir}/#{name}.svg")
+    Open3.capture3('dot', '-Tsvg', dot_abs, '-o', svg_abs, chdir: ASSETS_DIR)
+    inline_svg_net_icons(svg_abs)
   end
 
   # See to_data_ini for the `shared` basename contract.
