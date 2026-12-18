@@ -204,8 +204,10 @@ clone_repo() {
   if [ ! -d "/srv/ctlabs-server/public" ]; then
     ${MKDIR} -vp /srv/ctlabs-server/public/ > /dev/null 2>&1
   fi
-  ${LN} -svf "${HOME}/ctlabs/ctlabs/js/"  /srv/ctlabs-server/public/js > /dev/null 2>&1
-  ${LN} -svf "${HOME}/ctlabs/ctlabs/css/" /srv/ctlabs-server/public/css > /dev/null 2>&1
+  ${LN} -svfn "${HOME}/ctlabs/ctlabs/js/"               /srv/ctlabs-server/public/js        > /dev/null 2>&1
+  ${LN} -svfn "${HOME}/ctlabs/ctlabs/css/"              /srv/ctlabs-server/public/css       > /dev/null 2>&1
+  ${LN} -svfn "${HOME}/ctlabs/ctlabs/assets/net-icons/" /srv/ctlabs-server/public/net-icons > /dev/null 2>&1
+  ${LN} -svfn "${HOME}/ctlabs/ctlabs/assets/gv-icons/"  /srv/ctlabs-server/public/gv-icons  > /dev/null 2>&1
   
   # Update the service file dynamically
   ${SED} -i "s|WorkingDirectory=.*|WorkingDirectory=${HOME}/ctlabs/ctlabs|" ctlabs/ctlabs/ctlabs-server.service
