@@ -393,3 +393,7 @@ profiles:
   argoapps:
     role : ctlabs_argoapps
     hosts: [k3s1,rke21,k8s1]
+
+  ccattler:
+    role : ctlabs_ccattler
+    hosts: [h3]

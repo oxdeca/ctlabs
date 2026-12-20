@@ -1,0 +1,120 @@
+---
+
+# -----------------------------------------------------------------------------
+# File        : ctlabs/labs/cca/cca01.yml
+# Description : Single Node CCattler
+# -----------------------------------------------------------------------------
+
+name: cca01
+desc: CCattler Lab
+
+topology:
+- hv: cca01-vm1
+  provider: local
+  dns: [192.168.10.11, 192.168.20.11, 8.8.8.8]
+  planes:
+    mgmt:
+      vrfid : 99
+      dns   : [1.1.1.1, 8.8.8.8]
+      net   : 192.168.99.0/24
+      gw    : 192.168.99.1
+      nodes:
+        ansible:
+          type: controller
+          gw  : 192.168.99.1
+          nics:
+            eth0: 192.168.99.5/24
+          play:
+            book: ctlabs.yml
+            tags: [up, setup, base, ca, vault, frr, bind, ccattler]
+            inv: cca01.ini
+            setup:
+              ccattler:
+                hosts: [h3]
+                proxy:
+                  enabled : true
+                  port    : 80
+                  tls_port: 443
+          dnat:
+          - [9988, 8200]
+        sw0:
+          profile: ovs
+          type: switch
+          ipv4: 192.168.99.10/24
+          gw  : 192.168.99.1
+        ro0:
+          profile: frr
+          type: router
+          gw  : 192.168.15.1
+          nics:
+            eth0: 192.168.99.1/24
+            eth1: 192.168.15.2/29
+    edge:
+      nodes:
+        natgw:
+          type: gateway
+          ipv4: 192.168.15.1/29
+          snat: true
+          dnat:
+            data: ro1:eth1
+            mgmt: ro0:eth1
+
+    transit:
+      nodes:
+        ro1:
+          profile: frr
+          type: router
+          gw  : 192.168.15.1
+          nics:
+            eth1: 192.168.15.3/29
+            eth2: 192.168.10.1/24
+            eth3: 192.168.20.1/24
+
+    data:
+      nodes:
+        sw1:
+          profile: ovs
+          type: switch
+        sw2:
+          profile: ovs
+          type: switch
+        ns1:
+          type: host
+          gw  : 192.168.10.1
+          nics:
+            eth1: 192.168.10.11/24
+        ns2:
+          type: host
+          gw  : 192.168.20.1
+          nics:
+            eth1: 192.168.20.11/24
+        h1:
+          profile: kali
+          type: host
+          gw  : 192.168.10.1
+          nics:
+            eth1: 192.168.10.12/24
+        h2:
+          profile: kali
+          type: host
+          gw  : 192.168.20.1
+          nics:
+            eth1: 192.168.20.12/24
+          provider: local
+        h3:
+          profile: qemu/d12
+          type: host
+          gw  : 192.168.10.1
+          nics:
+            eth1: 192.168.10.17/24
+
+  links:
+  - [ "ro0:eth1", "natgw:eth1" ]
+  - [ "ro1:eth1", "natgw:eth2" ]
+  - [ "ro1:eth2", "sw1:eth1" ]
+  - [ "ro1:eth3", "sw2:eth1" ]
+  - [ "sw1:eth2", "ns1:eth1" ]
+  - [ "sw1:eth3", "h1:eth1" ]
+  - [ "sw1:eth4", "h3:eth1" ]
+  - [ "sw2:eth2", "ns2:eth1" ]
+  - [ "sw2:eth3", "h2:eth1" ]

@@ -1,4 +1,5 @@
 ---
+
 # -----------------------------------------------------------------------------
 # File        : ctlabs/labs/cloud/cloud02.yml
 # Description : GCP subnet as a lab LAN, over a configurable VPN tunnel.
