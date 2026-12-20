@@ -27,7 +27,7 @@ class Graph
     escaped_text = ERB::Util.html_escape(text.to_s)
     icon_ref = net_icon_path(kind)
     if icon_ref
-      %(<table border="0" cellborder="0" cellspacing="3" cellpadding="0"><tr><td align="center" valign="middle"><img src="#{icon_ref}"/></td><td align="left" valign="middle"><b><font color="#{color}" point-size="#{point_size}">#{escaped_text}</font></b></td></tr></table>)
+      %(<table border="0" cellborder="0" cellspacing="3" cellpadding="0"><tr><td align="right" valign="middle"><img src="#{icon_ref}"/></td><td align="left" valign="middle"><b><font color="#{color}" point-size="#{point_size}">#{escaped_text}</font></b></td></tr></table>)
     else
       %(<b><font color="#{color}" point-size="#{point_size}">#{escaped_text}</font></b>)
     end
