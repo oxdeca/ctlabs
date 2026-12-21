@@ -11,6 +11,14 @@
   const cfg = window.WalkthroughConfig || {};
   const activeWalkthrough = cfg.activeWalkthrough || '';
   const preferredRecording = cfg.preferredRecording || '';
+  let activeDocType = cfg.docType || 'walkthrough';
+  let activeDocProfile = cfg.docTypeProfile || {
+    singular: 'Step',
+    plural: 'Steps',
+    numbered: true,
+    primary_add: 'menu',
+    autoplay: true
+  };
   window.activeWalkthrough = activeWalkthrough;
   try {
     localStorage.setItem('ctlabs_active_walkthrough', activeWalkthrough);
@@ -1910,8 +1918,17 @@
 
   const docTypeSelect = document.getElementById('doc-type-select');
   if (docTypeSelect) {
+    let prevDocType = docTypeSelect.value || activeDocType;
     docTypeSelect.addEventListener('change', async () => {
-      const nextType = docTypeSelect.value;
+      let nextType = docTypeSelect.value;
+      if (nextType === '__custom__') {
+        const entered = window.prompt('Enter custom notebook type (e.g. cheatsheet, lab-guide):', '');
+        if (!entered || !entered.trim()) {
+          docTypeSelect.value = prevDocType;
+          return;
+        }
+        nextType = entered.trim();
+      }
       try {
         const res = await fetch(`/walkthroughs/${encodeURIComponent(activeWalkthrough)}/doc_type`, {
           method: 'POST',
@@ -1921,20 +1938,55 @@
         });
         const data = await res.json();
         if (data && data.ok) {
+          activeDocType = data.doc_type || nextType;
+          prevDocType = activeDocType;
+          let existingOpt = Array.from(docTypeSelect.options).find(o => o.value === activeDocType);
+          if (!existingOpt) {
+            existingOpt = document.createElement('option');
+            existingOpt.value = activeDocType;
+            existingOpt.textContent = data.label || activeDocType;
+            const customOpt = Array.from(docTypeSelect.options).find(o => o.value === '__custom__');
+            docTypeSelect.insertBefore(existingOpt, customOpt || null);
+          } else {
+            existingOpt.textContent = data.label || existingOpt.textContent;
+          }
+          docTypeSelect.value = activeDocType;
+
           const badge = document.getElementById('notebook-type-badge');
-          if (badge) badge.textContent = data.label || nextType;
+          if (badge) badge.textContent = data.label || activeDocType;
           const wkSelect = document.getElementById('walkthrough-select');
           if (wkSelect && wkSelect.selectedIndex >= 0) {
             const opt = wkSelect.options[wkSelect.selectedIndex];
             if (opt) {
-              opt.text = opt.text.replace(/^\[[^\]]+\]\s*/, `[${data.label || nextType}] `);
+              opt.text = opt.text.replace(/^\[[^\]]+\]\s*/, `[${data.label || activeDocType}] `);
             }
           }
+          if (data.profile) {
+            activeDocProfile = data.profile;
+            applyDocTypeProfile(activeDocProfile);
+          }
+        } else {
+          docTypeSelect.value = prevDocType;
         }
       } catch (err) {
+        docTypeSelect.value = prevDocType;
         console.error('Failed to update doc_type:', err);
       }
     });
+  }
+
+  const newSetDocTypeSelect = document.getElementById('new-set-doc-type');
+  const newSetDocTypeCustom = document.getElementById('new-set-doc-type-custom');
+  if (newSetDocTypeSelect && newSetDocTypeCustom) {
+    const syncCustomInput = () => {
+      const isCustom = newSetDocTypeSelect.value === '__custom__';
+      newSetDocTypeCustom.style.display = isCustom ? 'block' : 'none';
+      if (isCustom) {
+        newSetDocTypeCustom.focus();
+      }
+    };
+    newSetDocTypeSelect.addEventListener('change', syncCustomInput);
+    syncCustomInput();
   }
 
   if (stepContextDeleteStep) {
@@ -4385,7 +4437,8 @@ if (metaForm) {
       player = null;
     }
     demoDiv.innerHTML = '';
-    const fullTitleText = (step ? '#' + step + ': ' : '') + (title || label);
+    const useNumbering = activeDocProfile.numbered !== false;
+    const fullTitleText = (useNumbering && step ? '#' + step + ': ' : '') + (title || label);
     titleEl.querySelector('span').textContent = fullTitleText;
     titleEl.title = fullTitleText;
     actionsEl.style.display = 'flex';
@@ -5113,17 +5166,72 @@ if (metaForm) {
     });
   }
 
+  function applyDocTypeProfile(profile) {
+    const p = profile || activeDocProfile || {};
+    const singular = p.singular || 'Step';
+    const plural = p.plural || 'Steps';
+    const numbered = p.numbered !== false;
+
+    const sidebarTitle = document.getElementById('sidebar-items-title');
+    if (sidebarTitle) sidebarTitle.textContent = plural;
+
+    const addItemLabel = document.getElementById('add-item-btn-label');
+    if (addItemLabel) addItemLabel.textContent = ` Add ${singular}`;
+
+    if (recordDropdownBtn) {
+      recordDropdownBtn.title = `Add ${singular.toLowerCase()} (Terminal Cast, Screen Video, Note)`;
+    }
+
+    document.querySelectorAll('.folder-add-item-header').forEach(el => {
+      el.textContent = `Add ${singular} in Folder`;
+    });
+
+    if (recsList) {
+      recsList.querySelectorAll('.step-num').forEach(el => {
+        el.style.display = numbered ? '' : 'none';
+      });
+    }
+
+    const menu = document.getElementById('record-dropdown-menu');
+    const noteForm = document.getElementById('new-note-form');
+    const screenBtn = document.getElementById('record-screen-btn');
+    if (menu && noteForm) {
+      if (p.primary_add === 'markdown') {
+        menu.insertBefore(noteForm, menu.firstChild);
+      } else if (screenBtn && screenBtn.nextSibling !== noteForm) {
+        menu.insertBefore(noteForm, screenBtn.nextSibling);
+      }
+    }
+
+    if (activeId) {
+      const activeBtn = document.querySelector(`.rec-item[data-id="${CSS.escape(activeId)}"]`);
+      if (activeBtn && titleEl && titleEl.querySelector('span')) {
+        const activeStep = activeBtn.getAttribute('data-step');
+        const activeTitle = activeBtn.getAttribute('data-title');
+        const activeNode = activeBtn.querySelectorAll('div')[0] ? activeBtn.querySelectorAll('div')[0].textContent.trim() : '';
+        const fullTitleText = (numbered && activeStep ? '#' + activeStep + ': ' : '') + (activeTitle || activeNode);
+        titleEl.querySelector('span').textContent = fullTitleText;
+        titleEl.title = fullTitleText;
+      }
+    }
+
+    updateStepNav();
+  }
+
   function updateStepNav() {
     if (!stepPrevBtn || !stepNextBtn || !stepNavCounter) return;
     const stepButtons = getStepButtons();
     const totalSteps = stepButtons.length;
+    const singular = activeDocProfile.singular || 'Step';
+    const pluralLower = (activeDocProfile.plural || 'Steps').toLowerCase();
+    const numbered = activeDocProfile.numbered !== false;
 
     if (totalSteps === 0) {
-      stepNavCounter.textContent = 'No steps';
+      stepNavCounter.textContent = `No ${pluralLower}`;
       stepPrevBtn.disabled = true;
       stepNextBtn.disabled = true;
-      stepPrevBtn.title = 'No steps in this set';
-      stepNextBtn.title = 'No steps in this set';
+      stepPrevBtn.title = `No ${pluralLower} in this set`;
+      stepNextBtn.title = `No ${pluralLower} in this set`;
       return;
     }
 
@@ -5132,24 +5240,30 @@ if (metaForm) {
     if (currentIndex === -1) {
       stepNavCounter.textContent = `-- / ${totalSteps}`;
       stepPrevBtn.disabled = true;
-      stepPrevBtn.title = 'No step selected';
+      stepPrevBtn.title = `No ${singular.toLowerCase()} selected`;
       stepNextBtn.disabled = false;
-      stepNextBtn.title = 'Start with Step 1 (Alt+Right)';
+      stepNextBtn.title = numbered ? `Start with ${singular} 1 (Alt+Right)` : `Start with first ${singular.toLowerCase()} (Alt+Right)`;
     } else {
-      stepNavCounter.textContent = `Step ${currentIndex + 1} of ${totalSteps}`;
+      stepNavCounter.textContent = numbered
+        ? `${singular} ${currentIndex + 1} of ${totalSteps}`
+        : `${currentIndex + 1} / ${totalSteps}`;
       stepPrevBtn.disabled = (currentIndex === 0);
       stepNextBtn.disabled = (currentIndex === totalSteps - 1);
 
       if (currentIndex > 0) {
-        stepPrevBtn.title = `Previous: Step ${currentIndex} (Alt+Left, PageUp)`;
+        stepPrevBtn.title = numbered
+          ? `Previous: ${singular} ${currentIndex} (Alt+Left, PageUp)`
+          : `Previous ${singular.toLowerCase()} (Alt+Left, PageUp)`;
       } else {
-        stepPrevBtn.title = 'First step reached';
+        stepPrevBtn.title = `First ${singular.toLowerCase()} reached`;
       }
 
       if (currentIndex < totalSteps - 1) {
-        stepNextBtn.title = `Next: Step ${currentIndex + 2} (Alt+Right, PageDown)`;
+        stepNextBtn.title = numbered
+          ? `Next: ${singular} ${currentIndex + 2} (Alt+Right, PageDown)`
+          : `Next ${singular.toLowerCase()} (Alt+Right, PageDown)`;
       } else {
-        stepNextBtn.title = 'Last step reached';
+        stepNextBtn.title = `Last ${singular.toLowerCase()} reached`;
       }
     }
   }
@@ -5167,7 +5281,8 @@ if (metaForm) {
       : (currentIndex + delta);
     if (targetIndex < 0 || targetIndex >= stepButtons.length) return;
     const targetBtn = stepButtons[targetIndex];
-    selectRecording(targetBtn, autoPlay);
+    const effectiveAutoPlay = autoPlay && activeDocProfile.autoplay !== false;
+    selectRecording(targetBtn, effectiveAutoPlay);
     if (focusTarget) targetBtn.focus({ preventScroll: true });
     targetBtn.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
@@ -5886,7 +6001,8 @@ if (metaForm) {
         const activeStep = activeBtn.getAttribute('data-step');
         const activeTitle = activeBtn.getAttribute('data-title');
         const activeNode = activeBtn.querySelectorAll('div')[0] ? activeBtn.querySelectorAll('div')[0].textContent.trim() : '';
-        titleEl.querySelector('span').textContent = (activeStep ? '#' + activeStep + ': ' : '') + (activeTitle || activeNode);
+        const useNumbering = activeDocProfile.numbered !== false;
+        titleEl.querySelector('span').textContent = (useNumbering && activeStep ? '#' + activeStep + ': ' : '') + (activeTitle || activeNode);
       }
     }
 
@@ -6796,7 +6912,8 @@ if (metaForm) {
     });
   }
 
-  // Initialize tag filter bar on load
+  // Apply workflow profile for current notebook doc_type and initialize tag filter bar
+  applyDocTypeProfile(activeDocProfile);
   renderFilterTagBar();
 
   // Auto-open Graphviz Editor if requested via URL query (?graphviz=<diagram_base>)

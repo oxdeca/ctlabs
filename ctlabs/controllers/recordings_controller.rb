@@ -1617,6 +1617,9 @@ class RecordingsController < BaseController
     name = params[:name].to_s.strip
     name = "New Notebook" if name.empty?
     doc_type = params[:doc_type].to_s.strip
+    custom_doc_type = params[:doc_type_custom].to_s.strip
+    doc_type = custom_doc_type if doc_type == '__custom__' && !custom_doc_type.empty?
+    doc_type = '' if doc_type == '__custom__'
     slug = RecordingService.create_walkthrough(name, doc_type: doc_type.empty? ? nil : doc_type)
     redirect "/demo?walkthrough=#{slug}"
   end
@@ -1626,7 +1629,13 @@ class RecordingsController < BaseController
     data = json_or_form_params
     doc_type = data['doc_type'].to_s.strip
     slug, norm = RecordingService.set_walkthrough_doc_type(params[:slug].to_s, doc_type)
-    { ok: true, slug: slug, doc_type: norm, label: RecordingService.doc_type_label(norm) }.to_json
+    {
+      ok: true,
+      slug: slug,
+      doc_type: norm,
+      label: RecordingService.doc_type_label(norm),
+      profile: RecordingService.doc_type_profile(norm)
+    }.to_json
   rescue StandardError => e
     status 500
     { ok: false, error: e.message }.to_json

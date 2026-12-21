@@ -222,6 +222,7 @@ class MainController < BaseController
     session[:walkthrough] = @active_walkthrough
     @walkthrough_name = RecordingService.walkthrough_name(@active_walkthrough)
     @doc_type = RecordingService.normalize_doc_type((@walkthroughs[@active_walkthrough] || {})['doc_type'])
+    @doc_type_profile = RecordingService.doc_type_profile(@doc_type)
     @recordings = RecordingService.list_for_walkthrough(@active_walkthrough)
     @other_recordings = RecordingService.list_unintegrated_for_walkthrough(@active_walkthrough)
     selected = params[:recording].to_s

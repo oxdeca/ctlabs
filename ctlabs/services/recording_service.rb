@@ -33,14 +33,68 @@ class RecordingService
   FC_EXT          = '.fc.json'
   VIDEO_EXTS      = ['.webm', '.mp4'].freeze
   VIDEO_EXT       = '.webm'
-  DOC_TYPES       = %w[walkthrough runbook writeup notes product-documentation].freeze
+  DOC_TYPES        = %w[walkthrough runbook writeup notes product-documentation study].freeze
   DEFAULT_DOC_TYPE = 'walkthrough'
-  DOC_TYPE_LABELS = {
+  DOC_TYPE_LABELS  = {
     'walkthrough'           => 'Walkthrough',
     'runbook'               => 'Runbook',
     'writeup'               => 'Writeup',
     'notes'                 => 'Notes',
-    'product-documentation' => 'Product'
+    'product-documentation' => 'Product',
+    'study'                 => 'Study'
+  }.freeze
+
+  DEFAULT_DOC_TYPE_PROFILE = {
+    'singular'    => 'Entry',
+    'plural'      => 'Entries',
+    'numbered'    => false,
+    'primary_add' => 'menu',
+    'autoplay'    => false
+  }.freeze
+
+  DOC_TYPE_PROFILES = {
+    'walkthrough' => {
+      'singular'    => 'Step',
+      'plural'      => 'Steps',
+      'numbered'    => true,
+      'primary_add' => 'menu',
+      'autoplay'    => true
+    },
+    'runbook' => {
+      'singular'    => 'Step',
+      'plural'      => 'Steps',
+      'numbered'    => true,
+      'primary_add' => 'menu',
+      'autoplay'    => true
+    },
+    'study' => {
+      'singular'    => 'Topic',
+      'plural'      => 'Topics',
+      'numbered'    => false,
+      'primary_add' => 'menu',
+      'autoplay'    => false
+    },
+    'notes' => {
+      'singular'    => 'Note',
+      'plural'      => 'Notes',
+      'numbered'    => false,
+      'primary_add' => 'markdown',
+      'autoplay'    => false
+    },
+    'writeup' => {
+      'singular'    => 'Section',
+      'plural'      => 'Sections',
+      'numbered'    => false,
+      'primary_add' => 'markdown',
+      'autoplay'    => false
+    },
+    'product-documentation' => {
+      'singular'    => 'Page',
+      'plural'      => 'Pages',
+      'numbered'    => false,
+      'primary_add' => 'markdown',
+      'autoplay'    => false
+    }
   }.freeze
   IMAGE_EXTS      = ['.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.jxl'].freeze
   DIAGRAM_EXTS    = ['.svg', '.png'].freeze
@@ -988,12 +1042,19 @@ class RecordingService
   end
 
   def self.normalize_doc_type(val)
-    s = val.to_s.strip.downcase.tr(' _', '-')
-    DOC_TYPES.include?(s) ? s : DEFAULT_DOC_TYPE
+    s = val.to_s.strip.downcase.gsub(/[^a-z0-9]+/, '-').gsub(/\A-+|-+\z/, '')
+    return DEFAULT_DOC_TYPE if s.empty?
+    s[0, 48]
   end
 
   def self.doc_type_label(val)
-    DOC_TYPE_LABELS[normalize_doc_type(val)] || 'Walkthrough'
+    norm = normalize_doc_type(val)
+    DOC_TYPE_LABELS[norm] || norm.split('-').map(&:capitalize).join(' ')
+  end
+
+  def self.doc_type_profile(val)
+    norm = normalize_doc_type(val)
+    (DOC_TYPE_PROFILES[norm] || DEFAULT_DOC_TYPE_PROFILE).dup
   end
 
   def self.new_folder_id(label_or_title = 'folder', walkthrough: nil)
@@ -4219,10 +4280,14 @@ class RecordingService
     set_title = bundle[:name].to_s.strip
     set_title = bundle[:slug] if set_title.empty?
     type_heading = doc_type_label(bundle[:doc_type])
+    doc_profile = doc_type_profile(bundle[:doc_type])
+    item_singular = doc_profile['singular']
+    item_plural = doc_profile['plural']
+    numbered_items = doc_profile['numbered']
     total_playable_steps = steps.sum { |s| s[:type] == :folder ? Array(s[:children]).size : 1 }
 
     doc << "# #{type_heading}: #{set_title}\n"
-    doc << "**Set:** `#{bundle[:slug]}` &nbsp;|&nbsp; **Type:** #{type_heading} &nbsp;|&nbsp; **Total Steps:** #{total_playable_steps} &nbsp;|&nbsp; **Exported:** #{Time.now.strftime('%Y-%m-%d %H:%M')}\n"
+    doc << "**Set:** `#{bundle[:slug]}` &nbsp;|&nbsp; **Type:** #{type_heading} &nbsp;|&nbsp; **Total #{item_plural}:** #{total_playable_steps} &nbsp;|&nbsp; **Exported:** #{Time.now.strftime('%Y-%m-%d %H:%M')}\n"
     doc << "---\n"
     doc << "## Table of Contents\n"
 
@@ -4252,7 +4317,8 @@ class RecordingService
       else
         t_label = step_type_label.call(step)
         status_part = step[:status] && step[:status] != 'none' ? " &nbsp;[Status: #{step[:status].capitalize}]" : ""
-        doc << "#{num}. [Step #{num}: #{step[:title]}](#step-#{num}) *(#{t_label}#{status_part})*"
+        toc_title = numbered_items ? "#{item_singular} #{num}: #{step[:title]}" : step[:title]
+        doc << "#{num}. [#{toc_title}](#step-#{num}) *(#{t_label}#{status_part})*"
       end
     end
 
@@ -4358,7 +4424,8 @@ class RecordingService
           end
         end
       else
-        render_step_section.call(step, "Step #{num}:", "step-#{num}", heading_level: '#')
+        heading_prefix = numbered_items ? "#{item_singular} #{num}:" : ""
+        render_step_section.call(step, heading_prefix, "step-#{num}", heading_level: '#')
       end
     end
 
