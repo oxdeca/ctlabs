@@ -1253,8 +1253,9 @@
         stepContextVideoInfo.style.display = isFolder ? 'none' : 'flex';
       }
       if (stepContextEditTitle) {
+        const singularLower = (activeDocProfile.singular || 'Step').toLowerCase();
         const txtNode = Array.from(stepContextEditTitle.childNodes).find(n => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
-        if (txtNode) txtNode.textContent = isFolder ? ' Edit folder title' : ' Edit step title';
+        if (txtNode) txtNode.textContent = isFolder ? ' Edit folder title' : ` Edit ${singularLower} title`;
       }
       if (stepContextCopyLink) {
         stepContextCopyLink.style.display = isFolder ? 'none' : 'flex';
@@ -5185,6 +5186,17 @@ if (metaForm) {
     document.querySelectorAll('.folder-add-item-header').forEach(el => {
       el.textContent = `Add ${singular} in Folder`;
     });
+
+    const setContextBtnText = (btn, text) => {
+      if (!btn) return;
+      const txtNode = Array.from(btn.childNodes).find(n => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
+      if (txtNode) txtNode.textContent = ` ${text}`;
+    };
+    const singularLower = singular.toLowerCase();
+    const pluralLower = plural.toLowerCase();
+    setContextBtnText(stepContextCopyLink, `Copy ${singularLower} link`);
+    setContextBtnText(stepContextDeleteStep, `Remove ${singularLower}`);
+    setContextBtnText(stepContextDeleteFolder, `Remove folder (keep ${pluralLower})`);
 
     if (recsList) {
       recsList.querySelectorAll('.step-num').forEach(el => {

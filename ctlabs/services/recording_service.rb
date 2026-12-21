@@ -2886,14 +2886,22 @@ class RecordingService
     false
   end
 
-  def self.create_markdown_step(slug, title: 'Step Note', content: nil, after_id: nil)
+  def self.default_markdown_title(slug)
+    _, entry = walkthrough_entry(slug)
+    profile = doc_type_profile(entry['doc_type'])
+    singular = profile['singular'].to_s.strip
+    singular = 'Step' if singular.empty?
+    singular.casecmp('note').zero? ? 'New Note' : "#{singular} Note"
+  end
+
+  def self.create_markdown_step(slug, title: nil, content: nil, after_id: nil)
     clean_title = title.to_s.strip
-    clean_title = 'Step Note' if clean_title.empty?
+    clean_title = default_markdown_title(slug) if clean_title.empty?
     id = new_markdown_id(clean_title, walkthrough: slug)
     target_dir = walkthrough_dir(slug)
     FileUtils.mkdir_p(target_dir)
     path = File.join(target_dir, "#{id}#{MD_EXT}")
-    initial_content = content || "# #{clean_title}\n\nAdd your step notes or instructions here.\n"
+    initial_content = content || "# #{clean_title}\n\nAdd your notes or content here.\n"
     File.write(path, initial_content, encoding: 'UTF-8')
 
     meta_file = File.join(target_dir, "#{id}.json")

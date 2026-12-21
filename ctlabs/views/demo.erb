@@ -218,7 +218,7 @@
                 display_title = if r[:title] && !r[:title].strip.empty?
                                   r[:title]
                                 elsif is_md
-                                  'Step Note'
+                                  RecordingService.default_markdown_title(@active_walkthrough)
                                 elsif is_fc
                                   'Flashcards'
                                 elsif is_vid
@@ -456,7 +456,7 @@
                   display_title = if r[:title] && !r[:title].strip.empty?
                                     r[:title]
                                   elsif is_md
-                                    'Step Note'
+                                    RecordingService.default_markdown_title(@active_walkthrough)
                                   elsif is_fc
                                     'Flashcards'
                                   elsif is_vid
@@ -2407,8 +2407,10 @@
 
     <div id="step-context-menu" style="display: none; position: fixed; z-index: 10001; min-width: 220px; background: #1e293b; border: 1px solid #475569; border-radius: 6px; box-shadow: 0 10px 25px rgba(0,0,0,0.6); padding: 4px 0; user-select: none;">
       <div id="step-context-title" style="padding: 6px 12px; font-size: 0.72em; text-transform: uppercase; letter-spacing: 0.5px; color: #94a3b8; font-weight: 700; border-bottom: 1px solid #334155; margin-bottom: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"></div>
+      <% ctx_singular = ((@doc_type_profile || {})['singular'] || 'Step').downcase %>
+      <% ctx_plural   = ((@doc_type_profile || {})['plural'] || 'Steps').downcase %>
       <button type="button" id="step-context-edit-title" style="width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: transparent; border: none; color: #f8fafc; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
-        <i class="fas fa-pen" style="color: #38bdf8; width: 14px; text-align: center;"></i> Edit step title
+        <i class="fas fa-pen" style="color: #38bdf8; width: 14px; text-align: center;"></i> Edit <%= ERB::Util.html_escape(ctx_singular) %> title
       </button>
       <button type="button" id="step-context-edit" style="width: 100%; display: none; align-items: center; gap: 8px; padding: 8px 12px; background: transparent; border: none; color: #f8fafc; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
         <i class="fas fa-edit" style="color: #38bdf8; width: 14px; text-align: center;"></i> Edit markdown
@@ -2417,7 +2419,7 @@
         <i class="fas fa-plus-circle" style="color: #ec4899; width: 14px; text-align: center;"></i> Add card
       </button>
       <button type="button" id="step-context-copy-link" style="width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: transparent; border: none; color: #f8fafc; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
-        <i class="fas fa-link" style="color: #38bdf8; width: 14px; text-align: center;"></i> Copy step link
+        <i class="fas fa-link" style="color: #38bdf8; width: 14px; text-align: center;"></i> Copy <%= ERB::Util.html_escape(ctx_singular) %> link
       </button>
       <button type="button" id="step-context-move-notebook" style="width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: transparent; border: none; color: #f8fafc; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
         <i class="fas fa-exchange-alt" style="color: #14b8a6; width: 14px; text-align: center;"></i> Move to notebook...
@@ -2439,10 +2441,10 @@
         </button>
       </div>
       <button type="button" id="step-context-delete-step" style="width: 100%; display: none; align-items: center; gap: 8px; padding: 8px 12px; background: transparent; border: none; color: #f87171; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
-        <i class="fas fa-trash-alt" style="color: #f87171; width: 14px; text-align: center;"></i> Remove step
+        <i class="fas fa-trash-alt" style="color: #f87171; width: 14px; text-align: center;"></i> Remove <%= ERB::Util.html_escape(ctx_singular) %>
       </button>
       <button type="button" id="step-context-delete-folder" style="width: 100%; display: none; align-items: center; gap: 8px; padding: 8px 12px; background: transparent; border: none; color: #f87171; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
-        <i class="fas fa-folder-minus" style="color: #f87171; width: 14px; text-align: center;"></i> Remove folder (keep steps)
+        <i class="fas fa-folder-minus" style="color: #f87171; width: 14px; text-align: center;"></i> Remove folder (keep <%= ERB::Util.html_escape(ctx_plural) %>)
       </button>
       <div id="step-context-status-section">
       <div style="height: 1px; background: #334155; margin: 4px 0;"></div>

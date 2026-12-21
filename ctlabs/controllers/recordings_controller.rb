@@ -1666,10 +1666,9 @@ class RecordingsController < BaseController
   post '/walkthroughs/:slug/markdown' do
     slug = params[:slug].to_s
     title = params[:title].to_s.strip
-    title = 'Step Note' if title.empty?
     after_id = params[:after_id].to_s.strip
     after_id = session["last_recording_#{slug}"].to_s.strip if after_id.empty?
-    id = RecordingService.create_markdown_step(slug, title: title, after_id: after_id.empty? ? nil : after_id)
+    id = RecordingService.create_markdown_step(slug, title: title.empty? ? nil : title, after_id: after_id.empty? ? nil : after_id)
     redirect "/demo?walkthrough=#{slug}&recording=#{id}"
   end
 
