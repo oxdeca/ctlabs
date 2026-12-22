@@ -1840,11 +1840,15 @@
       pendingInsertAfterId = folderId;
       if (recordScreenBtn) recordScreenBtn.click();
     } else if (type === 'note') {
-      const newNoteAfterId = document.getElementById('new-note-after-id');
-      const newNoteForm = document.getElementById('new-note-form');
-      if (newNoteAfterId && newNoteForm) {
-        newNoteAfterId.value = folderId;
-        newNoteForm.submit();
+      if (typeof openNewNoteModal === 'function') {
+        openNewNoteModal(folderId);
+      } else {
+        const newNoteAfterId = document.getElementById('new-note-after-id');
+        const newNoteForm = document.getElementById('new-note-form');
+        if (newNoteAfterId && newNoteForm) {
+          newNoteAfterId.value = folderId;
+          newNoteForm.submit();
+        }
       }
     } else if (type === 'fc') {
       const newFcAfterId = document.getElementById('new-flashcards-after-id');
@@ -2580,6 +2584,73 @@ if (metaForm) {
   if (newSetForm && newSetName) {
     newSetForm.addEventListener('submit', () => {
       newSetName.value = newSetName.value.trim() || 'New Notebook';
+    });
+  }
+
+  // --- New Markdown Document Modal Handler ---
+  const newNoteModal = document.getElementById('new-note-modal');
+  const newNoteModalForm = document.getElementById('new-note-modal-form');
+  const newNoteTitleInput = document.getElementById('new-note-title-input');
+  const newNoteTemplateSelect = document.getElementById('new-note-template-select');
+  const newNoteTemplateDesc = document.getElementById('new-note-template-desc');
+  const newNoteModalAfterId = document.getElementById('new-note-modal-after-id');
+  const closeNewNoteModalBtn = document.getElementById('close-new-note-modal');
+  const cancelNewNoteBtn = document.getElementById('cancel-new-note-btn');
+  const sidebarNewNoteForm = document.getElementById('new-note-form');
+
+  function closeNewNoteModal() {
+    if (newNoteModal) newNoteModal.style.display = 'none';
+  }
+
+  function updateNewNoteTemplateDesc() {
+    if (!newNoteTemplateSelect || !newNoteTemplateDesc) return;
+    const opt = newNoteTemplateSelect.options[newNoteTemplateSelect.selectedIndex];
+    newNoteTemplateDesc.textContent = (opt && opt.getAttribute('data-desc')) || '';
+  }
+
+  function openNewNoteModal(afterId = null) {
+    if (!newNoteModal) return;
+    if (recordDropdownMenu) recordDropdownMenu.style.display = 'none';
+    if (newNoteModalAfterId) {
+      newNoteModalAfterId.value = afterId !== null ? String(afterId) : (activeId || '');
+    }
+    if (newNoteTitleInput) {
+      const singular = (activeDocProfile && activeDocProfile.singular) || 'Step';
+      newNoteTitleInput.value = singular.toLowerCase() === 'note' ? 'New Note' : `${singular} Note`;
+    }
+    if (newNoteTemplateSelect) {
+      newNoteTemplateSelect.value = 'blank';
+      updateNewNoteTemplateDesc();
+    }
+    newNoteModal.style.display = 'block';
+    setTimeout(() => {
+      if (newNoteTitleInput) {
+        newNoteTitleInput.focus();
+        newNoteTitleInput.select();
+      }
+    }, 50);
+  }
+
+  if (sidebarNewNoteForm && newNoteModal) {
+    sidebarNewNoteForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const afterEl = document.getElementById('new-note-after-id');
+      openNewNoteModal(afterEl ? afterEl.value : null);
+    });
+  }
+  if (newNoteTemplateSelect) newNoteTemplateSelect.addEventListener('change', updateNewNoteTemplateDesc);
+  if (closeNewNoteModalBtn) closeNewNoteModalBtn.addEventListener('click', closeNewNoteModal);
+  if (cancelNewNoteBtn) cancelNewNoteBtn.addEventListener('click', closeNewNoteModal);
+  if (newNoteModal) {
+    newNoteModal.addEventListener('click', (e) => {
+      if (e.target === newNoteModal) closeNewNoteModal();
+    });
+  }
+  if (newNoteModalForm && newNoteTitleInput) {
+    newNoteModalForm.addEventListener('submit', () => {
+      const singular = (activeDocProfile && activeDocProfile.singular) || 'Step';
+      const fallback = singular.toLowerCase() === 'note' ? 'New Note' : `${singular} Note`;
+      newNoteTitleInput.value = newNoteTitleInput.value.trim() || fallback;
     });
   }
 

@@ -1179,6 +1179,18 @@
                       </span>
                       <code style="font-size: 0.76em; color: #94a3b8; background: rgba(255,255,255,0.06); padding: 1px 4px; border-radius: 3px;">- [ ] task</code>
                     </button>
+
+                    <div style="height: 1px; background: #334155; margin: 4px 0;"></div>
+                    <div style="padding: 3px 12px 1px; font-size: 0.68em; text-transform: uppercase; color: #64748b; font-weight: 700; letter-spacing: 0.5px;">Document Templates</div>
+                    <% RecordingService::MARKDOWN_TEMPLATES.each do |tpl_key, tpl| %>
+                      <% next if tpl_key == 'blank' %>
+                      <button type="button" class="md-snippet-item" data-snippet="tpl_<%= ERB::Util.html_escape(tpl_key) %>" title="<%= ERB::Util.html_escape(tpl['description']) %>" style="width: 100%; display: flex; align-items: center; justify-content: space-between; padding: 6px 12px; background: transparent; border: none; color: #f8fafc; font-size: 0.83em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
+                        <span style="display: flex; align-items: center; gap: 8px;">
+                          <i class="fas <%= ERB::Util.html_escape(tpl['icon']) %>" style="color: <%= ERB::Util.html_escape(tpl['color']) %>; width: 14px; text-align: center;"></i>
+                          <span><%= ERB::Util.html_escape(tpl['label']) %></span>
+                        </span>
+                      </button>
+                    <% end %>
                   </div>
                 </div>
 
@@ -1523,6 +1535,46 @@
           <div style="display: flex; justify-content: flex-end; align-items: center; gap: 8px;">
             <button type="button" id="cancel-new-set-btn" class="w3-button w3-round" style="background: #475569; color: #f8fafc; font-size: 0.85em; padding: 6px 14px;">Cancel</button>
             <button type="submit" id="create-new-set-btn" class="w3-button w3-round" style="background: #0284c7; color: #ffffff; font-size: 0.85em; padding: 6px 16px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px;">
+              <i class="fas fa-plus"></i> Create
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- New Markdown Document Modal -->
+    <div id="new-note-modal" class="w3-modal" style="z-index: 9999;">
+      <div class="w3-modal-content w3-round-large w3-card-4" style="background-color: #1e293b; color: #f8fafc; max-width: 460px;">
+        <header class="w3-container" style="background-color: #0f172a; border-top-left-radius: 8px; border-top-right-radius: 8px; padding: 12px 16px; border-bottom: 1px solid #334155; display: flex; justify-content: space-between; align-items: center;">
+          <h3 style="margin: 0; font-size: 1.05em; font-weight: 600; color: #38bdf8; display: flex; align-items: center; gap: 8px;">
+            <i class="fab fa-markdown"></i> New Markdown Document
+          </h3>
+          <span id="close-new-note-modal" class="w3-button w3-display-topright w3-hover-red" style="cursor: pointer; background: transparent; color: #94a3b8; font-size: 1.2em; padding: 10px 16px; border-top-right-radius: 8px;">&times;</span>
+        </header>
+        <form id="new-note-modal-form" method="post" action="/walkthroughs/<%= ERB::Util.url_encode(@active_walkthrough.to_s) %>/markdown" style="padding: 18px 16px; margin: 0;">
+          <input type="hidden" name="after_id" id="new-note-modal-after-id" value="" />
+          <div style="margin-bottom: 14px;">
+            <label for="new-note-title-input" style="display: block; color: #94a3b8; font-size: 0.82em; font-weight: 600; text-transform: uppercase; margin-bottom: 6px;">
+              Title:
+            </label>
+            <input type="text" id="new-note-title-input" name="title" value="<%= ERB::Util.html_escape(RecordingService.default_markdown_title(@active_walkthrough)) %>" maxlength="120" placeholder="Document title..." autocomplete="off" style="width: 100%; box-sizing: border-box; background: #0f172a; border: 1px solid #475569; color: #f8fafc; padding: 8px 10px; border-radius: 4px; font-size: 0.9em; outline: none;" />
+          </div>
+          <div style="margin-bottom: 16px;">
+            <label for="new-note-template-select" style="display: block; color: #94a3b8; font-size: 0.82em; font-weight: 600; text-transform: uppercase; margin-bottom: 6px;">
+              Template:
+            </label>
+            <select id="new-note-template-select" name="template" style="width: 100%; box-sizing: border-box; background: #0f172a; border: 1px solid #475569; color: #f8fafc; padding: 8px 10px; border-radius: 4px; font-size: 0.9em; outline: none; cursor: pointer;">
+              <% RecordingService::MARKDOWN_TEMPLATES.each do |tpl_key, tpl| %>
+                <option value="<%= ERB::Util.html_escape(tpl_key) %>" data-desc="<%= ERB::Util.html_escape(tpl['description']) %>"><%= ERB::Util.html_escape(tpl['label']) %></option>
+              <% end %>
+            </select>
+            <div id="new-note-template-desc" style="margin-top: 6px; font-size: 0.78em; color: #94a3b8; line-height: 1.4;">
+              <%= ERB::Util.html_escape(RecordingService::MARKDOWN_TEMPLATES['blank']['description']) %>
+            </div>
+          </div>
+          <div style="display: flex; justify-content: flex-end; align-items: center; gap: 8px;">
+            <button type="button" id="cancel-new-note-btn" class="w3-button w3-round" style="background: #475569; color: #f8fafc; font-size: 0.85em; padding: 6px 14px;">Cancel</button>
+            <button type="submit" id="create-new-note-btn" class="w3-button w3-round" style="background: #0284c7; color: #ffffff; font-size: 0.85em; padding: 6px 16px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px;">
               <i class="fas fa-plus"></i> Create
             </button>
           </div>
@@ -2694,7 +2746,9 @@
         preferredRecording: <%= (@selected_recording || '').to_s.to_json %>,
         walkthroughName: <%= (@walkthrough_name || @active_walkthrough || 'walkthrough').to_s.to_json %>,
         docType: <%= (@doc_type || RecordingService::DEFAULT_DOC_TYPE).to_s.to_json %>,
-        docTypeProfile: <%= (@doc_type_profile || RecordingService.doc_type_profile(@doc_type)).to_json %>
+        docTypeProfile: <%= (@doc_type_profile || RecordingService.doc_type_profile(@doc_type)).to_json %>,
+        defaultMarkdownTitle: <%= RecordingService.default_markdown_title(@active_walkthrough).to_json %>,
+        markdownTemplates: <%= RecordingService::MARKDOWN_TEMPLATES.to_json %>
       };
     </script>
     <script src="/js/gif_encoder.js"></script>

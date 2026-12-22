@@ -1775,7 +1775,47 @@
     }
   }
 
+  function insertMarkdownTemplate(tplKey) {
+    const templates = window.WalkthroughConfig && window.WalkthroughConfig.markdownTemplates;
+    const tpl = templates && templates[tplKey];
+    if (!tpl || !tpl.body) return;
+
+    if (currentMdMode === 'preview') {
+      setMdMode(mdSplitMode ? 'split' : 'edit');
+    }
+
+    const editTitleEl = document.getElementById('edit-title');
+    const titleVal = (editTitleEl && editTitleEl.value.trim()) || 'Document';
+    const dateVal = new Date().toISOString().slice(0, 10);
+    const rendered = String(tpl.body)
+      .replaceAll('%{title}', titleVal)
+      .replaceAll('%{date}', dateVal);
+
+    const cm = getMdEditor();
+    const current = cm ? cm.getValue() : (mdTextarea ? mdTextarea.value : '');
+    const isBoilerplate = !current.trim() ||
+      /^#\s+[^\n]+\n+Add your (?:step )?notes or (?:instructions|content) here\.\s*$/i.test(current.trim());
+
+    if (isBoilerplate) {
+      if (cm) {
+        cm.setValue(rendered);
+        cm.focus();
+      } else if (mdTextarea) {
+        mdTextarea.value = rendered;
+        mdTextarea.focus();
+      }
+      if (typeof scheduleMdAutoSave === 'function') scheduleMdAutoSave();
+    } else {
+      insertMarkdownBlock(rendered, cm ? cm.getCursor('from') : null, rendered.length, null, { noLeadingBlank: false });
+    }
+    toggleMdSnippetsMenu(false);
+  }
+
   function insertMarkdownSnippet(snippetKey) {
+    if (snippetKey && snippetKey.startsWith('tpl_')) {
+      insertMarkdownTemplate(snippetKey.slice(4));
+      return;
+    }
     const config = MD_SNIPPETS[snippetKey];
     if (!config) return;
 

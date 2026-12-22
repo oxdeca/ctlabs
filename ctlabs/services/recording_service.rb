@@ -96,6 +96,215 @@ class RecordingService
       'autoplay'    => false
     }
   }.freeze
+
+  MARKDOWN_TEMPLATES = {
+    'blank' => {
+      'label'       => 'Blank Document',
+      'description' => 'Clean Markdown starter with title heading.',
+      'icon'        => 'fa-file-alt',
+      'color'       => '#94a3b8',
+      'body'        => "# %{title}\n\nAdd your notes or content here.\n"
+    },
+    'system_design' => {
+      'label'       => 'System Design Requirements',
+      'description' => 'Functional/non-functional requirements, capacity estimation, architecture, and trade-offs.',
+      'icon'        => 'fa-sitemap',
+      'color'       => '#38bdf8',
+      'body'        => <<~MD
+        # %{title}
+
+        > [!NOTE] Overview
+        > Brief problem statement and system scope.
+
+        ## 1. Requirements
+
+        ### Functional Requirements
+        - [ ] Core user/system capability 1
+        - [ ] Core user/system capability 2
+        - [ ] Out of scope: ...
+
+        ### Non-Functional Requirements
+        | Attribute | Target | Notes |
+        | --- | --- | --- |
+        | Availability | 99.99% | Multi-AZ / active-active |
+        | Latency (p99) | < 100 ms | Read path |
+        | Consistency | Eventual / Strong | Specify per workflow |
+        | Durability | 99.999999999% | Replicated storage |
+
+        ## 2. Capacity & Scale Estimation
+        - **Traffic (QPS):** Read QPS / Write QPS (peak = 2-3x avg)
+        - **Storage:** Daily growth × retention period
+        - **Bandwidth:** Ingress / Egress per second
+
+        ## 3. High-Level Architecture
+        - **Clients / Edge:** DNS, CDN, API Gateway, Load Balancer
+        - **Compute:** Stateless services / Workers
+        - **Data:** Primary DB, Read Replicas, Cache, Queue
+
+        ## 4. API & Data Model
+
+        ```text
+        POST /api/v1/resource
+        GET  /api/v1/resource/:id
+        ```
+
+        ## 5. Bottlenecks & Trade-offs
+        - **Single points of failure:** ...
+        - **Scaling strategy:** Sharding / partitioning / caching
+      MD
+    },
+    'report' => {
+      'label'       => 'Technical Report',
+      'description' => 'Executive summary, methodology, findings, metrics, and recommendations.',
+      'icon'        => 'fa-chart-bar',
+      'color'       => '#10b981',
+      'body'        => <<~MD
+        # %{title}
+
+        **Date:** %{date} &nbsp;|&nbsp; **Author:** &nbsp;|&nbsp; **Status:** Draft
+
+        ## Executive Summary
+        Concise 2-3 sentence summary of what was evaluated and the headline conclusion.
+
+        ## Scope & Methodology
+        - **Objective:** ...
+        - **Environment / Dataset:** ...
+        - **Constraints:** ...
+
+        ## Key Findings
+        1. **Finding 1:** ...
+        2. **Finding 2:** ...
+
+        ## Metrics & Evidence
+        | Metric | Baseline | Observed | Delta |
+        | --- | --- | --- | --- |
+        | Metric A | | | |
+        | Metric B | | | |
+
+        ## Recommendations & Next Steps
+        - [ ] Short-term action
+        - [ ] Long-term follow-up
+      MD
+    },
+    'adr' => {
+      'label'       => 'Architecture Decision (ADR)',
+      'description' => 'Context, decision, alternatives considered, and consequences.',
+      'icon'        => 'fa-balance-scale',
+      'color'       => '#a855f7',
+      'body'        => <<~MD
+        # %{title}
+
+        **Date:** %{date} &nbsp;|&nbsp; **Status:** Proposed
+
+        ## Context
+        What problem are we solving, and what constraints or forces are at play?
+
+        ## Decision
+        What choice are we making, stated clearly in active voice?
+
+        ## Alternatives Considered
+        | Option | Pros | Cons |
+        | --- | --- | --- |
+        | Option A (Chosen) | | |
+        | Option B | | |
+
+        ## Consequences
+        - **Positive:** ...
+        - **Risks / Mitigations:** ...
+      MD
+    },
+    'runbook' => {
+      'label'       => 'Runbook / SOP',
+      'description' => 'Prerequisites, step-by-step commands, verification, and rollback.',
+      'icon'        => 'fa-terminal',
+      'color'       => '#f59e0b',
+      'body'        => <<~MD
+        # %{title}
+
+        > [!IMPORTANT] Scope & Impact
+        > Describe when to run this procedure and what services it affects.
+
+        ## Prerequisites
+        - [ ] Required access / credentials
+        - [ ] Target host or namespace verified
+
+        ## Procedure
+
+        ### 1. Pre-flight Checks
+        ```bash
+        # Check current service state
+        ```
+
+        ### 2. Execute Change
+        ```bash
+        # Apply change
+        ```
+
+        ## Verification
+        - [ ] Service health check passes
+        - [ ] Logs/metrics show expected behavior
+
+        ## Rollback
+        > [!WARNING] Rollback Trigger
+        > If verification fails, run:
+        ```bash
+        # Revert steps
+        ```
+      MD
+    },
+    'postmortem' => {
+      'label'       => 'Incident / Postmortem',
+      'description' => 'Impact summary, timeline, root cause, resolution, and action items.',
+      'icon'        => 'fa-exclamation-triangle',
+      'color'       => '#ef4444',
+      'body'        => <<~MD
+        # %{title}
+
+        **Date:** %{date} &nbsp;|&nbsp; **Severity:** SEV-? &nbsp;|&nbsp; **Duration:**
+
+        ## Summary & Impact
+        What happened, which users/services were affected, and how was it detected?
+
+        ## Timeline
+        | Time | Event |
+        | --- | --- |
+        | HH:MM | Alert triggered / symptom observed |
+        | HH:MM | Mitigation applied |
+        | HH:MM | Service restored |
+
+        ## Root Cause
+        Underlying technical cause and contributing factors.
+
+        ## Resolution
+        How the issue was mitigated and verified.
+
+        ## Action Items
+        - [ ] Preventive fix (Owner)
+        - [ ] Monitoring / alerting improvement (Owner)
+      MD
+    },
+    'study_notes' => {
+      'label'       => 'Study Notes',
+      'description' => 'Key concepts, deep dive examples, and key takeaways.',
+      'icon'        => 'fa-graduation-cap',
+      'color'       => '#ec4899',
+      'body'        => <<~MD
+        # %{title}
+
+        ## Key Concepts
+        - **Concept 1:** Definition / intuition
+        - **Concept 2:** Definition / intuition
+
+        ## Deep Dive & Examples
+        ```bash
+        # Example commands or code
+        ```
+
+        > [!TIP] Key Takeaway
+        > Main thing to remember for recall or exams.
+      MD
+    }
+  }.freeze
   IMAGE_EXTS      = ['.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.jxl'].freeze
   DIAGRAM_EXTS        = ['.svg', '.png'].freeze
   DOT_EXT             = '.dot'
@@ -2916,14 +3125,23 @@ class RecordingService
     singular.casecmp('note').zero? ? 'New Note' : "#{singular} Note"
   end
 
-  def self.create_markdown_step(slug, title: nil, content: nil, after_id: nil)
+  def self.markdown_template_body(template_key, title)
+    tpl = MARKDOWN_TEMPLATES[template_key.to_s.strip] || MARKDOWN_TEMPLATES['blank']
+    clean = title.to_s.strip
+    clean = 'New Note' if clean.empty?
+    tpl['body']
+      .gsub('%{title}', clean)
+      .gsub('%{date}', Time.now.strftime('%Y-%m-%d'))
+  end
+
+  def self.create_markdown_step(slug, title: nil, content: nil, after_id: nil, template: nil)
     clean_title = title.to_s.strip
     clean_title = default_markdown_title(slug) if clean_title.empty?
     id = new_markdown_id(clean_title, walkthrough: slug)
     target_dir = walkthrough_dir(slug)
     FileUtils.mkdir_p(target_dir)
     path = File.join(target_dir, "#{id}#{MD_EXT}")
-    initial_content = content || "# #{clean_title}\n\nAdd your notes or content here.\n"
+    initial_content = content || markdown_template_body(template, clean_title)
     File.write(path, initial_content, encoding: 'UTF-8')
 
     meta_file = File.join(target_dir, "#{id}.json")
