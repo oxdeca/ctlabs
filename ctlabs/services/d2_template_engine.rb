@@ -161,12 +161,21 @@ class D2TemplateContext
     buf
   end
 
-  def link(from, to, label: nil, dashed: false, bidirectional: false, color: nil)
+  def link(from, to, label: nil, dashed: false, animated: false, bidirectional: false, color: nil, font_color: nil, stroke_width: nil, **attr)
     op = bidirectional ? '<->' : '->'
     lbl = (label && !label.to_s.strip.empty?) ? ": \"#{safe_label(label)}\"" : ''
     props = []
     props << "#{pad}  style.stroke-dash: 4" if dashed
+    props << "#{pad}  style.animated: true" if animated
     props << "#{pad}  style.stroke: \"#{color}\"" if color
+    props << "#{pad}  style.font-color: \"#{font_color}\"" if font_color
+    props << "#{pad}  style.stroke-width: #{stroke_width}" if stroke_width
+    attr.each do |k, v|
+      next if v.nil?
+      key = k.to_s.tr('_', '-')
+      val = (v == true || v == false || v.is_a?(Numeric)) ? v.to_s : %("#{safe_label(v)}")
+      props << "#{pad}  #{key}: #{val}"
+    end
     if props.empty?
       "#{pad}#{safe_id(from)} #{op} #{safe_id(to)}#{lbl}\n"
     else
@@ -174,14 +183,14 @@ class D2TemplateContext
     end
   end
 
-  def links(from, *to_nodes, label: nil, dashed: false, bidirectional: false, color: nil)
-    to_nodes.flatten.map { |t| link(from, t, label: label, dashed: dashed, bidirectional: bidirectional, color: color) }.join
+  def links(from, *to_nodes, label: nil, dashed: false, animated: false, bidirectional: false, color: nil, font_color: nil, stroke_width: nil, **attr)
+    to_nodes.flatten.map { |t| link(from, t, label: label, dashed: dashed, animated: animated, bidirectional: bidirectional, color: color, font_color: font_color, stroke_width: stroke_width, **attr) }.join
   end
 
-  def chain(*nodes, label: nil, dashed: false, bidirectional: false, color: nil)
+  def chain(*nodes, label: nil, dashed: false, animated: false, bidirectional: false, color: nil, font_color: nil, stroke_width: nil, **attr)
     list = nodes.flatten
     return '' if list.size < 2
-    list.each_cons(2).map { |a, b| link(a, b, label: label, dashed: dashed, bidirectional: bidirectional, color: color) }.join
+    list.each_cons(2).map { |a, b| link(a, b, label: label, dashed: dashed, animated: animated, bidirectional: bidirectional, color: color, font_color: font_color, stroke_width: stroke_width, **attr) }.join
   end
 
   def sequence_diagram

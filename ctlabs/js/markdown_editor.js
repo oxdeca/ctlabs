@@ -4180,6 +4180,7 @@
     d2_hex: `<%= microservice("svc", name: "Auth Service") %>\n`,
     d2_tier: `<%= tier_start("app_tier", label: "Application Tier") %>\n  <%= server("app1", name: "API 1") %>\n<%= tier_end %>\n`,
     d2_link: `<%= link("a", "b", label: "HTTPS") %>\n`,
+    d2_link_animated: `<%= link("a", "b", label: "stream", animated: true) %>\n`,
     d2_link_dashed: `<%= link("a", "b", label: "async", dashed: true) %>\n`,
     d2_links: `<%= links("lb", "app1", "app2") %>\n`,
     d2_chain: `<%= chain("client", "cdn", "lb") %>\n`
