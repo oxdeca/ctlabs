@@ -1057,9 +1057,75 @@ class RecordingsController < BaseController
       ok:       true,
       filename: saved['filename'],
       base:     saved['base'],
+      kind:     saved['kind'],
       url:      "images/#{saved['filename']}",
       web_url:  "/recordings/images/#{saved['filename']}",
       dot:      result[:dot]
+    }.to_json
+  rescue StandardError => e
+    status 500
+    { ok: false, error: e.message }.to_json
+  end
+
+  post '/recordings/d2/preview' do
+    content_type :json
+    layout = params[:layout].to_s
+    theme  = params[:theme].to_s
+    sketch = params[:sketch].to_s
+    wk = params[:walkthrough].to_s.strip
+    wk = session[:walkthrough].to_s.strip if wk.empty?
+    result = D2Service.render(
+      params[:source].to_s,
+      format: 'svg', layout: layout, theme: theme, sketch: sketch, walkthrough: wk
+    )
+    unless result[:ok]
+      status 422
+      return { ok: false, error: result[:error] }.to_json
+    end
+
+    { ok: true, svg: result[:data].dup.force_encoding('UTF-8'), d2: result[:d2] }.to_json
+  rescue StandardError => e
+    status 500
+    { ok: false, error: e.message }.to_json
+  end
+
+  post '/recordings/d2' do
+    content_type :json
+    source = params[:source].to_s
+    format = params[:format].to_s.downcase
+    format = 'svg' unless D2Service::FORMATS.include?(format)
+    layout = params[:layout].to_s
+    theme  = params[:theme].to_s
+    sketch = params[:sketch].to_s
+    base   = params[:base].to_s.strip
+    name   = params[:name].to_s.strip
+    name   = 'diagram' if name.empty?
+
+    wk = params[:walkthrough].to_s.strip
+    wk = session[:walkthrough].to_s.strip if wk.empty?
+
+    result = D2Service.render(
+      source,
+      format: format, layout: layout, theme: theme, sketch: sketch, walkthrough: wk
+    )
+    unless result[:ok]
+      status 422
+      return { ok: false, error: result[:error] }.to_json
+    end
+
+    saved = RecordingService.save_diagram(
+      result[:data], name,
+      walkthrough: wk, source: source, format: format, base: base, source_ext: RecordingService::D2_EXT
+    )
+
+    {
+      ok:       true,
+      filename: saved['filename'],
+      base:     saved['base'],
+      kind:     saved['kind'],
+      url:      "images/#{saved['filename']}",
+      web_url:  "/recordings/images/#{saved['filename']}",
+      d2:       result[:d2]
     }.to_json
   rescue StandardError => e
     status 500
@@ -1777,10 +1843,10 @@ class RecordingsController < BaseController
 
   get '/walkthroughs/:slug/graphviz/sources/:base' do
     content_type :json
-    source = RecordingService.diagram_source(params[:slug].to_s, params[:base].to_s)
-    halt 404, { ok: false, error: 'Diagram not found' }.to_json unless source
+    info = RecordingService.diagram_source_info(params[:slug].to_s, params[:base].to_s)
+    halt 404, { ok: false, error: 'Diagram not found' }.to_json unless info
 
-    { ok: true, base: params[:base].to_s, source: source }.to_json
+    { ok: true, base: params[:base].to_s, source: info[:source], kind: info[:kind] }.to_json
   rescue StandardError => e
     status 500
     { ok: false, error: e.message }.to_json
@@ -1810,17 +1876,19 @@ class RecordingsController < BaseController
       deleted = true if RecordingService.delete_image(key, fname)
     end
 
-    # Also remove .dot if it was orphaned without an image
-    dot_file = File.join(scoped_dir, "#{base}#{RecordingService::DOT_EXT}")
-    if File.file?(dot_file)
-      File.delete(dot_file)
-      deleted = true
-    end
+    # Also remove .dot / .d2 if orphaned without an image
+    RecordingService::DIAGRAM_SOURCE_EXTS.each do |src_ext|
+      src_file = File.join(scoped_dir, "#{base}#{src_ext}")
+      if File.file?(src_file)
+        File.delete(src_file)
+        deleted = true
+      end
 
-    global_dot = File.join(RecordingService.ensure_images_dir, "#{base}#{RecordingService::DOT_EXT}")
-    unless RecordingService.other_sets_reference_image?(svg_name, except_slug: key) ||
-           RecordingService.other_sets_reference_image?(png_name, except_slug: key)
-      File.delete(global_dot) if File.file?(global_dot)
+      global_src = File.join(RecordingService.ensure_images_dir, "#{base}#{src_ext}")
+      unless RecordingService.other_sets_reference_image?(svg_name, except_slug: key) ||
+             RecordingService.other_sets_reference_image?(png_name, except_slug: key)
+        File.delete(global_src) if File.file?(global_src)
+      end
     end
 
     if deleted

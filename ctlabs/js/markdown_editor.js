@@ -36,6 +36,9 @@
   const mdGraphvizNewTemplateSelect = document.getElementById('md-graphviz-new-template-select');
   const mdGraphvizNewThemeSelect = document.getElementById('md-graphviz-new-theme-select');
   const mdGraphvizNewEngineSelect = document.getElementById('md-graphviz-new-engine-select');
+  const mdGraphvizNewDotEngineWrap = document.getElementById('md-graphviz-new-dot-engine-wrap');
+  const mdGraphvizNewD2LayoutWrap = document.getElementById('md-graphviz-new-d2-layout-wrap');
+  const mdGraphvizNewD2LayoutSelect = document.getElementById('md-graphviz-new-d2-layout-select');
   const mdGraphvizNewModalCreate = document.getElementById('md-graphviz-new-modal-create');
   const mdGraphvizNewModalCancel = document.getElementById('md-graphviz-new-modal-cancel');
   const mdGraphvizNewModalClose = document.getElementById('md-graphviz-new-modal-close');
@@ -50,8 +53,22 @@
   const mdGraphvizEngine = document.getElementById('md-graphviz-engine');
   const mdGraphvizTemplate = document.getElementById('md-graphviz-template');
   const mdGraphvizTabSource = document.getElementById('md-graphviz-tab-source');
+  const mdGraphvizTabSourceLabel = document.getElementById('md-graphviz-tab-source-label');
   const mdGraphvizTabDot = document.getElementById('md-graphviz-tab-dot');
+  const mdGraphvizTabDotLabel = document.getElementById('md-graphviz-tab-dot-label');
   const mdGraphvizTabDotBadge = document.getElementById('md-graphviz-tab-dot-badge');
+  const mdGraphvizDotHeaderLabel = document.getElementById('md-graphviz-dot-header-label');
+  const mdDiagramKindDot = document.getElementById('md-diagram-kind-dot');
+  const mdDiagramKindD2 = document.getElementById('md-diagram-kind-d2');
+  const mdD2BlocksWrapper = document.getElementById('md-d2-blocks-wrapper');
+  const mdD2BlocksBtn = document.getElementById('md-d2-blocks-btn');
+  const mdD2BlocksMenu = document.getElementById('md-d2-blocks-menu');
+  const mdD2Layout = document.getElementById('md-d2-layout');
+  const mdD2Theme = document.getElementById('md-d2-theme');
+  const mdGraphvizEngineGroup = document.getElementById('md-graphviz-engine-group');
+  const mdD2SettingsGroup = document.getElementById('md-d2-settings-group');
+  const mdGraphvizModalTitleText = document.getElementById('md-graphviz-modal-title-text');
+  let mdDiagramKind = 'dot';
   const mdGraphvizBlocksBtn = document.getElementById('md-graphviz-blocks-btn');
   const mdGraphvizBlocksMenu = document.getElementById('md-graphviz-blocks-menu');
   const mdGraphvizDotContainer = document.getElementById('md-graphviz-dot-container');
@@ -3918,8 +3935,19 @@
   function fitGraphvizToView() {
     dismissPreviewContextMenus();
     if (!mdGraphvizPreview || !mdGraphvizPreviewImg) return;
-    const nw = mdGraphvizPreviewImg.naturalWidth;
-    const nh = mdGraphvizPreviewImg.naturalHeight;
+    let nw = mdGraphvizPreviewImg.naturalWidth;
+    let nh = mdGraphvizPreviewImg.naturalHeight;
+    if ((!nw || !nh) && mdGraphvizCurrentSvg) {
+      const vbMatch = mdGraphvizCurrentSvg.match(/\bviewBox\s*=\s*["'][^"']*?([\d.]+)\s+([\d.]+)["']/i);
+      if (vbMatch) {
+        nw = parseFloat(vbMatch[1]) || 0;
+        nh = parseFloat(vbMatch[2]) || 0;
+      }
+    }
+    if (!nw || !nh) {
+      nw = mdGraphvizPreviewImg.clientWidth;
+      nh = mdGraphvizPreviewImg.clientHeight;
+    }
     if (!nw || !nh) return;
 
     const cw = mdGraphvizPreview.clientWidth - 24;
@@ -4138,6 +4166,121 @@
     .catch(() => {});
   }
 
+  const MD_D2_SNIPPETS = {
+    d2_header: `<%= d2_header("Diagram Title", direction: "down", theme: :slate, sketch: true) %>\n`,
+    d2_seq: `<%= sequence_diagram %>\n`,
+    d2_loop: `<% (1..3).each do |i| %>\n  <%= server("app0#{i}", name: "App 0#{i}") %>\n<% end %>\n`,
+    d2_server: `<%= server("api", name: "API Server", subtitle: "Stateless") %>\n`,
+    d2_db: `<%= database("db", name: "Primary DB", engine: "PostgreSQL") %>\n`,
+    d2_lb: `<%= loadbalancer("lb", name: "Load Balancer", subtitle: "HTTPS") %>\n`,
+    d2_cloud: `<%= cloud("cdn", name: "DNS & CDN", subtitle: "Edge") %>\n`,
+    d2_host: `<%= host("host1", name: "Host", subtitle: "10.0.0.10") %>\n`,
+    d2_client: `<%= client("user", name: "Clients", subtitle: "Web / Mobile") %>\n`,
+    d2_queue: `<%= queue("mq", name: "Message Queue", subtitle: "Kafka") %>\n`,
+    d2_hex: `<%= microservice("svc", name: "Auth Service") %>\n`,
+    d2_tier: `<%= tier_start("app_tier", label: "Application Tier") %>\n  <%= server("app1", name: "API 1") %>\n<%= tier_end %>\n`,
+    d2_link: `<%= link("a", "b", label: "HTTPS") %>\n`,
+    d2_link_dashed: `<%= link("a", "b", label: "async", dashed: true) %>\n`,
+    d2_links: `<%= links("lb", "app1", "app2") %>\n`,
+    d2_chain: `<%= chain("client", "cdn", "lb") %>\n`
+  };
+
+  const MD_D2_TEMPLATES = {
+    d2_system_design: `<%= d2_header("System Design Architecture", direction: "down", theme: :slate, sketch: true) %>
+
+<%= client("clients", name: "Clients", subtitle: "Web / Mobile") %>
+<%= cloud("cdn", name: "DNS & CDN", subtitle: "Static Assets") %>
+<%= loadbalancer("lb", name: "Load Balancer", subtitle: "Nginx / ALB") %>
+
+<%= tier_start("app", label: "Application Tier") %>
+  <%= server("api1", name: "API Server 1", subtitle: "Stateless") %>
+  <%= server("api2", name: "API Server 2", subtitle: "Stateless") %>
+<%= tier_end %>
+
+<%= database("cache", name: "Redis Cache", engine: "In-Memory") %>
+
+<%= tier_start("db", label: "Data Tier") %>
+  <%= database("primary", name: "Primary DB", engine: "Writes") %>
+  <%= database("replica", name: "Read Replica", engine: "Reads") %>
+  <%= link("primary", "replica", label: "Replicate", dashed: true) %>
+<%= tier_end %>
+
+<%= chain("clients", "cdn", "lb") %>
+<%= links("lb", "app.api1", "app.api2") %>
+<%= link("app.api1", "cache") %>
+<%= link("app.api2", "cache") %>
+<%= link("app.api1", "db.primary", label: "Write") %>
+<%= link("app.api2", "db.replica", label: "Read") %>`,
+    d2_sequence: `<%= d2_header("API Request Sequence", theme: :slate, sketch: false) %>
+<%= sequence_diagram %>
+
+<%= client("client", name: "Client") %>
+<%= gateway("gw", name: "API Gateway") %>
+<%= microservice("auth", name: "Auth Service") %>
+<%= database("db", name: "Primary DB") %>
+
+<%= link("client", "gw", label: "POST /api/login") %>
+<%= link("gw", "auth", label: "Verify credentials") %>
+<%= link("auth", "db", label: "Lookup user") %>
+<%= link("db", "auth", label: "User record") %>
+<%= link("auth", "gw", label: "JWT token") %>
+<%= link("gw", "client", label: "200 OK (token)") %>`,
+    d2_blank: `<%= d2_header("New D2 Diagram", direction: "right", theme: :slate, sketch: true) %>
+
+<%= server("svc_a", name: "Service A") %>
+<%= server("svc_b", name: "Service B") %>
+<%= database("db", name: "Database", engine: "PostgreSQL") %>
+
+<%= link("svc_a", "svc_b", label: "HTTPS") %>
+<%= link("svc_b", "db", label: "SQL") %>`
+  };
+
+  function setDiagramKind(kind) {
+    mdDiagramKind = (kind === 'd2') ? 'd2' : 'dot';
+    const isD2 = (mdDiagramKind === 'd2');
+
+    if (mdDiagramKindDot) {
+      mdDiagramKindDot.style.background = isD2 ? 'transparent' : '#0284c7';
+      mdDiagramKindDot.style.color = isD2 ? '#94a3b8' : '#ffffff';
+      mdDiagramKindDot.style.fontWeight = isD2 ? '500' : '600';
+    }
+    if (mdDiagramKindD2) {
+      mdDiagramKindD2.style.background = isD2 ? '#0284c7' : 'transparent';
+      mdDiagramKindD2.style.color = isD2 ? '#ffffff' : '#94a3b8';
+      mdDiagramKindD2.style.fontWeight = isD2 ? '600' : '500';
+    }
+    if (mdGraphvizModalTitleText) {
+      mdGraphvizModalTitleText.textContent = isD2 ? 'D2 Diagram' : 'Graphviz Diagram';
+    }
+    if (mdGraphvizTabSourceLabel) {
+      mdGraphvizTabSourceLabel.textContent = 'Source (ERB)';
+    }
+    if (mdGraphvizTabDotLabel) {
+      mdGraphvizTabDotLabel.textContent = isD2 ? 'Generated D2' : 'Generated DOT';
+    }
+    if (mdGraphvizDotHeaderLabel) {
+      mdGraphvizDotHeaderLabel.textContent = isD2 ? 'Compiled D2 output' : 'Compiled Graphviz DOT output';
+    }
+    if (mdGraphvizDotCopyText) {
+      mdGraphvizDotCopyText.textContent = isD2 ? 'Copy D2' : 'Copy DOT';
+    }
+    if (mdGraphvizBlocksBtn) {
+      mdGraphvizBlocksBtn.style.display = isD2 ? 'none' : 'inline-flex';
+    }
+    if (mdD2BlocksWrapper) {
+      mdD2BlocksWrapper.style.display = isD2 ? 'inline-block' : 'none';
+    }
+    if (!isD2 && mdD2BlocksMenu) {
+      mdD2BlocksMenu.style.display = 'none';
+    }
+    if (mdGraphvizEngineGroup) {
+      mdGraphvizEngineGroup.style.display = isD2 ? 'none' : 'block';
+    }
+    if (mdD2SettingsGroup) {
+      mdD2SettingsGroup.style.display = isD2 ? 'block' : 'none';
+    }
+  }
+
   function loadGraphvizSource(base) {
     if (!base) {
       setGraphvizError('');
@@ -4158,6 +4301,7 @@
     .then(res => res.json())
     .then(data => {
       if (data.ok && typeof data.source === 'string') {
+        setDiagramKind(data.kind === 'd2' ? 'd2' : 'dot');
         setGraphvizEditorValue(data.source);
         if (mdGraphvizName) mdGraphvizName.value = base;
         if (mdGraphvizExisting) mdGraphvizExisting.value = base;
@@ -4196,12 +4340,21 @@
     }
 
     const activeWalkthrough = getActiveWalkthrough();
+    const isD2 = (mdDiagramKind === 'd2');
     const body = new URLSearchParams();
     body.set('source', source);
-    body.set('engine', engine);
     body.set('walkthrough', activeWalkthrough || '');
 
-    return fetch('/recordings/graphviz/preview', {
+    let previewUrl = '/recordings/graphviz/preview';
+    if (isD2) {
+      previewUrl = '/recordings/d2/preview';
+      body.set('layout', (mdD2Layout && mdD2Layout.value) || 'dagre');
+      body.set('theme', (mdD2Theme && mdD2Theme.value) || 'slate');
+    } else {
+      body.set('engine', engine);
+    }
+
+    return fetch(previewUrl, {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
@@ -4212,8 +4365,9 @@
       if (seq !== mdGraphvizRenderSeq) return false;
       if (data.ok && data.svg) {
         setGraphvizPreview(data.svg);
-        if (data.dot) {
-          mdGraphvizLastDot = data.dot;
+        const compiled = isD2 ? data.d2 : data.dot;
+        if (compiled) {
+          mdGraphvizLastDot = compiled;
           updateGraphvizDotDisplay();
         }
         if (!silent && mdGraphvizStatus) mdGraphvizStatus.textContent = 'Preview ready';
@@ -4238,6 +4392,9 @@
 
   const MD_GRAPHVIZ_TEMPLATE_DESCRIPTIONS = {
     __blank__: 'Default starter diagram with 3 basic nodes (Start → Process → Done). Great for starting clean.',
+    d2_system_design: 'Modern layered System Design diagram in D2 with hand-drawn Sketch mode and net-icons.',
+    d2_sequence: 'Clean API request sequence diagram in D2.',
+    d2_blank: 'Minimal D2 starter diagram with net-icons.',
     lab_topo: 'Current live lab data network topology, including routers, switches, and hosts.',
     lab_mgmt_topo: 'Current live lab management network topology map.',
     lab_con: 'Current live lab data network connections and port linkages.',
@@ -4305,10 +4462,30 @@
   const mdGraphvizNewTplCache = new Map();
   let mdGraphvizNewTplReqSeq = 0;
 
+  const MD_D2_THEME_MAP = {
+    auto: 'slate',
+    light: 'light',
+    slate: 'slate',
+    nord: 'nord',
+    dracula: 'dracula',
+    amber: 'amber',
+    emerald: 'emerald'
+  };
+
+  function mapModalThemeToD2Theme(theme) {
+    return MD_D2_THEME_MAP[theme] || (mdD2Theme && mdD2Theme.value) || 'slate';
+  }
+
   function updateNewDiagramTemplatePreview() {
     if (!mdGraphvizNewModal || mdGraphvizNewModal.style.display === 'none') return;
     const tplKey = mdGraphvizNewTemplateSelect ? mdGraphvizNewTemplateSelect.value : '__blank__';
-    const engine = mdGraphvizNewEngineSelect ? mdGraphvizNewEngineSelect.value : 'dot';
+    const isD2Tpl = tplKey.startsWith('d2_');
+    if (mdGraphvizNewDotEngineWrap) mdGraphvizNewDotEngineWrap.style.display = isD2Tpl ? 'none' : 'block';
+    if (mdGraphvizNewD2LayoutWrap) mdGraphvizNewD2LayoutWrap.style.display = isD2Tpl ? 'block' : 'none';
+
+    const engine = isD2Tpl
+      ? ((mdGraphvizNewD2LayoutSelect && mdGraphvizNewD2LayoutSelect.value) || 'dagre')
+      : ((mdGraphvizNewEngineSelect && mdGraphvizNewEngineSelect.value) || 'dot');
     const theme = mdGraphvizNewThemeSelect ? mdGraphvizNewThemeSelect.value : 'auto';
 
     if (mdGraphvizNewTemplateDesc) {
@@ -4330,10 +4507,16 @@
       const activeWalkthrough = getActiveWalkthrough();
       const body = new URLSearchParams();
       body.set('source', source);
-      body.set('engine', engine);
       body.set('walkthrough', activeWalkthrough || '');
+      const isD2Tpl = tplKey.startsWith('d2_');
+      if (isD2Tpl) {
+        body.set('layout', engine);
+        body.set('theme', mapModalThemeToD2Theme(theme));
+      } else {
+        body.set('engine', engine);
+      }
 
-      return fetch('/recordings/graphviz/preview', {
+      return fetch(isD2Tpl ? '/recordings/d2/preview' : '/recordings/graphviz/preview', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
@@ -4372,6 +4555,15 @@
           source = applyThemeToSource(source, theme);
           requestPreview(source);
         });
+      return;
+    }
+
+    if (tplKey.startsWith('d2_') && MD_D2_TEMPLATES[tplKey]) {
+      let d2Src = MD_D2_TEMPLATES[tplKey];
+      if (theme && theme !== 'auto') {
+        d2Src = d2Src.replace(/theme:\s*:\w+/, `theme: :${theme}`);
+      }
+      requestPreview(d2Src);
       return;
     }
 
@@ -4419,6 +4611,9 @@
     }
     if (mdGraphvizNewEngineSelect && mdGraphvizEngine) {
       mdGraphvizNewEngineSelect.value = mdGraphvizEngine.value || 'dot';
+    }
+    if (mdGraphvizNewD2LayoutSelect && mdD2Layout) {
+      mdGraphvizNewD2LayoutSelect.value = mdD2Layout.value || 'dagre';
     }
     if (mdGraphvizNewError) {
       mdGraphvizNewError.style.display = 'none';
@@ -4474,6 +4669,23 @@
       return;
     }
 
+    if (tplKey.startsWith('d2_') && MD_D2_TEMPLATES[tplKey]) {
+      setDiagramKind('d2');
+      if (mdD2Layout && mdGraphvizNewD2LayoutSelect) {
+        mdD2Layout.value = mdGraphvizNewD2LayoutSelect.value || 'dagre';
+      }
+      if (mdD2Theme) {
+        mdD2Theme.value = mapModalThemeToD2Theme(theme);
+      }
+      let d2Src = MD_D2_TEMPLATES[tplKey];
+      if (theme && theme !== 'auto') {
+        d2Src = d2Src.replace(/theme:\s*:\w+/, `theme: :${theme}`);
+      }
+      applyCreatedDiagram(cleanName, d2Src);
+      return;
+    }
+
+    setDiagramKind('dot');
     let source = '';
     if (tplKey && tplKey !== '__blank__' && MD_GRAPHVIZ_TEMPLATES[tplKey]) {
       source = formatGraphvizDocHeader(cleanName) + MD_GRAPHVIZ_TEMPLATES[tplKey];
@@ -4684,15 +4896,21 @@
       }
     }
 
+    const isD2 = (mdDiagramKind === 'd2');
     const body = new URLSearchParams();
     body.set('source', source);
     body.set('name', name);
     body.set('format', 'svg');
-    body.set('engine', engine);
     body.set('walkthrough', activeWalkthrough || '');
+    if (isD2) {
+      body.set('layout', (mdD2Layout && mdD2Layout.value) || 'dagre');
+      body.set('theme', (mdD2Theme && mdD2Theme.value) || 'slate');
+    } else {
+      body.set('engine', engine);
+    }
     if (base) body.set('base', base);
 
-    fetch('/recordings/graphviz', {
+    fetch(isD2 ? '/recordings/d2' : '/recordings/graphviz', {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
@@ -5178,6 +5396,52 @@
         }
       });
     }
+    if (mdDiagramKindDot) {
+      mdDiagramKindDot.addEventListener('click', () => {
+        setDiagramKind('dot');
+        if (getGraphvizEditorValue().trim()) renderGraphviz();
+      });
+    }
+    if (mdDiagramKindD2) {
+      mdDiagramKindD2.addEventListener('click', () => {
+        setDiagramKind('d2');
+        if (!getGraphvizEditorValue().trim()) {
+          setGraphvizEditorValue(MD_D2_TEMPLATES.d2_blank);
+        }
+        renderGraphviz();
+      });
+    }
+    if (mdD2Layout) {
+      mdD2Layout.addEventListener('change', () => {
+        if (mdDiagramKind === 'd2' && getGraphvizEditorValue().trim()) renderGraphviz();
+      });
+    }
+    if (mdD2Theme) {
+      mdD2Theme.addEventListener('change', () => {
+        if (mdDiagramKind === 'd2' && getGraphvizEditorValue().trim()) renderGraphviz();
+      });
+    }
+    if (mdD2BlocksBtn && mdD2BlocksMenu) {
+      mdD2BlocksBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const isOpen = mdD2BlocksMenu.style.display === 'block';
+        mdD2BlocksMenu.style.display = isOpen ? 'none' : 'block';
+      });
+      document.addEventListener('click', (e) => {
+        if (mdD2BlocksMenu && !mdD2BlocksMenu.contains(e.target) && e.target !== mdD2BlocksBtn && !mdD2BlocksBtn.contains(e.target)) {
+          mdD2BlocksMenu.style.display = 'none';
+        }
+      });
+      mdD2BlocksMenu.addEventListener('click', (e) => {
+        const item = e.target.closest('.md-d2-snippet-item');
+        if (!item) return;
+        e.stopPropagation();
+        const key = item.dataset.snippet;
+        const snip = MD_D2_SNIPPETS[key];
+        if (snip) insertGraphvizSnippet(snip);
+        mdD2BlocksMenu.style.display = 'none';
+      });
+    }
     if (mdGraphvizTemplate) {
       mdGraphvizTemplate.addEventListener('change', () => {
         const key = mdGraphvizTemplate.value;
@@ -5335,6 +5599,9 @@
     }
     if (mdGraphvizNewEngineSelect) {
       mdGraphvizNewEngineSelect.addEventListener('change', updateNewDiagramTemplatePreview);
+    }
+    if (mdGraphvizNewD2LayoutSelect) {
+      mdGraphvizNewD2LayoutSelect.addEventListener('change', updateNewDiagramTemplatePreview);
     }
     if (mdGraphvizEngine) {
       mdGraphvizEngine.addEventListener('change', () => {

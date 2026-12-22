@@ -144,6 +144,10 @@ packages() {
 
   ${TOUCH} /etc/containers/nodocker
   ${GEM} install --no-document "${GEMS[@]}" > /dev/null 2>&1
+
+  if [ ! -x /usr/local/bin/d2 ]; then
+    ${CURL} -fsSL https://d2lang.com/install.sh | sh -s -- --prefix=/usr/local > /dev/null 2>&1
+  fi
 }
 
 config() {

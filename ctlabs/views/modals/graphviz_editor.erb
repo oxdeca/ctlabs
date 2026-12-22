@@ -10,7 +10,7 @@
   <div class="w3-modal-content w3-round-large w3-card-4" style="background-color: #1e293b; color: #f8fafc; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0 auto; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);">
     <header style="background-color: #0f172a; border-top-left-radius: 8px; border-top-right-radius: 8px; padding: 10px 16px; border-bottom: 1px solid #334155; display: flex; justify-content: space-between; align-items: center; flex: none; width: 100%; box-sizing: border-box;">
       <h3 style="margin: 0; font-size: 1.1em; font-weight: 600; color: #38bdf8; display: flex; align-items: center; gap: 8px;">
-        <i class="fas fa-project-diagram"></i> Graphviz Diagram
+        <i class="fas fa-project-diagram"></i> <span id="md-graphviz-modal-title-text">Graphviz Diagram</span>
       </h3>
       <button type="button" onclick="document.getElementById('md-graphviz-modal').style.display='none'" class="w3-button w3-small w3-round w3-hover-red" style="background: transparent; border: 1px solid transparent; color: #94a3b8; padding: 4px 10px; display: inline-flex; align-items: center; justify-content: center; height: 28px; font-size: 1.2em; line-height: 1; flex-shrink: 0; cursor: pointer;" title="Close (Esc)">
         &times;
@@ -22,6 +22,11 @@
         <!-- Left: Title input -->
         <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1 1 auto; min-width: 250px;">
           <input type="hidden" id="md-graphviz-existing" value="" />
+
+          <div style="display: inline-flex; align-items: center; background: #0f172a; border: 1px solid #475569; border-radius: 5px; padding: 2px; height: 32px; box-sizing: border-box;">
+            <button type="button" id="md-diagram-kind-dot" title="Graphviz DOT diagram" style="padding: 2px 10px; font-size: 0.78em; border-radius: 3px; border: none; cursor: pointer; height: 26px; background: #0284c7; color: #ffffff; font-weight: 600;">DOT</button>
+            <button type="button" id="md-diagram-kind-d2" title="D2 diagram (modern &amp; sketch mode)" style="padding: 2px 10px; font-size: 0.78em; border-radius: 3px; border: none; cursor: pointer; height: 26px; background: transparent; color: #94a3b8; font-weight: 500;">D2</button>
+          </div>
 
           <div style="display: inline-flex; align-items: center; gap: 6px; flex: 1 1 300px; max-width: 520px;">
             <span style="color: #94a3b8; font-size: 0.84em; font-weight: 500; display: flex; align-items: center; gap: 5px; flex-shrink: 0;">
@@ -46,13 +51,45 @@
               <div style="display: inline-flex; align-items: center; background: #0f172a; border: 1px solid #475569; border-radius: 4px; padding: 2px; height: 28px; box-sizing: border-box;">
                 <button type="button" id="md-graphviz-tab-source" title="Edit source template" style="padding: 2px 8px; font-size: 0.78em; border-radius: 3px; border: none; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; height: 22px; background: #0284c7; color: #ffffff; font-weight: 600; transition: all 0.15s;">
                   <i class="fas fa-edit"></i>
-                  <span>Source (ERB)</span>
+                  <span id="md-graphviz-tab-source-label">Source (ERB)</span>
                 </button>
-                <button type="button" id="md-graphviz-tab-dot" title="View compiled Graphviz DOT code" style="padding: 2px 8px; font-size: 0.78em; border-radius: 3px; border: none; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; height: 22px; background: transparent; color: #94a3b8; font-weight: 500; transition: all 0.15s;">
+                <button type="button" id="md-graphviz-tab-dot" title="View compiled output code" style="padding: 2px 8px; font-size: 0.78em; border-radius: 3px; border: none; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; height: 22px; background: transparent; color: #94a3b8; font-weight: 500; transition: all 0.15s;">
                   <i class="fas fa-code"></i>
-                  <span>Generated DOT</span>
+                  <span id="md-graphviz-tab-dot-label">Generated DOT</span>
                   <span id="md-graphviz-tab-dot-badge" style="display: none; font-size: 0.7em; padding: 0 4px; border-radius: 8px; background: #0369a1; color: #e0f2fe; margin-left: 2px;">ready</span>
                 </button>
+              </div>
+
+              <!-- D2 Snippets (D2 mode only) -->
+              <div id="md-d2-blocks-wrapper" style="position: relative; display: none;">
+                <button type="button" id="md-d2-blocks-btn" title="Insert D2 DSL snippet" style="height: 28px; padding: 0 9px; border-radius: 4px; border: 1px solid #0284c7; background: #0369a1; color: #ffffff; font-size: 0.78em; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; font-weight: 600; transition: background 0.15s;">
+                  <i class="fas fa-cubes"></i>
+                  <span>Snippets</span>
+                  <i class="fas fa-caret-down" style="font-size: 0.75em;"></i>
+                </button>
+                <div id="md-d2-blocks-menu" style="display: none; position: absolute; left: 0; top: 100%; margin-top: 4px; min-width: 280px; max-height: 440px; overflow-y: auto; background: #0f172a; border: 1px solid #334155; border-radius: 6px; box-shadow: 0 10px 25px rgba(0, 0, 0, 0.6); z-index: 100; padding: 4px 0; font-size: 0.8em;">
+                  <div style="padding: 4px 10px; font-size: 0.75em; text-transform: uppercase; letter-spacing: 0.5px; color: #38bdf8; font-weight: 700; background: #1e293b;">Header &amp; Layout</div>
+                  <button type="button" class="md-d2-snippet-item" data-snippet="d2_header" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>D2 Header (Sketch)</span><code style="font-size:0.85em; color:#94a3b8;">d2_header(...)</code></button>
+                  <button type="button" class="md-d2-snippet-item" data-snippet="d2_seq" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Sequence Diagram</span><code style="font-size:0.85em; color:#94a3b8;">sequence_diagram</code></button>
+                  <button type="button" class="md-d2-snippet-item" data-snippet="d2_loop" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Loop (.each)</span><code style="font-size:0.85em; color:#94a3b8;">&lt;% ...each %&gt;</code></button>
+
+                  <div style="padding: 4px 10px; font-size: 0.75em; text-transform: uppercase; letter-spacing: 0.5px; color: #38bdf8; font-weight: 700; background: #1e293b; margin-top: 2px;">Nodes &amp; Shapes (DSL)</div>
+                  <button type="button" class="md-d2-snippet-item" data-snippet="d2_server" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span style="display:inline-flex;align-items:center;gap:6px;"><img src="/net-icons/server.svg" style="width:15px;height:15px;"> Server</span><code style="font-size:0.85em; color:#94a3b8;">server(...)</code></button>
+                  <button type="button" class="md-d2-snippet-item" data-snippet="d2_db" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span style="display:inline-flex;align-items:center;gap:6px;"><img src="/net-icons/database.svg" style="width:15px;height:15px;"> Database</span><code style="font-size:0.85em; color:#94a3b8;">database(...)</code></button>
+                  <button type="button" class="md-d2-snippet-item" data-snippet="d2_lb" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span style="display:inline-flex;align-items:center;gap:6px;"><img src="/net-icons/loadbalancer.svg" style="width:15px;height:15px;"> Load Balancer</span><code style="font-size:0.85em; color:#94a3b8;">loadbalancer(...)</code></button>
+                  <button type="button" class="md-d2-snippet-item" data-snippet="d2_cloud" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span style="display:inline-flex;align-items:center;gap:6px;"><img src="/net-icons/cloud.svg" style="width:15px;height:15px;"> Cloud / CDN</span><code style="font-size:0.85em; color:#94a3b8;">cloud(...)</code></button>
+                  <button type="button" class="md-d2-snippet-item" data-snippet="d2_host" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span style="display:inline-flex;align-items:center;gap:6px;"><img src="/net-icons/host.svg" style="width:15px;height:15px;"> Host</span><code style="font-size:0.85em; color:#94a3b8;">host(...)</code></button>
+                  <button type="button" class="md-d2-snippet-item" data-snippet="d2_client" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Client (Person)</span><code style="font-size:0.85em; color:#94a3b8;">client(...)</code></button>
+                  <button type="button" class="md-d2-snippet-item" data-snippet="d2_queue" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Message Queue</span><code style="font-size:0.85em; color:#94a3b8;">queue(...)</code></button>
+                  <button type="button" class="md-d2-snippet-item" data-snippet="d2_hex" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Microservice</span><code style="font-size:0.85em; color:#94a3b8;">microservice(...)</code></button>
+
+                  <div style="padding: 4px 10px; font-size: 0.75em; text-transform: uppercase; letter-spacing: 0.5px; color: #38bdf8; font-weight: 700; background: #1e293b; margin-top: 2px;">Tiers &amp; Links (DSL)</div>
+                  <button type="button" class="md-d2-snippet-item" data-snippet="d2_tier" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Tier / Container</span><code style="font-size:0.85em; color:#94a3b8;">tier_start / tier_end</code></button>
+                  <button type="button" class="md-d2-snippet-item" data-snippet="d2_link" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Directed Link</span><code style="font-size:0.85em; color:#94a3b8;">link(a, b)</code></button>
+                  <button type="button" class="md-d2-snippet-item" data-snippet="d2_link_dashed" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Dashed Async Link</span><code style="font-size:0.85em; color:#94a3b8;">link(..., dashed: true)</code></button>
+                  <button type="button" class="md-d2-snippet-item" data-snippet="d2_links" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Multi Links</span><code style="font-size:0.85em; color:#94a3b8;">links(from, *to)</code></button>
+                  <button type="button" class="md-d2-snippet-item" data-snippet="d2_chain" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Chain</span><code style="font-size:0.85em; color:#94a3b8;">chain(a, b, c)</code></button>
+                </div>
               </div>
 
               <!-- Snippets Dropdown -->
@@ -143,7 +180,7 @@
           <div id="md-graphviz-dot-container" style="display: none; flex: 1 1 0%; min-height: 0; flex-direction: column; position: relative; border: 1px solid #475569; border-radius: 6px; overflow: hidden; background: #0b1120;">
             <div style="display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; background: #0f172a; border-bottom: 1px solid #334155; flex: none;">
               <span style="color: #94a3b8; font-size: 0.78em; font-family: monospace; display: flex; align-items: center; gap: 6px;">
-                <i class="fas fa-code" style="color: #38bdf8;"></i> Compiled Graphviz DOT output
+                <i class="fas fa-code" style="color: #38bdf8;"></i> <span id="md-graphviz-dot-header-label">Compiled Graphviz DOT output</span>
               </span>
               <div style="display: flex; align-items: center; gap: 6px;">
                 <button type="button" id="md-graphviz-dot-use-btn" title="Replace ERB template with compiled DOT code so you can edit the DOT source directly" style="height: 24px; padding: 0 9px; border-radius: 3px; border: 1px solid #0284c7; background: #0284c7; color: #ffffff; font-size: 0.75em; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; font-weight: 600; transition: all 0.15s;">
@@ -225,7 +262,7 @@
                   <div style="padding: 6px 12px; font-size: 0.72em; text-transform: uppercase; color: #94a3b8; font-weight: 700; letter-spacing: 0.5px; border-top: 1px solid #334155; border-bottom: 1px solid #334155; margin-top: 4px; margin-bottom: 4px;">
                     <i class="fas fa-eye" style="color: #38bdf8; margin-right: 4px;"></i> Preview Settings
                   </div>
-                  <div style="padding: 6px 12px;">
+                  <div id="md-graphviz-engine-group" style="padding: 6px 12px;">
                     <div style="font-size: 0.82em; color: #cbd5e1; margin-bottom: 5px; display: flex; align-items: center; gap: 6px;">
                       <i class="fas fa-cogs" style="color: #38bdf8; width: 14px; text-align: center;"></i> Layout engine
                     </div>
@@ -238,6 +275,28 @@
                       <option value="twopi">twopi (radial)</option>
                       <option value="osage">osage (clustered)</option>
                       <option value="patchwork">patchwork (treemap)</option>
+                    </select>
+                  </div>
+                  <div id="md-d2-settings-group" style="display: none; padding: 6px 12px;">
+                    <div style="font-size: 0.82em; color: #cbd5e1; margin-bottom: 5px; display: flex; align-items: center; gap: 6px;">
+                      <i class="fas fa-cogs" style="color: #38bdf8; width: 14px; text-align: center;"></i> D2 Layout
+                    </div>
+                    <select id="md-d2-layout" style="width: 100%; box-sizing: border-box; background: #0f172a; border: 1px solid #475569; color: #f8fafc; padding: 4px 8px; border-radius: 4px; font-size: 0.82em; cursor: pointer; margin-bottom: 8px;">
+                      <option value="dagre" selected>dagre (default)</option>
+                      <option value="elk">elk (layered)</option>
+                      <option value="tala">tala (native)</option>
+                    </select>
+                    <div style="font-size: 0.82em; color: #cbd5e1; margin-bottom: 5px; display: flex; align-items: center; gap: 6px;">
+                      <i class="fas fa-palette" style="color: #38bdf8; width: 14px; text-align: center;"></i> D2 Theme
+                    </div>
+                    <select id="md-d2-theme" style="width: 100%; box-sizing: border-box; background: #0f172a; border: 1px solid #475569; color: #f8fafc; padding: 4px 8px; border-radius: 4px; font-size: 0.82em; cursor: pointer;">
+                      <option value="slate" selected>🌌 Cyber Slate (Dark)</option>
+                      <option value="light">📄 Clean Paper (Light)</option>
+                      <option value="nord">❄️ Nord Arctic (Cyan)</option>
+                      <option value="dracula">🧛 Dracula (Purple)</option>
+                      <option value="amber">🍯 Amber Gold (Warm)</option>
+                      <option value="emerald">🌲 Emerald Forest (Green)</option>
+                      <option value="0">D2 Neutral Default</option>
                     </select>
                   </div>
                   <div style="padding: 6px 12px; display: flex; align-items: center; justify-content: space-between;">
@@ -360,6 +419,11 @@
           </label>
           <select id="md-graphviz-new-template-select" style="width: 100%; box-sizing: border-box; background: #0f172a; border: 1px solid #475569; border-radius: 4px; padding: 7px 10px; color: #f8fafc; font-size: 0.9em; cursor: pointer;">
             <option value="__blank__">Blank Diagram (Default starter)</option>
+            <optgroup label="D2 Diagrams (Modern / Sketch)">
+              <option value="d2_system_design">System Design Architecture (D2 + Sketch)</option>
+              <option value="d2_sequence">API Request Sequence (D2)</option>
+              <option value="d2_blank">Blank D2 Diagram</option>
+            </optgroup>
             <optgroup label="Cloud &amp; Infrastructure">
               <option value="erb_enterprise">Enterprise Multi-Tier Architecture (Cyber Slate)</option>
               <option value="erb_cloud_vpc">Cloud VPC &amp; Subnets (Nord Arctic)</option>
@@ -412,7 +476,7 @@
           </select>
         </div>
 
-        <div>
+        <div id="md-graphviz-new-dot-engine-wrap">
           <label for="md-graphviz-new-engine-select" style="display: block; font-size: 0.85em; font-weight: 600; color: #cbd5e1; margin-bottom: 6px;">
             <i class="fas fa-cogs" style="color: #38bdf8;"></i> Layout Engine
           </label>
@@ -425,6 +489,16 @@
             <option value="twopi">twopi (radial)</option>
             <option value="osage">osage (clustered)</option>
             <option value="patchwork">patchwork (treemap)</option>
+          </select>
+        </div>
+        <div id="md-graphviz-new-d2-layout-wrap" style="display: none;">
+          <label for="md-graphviz-new-d2-layout-select" style="display: block; font-size: 0.85em; font-weight: 600; color: #cbd5e1; margin-bottom: 6px;">
+            <i class="fas fa-cogs" style="color: #38bdf8;"></i> D2 Layout Engine
+          </label>
+          <select id="md-graphviz-new-d2-layout-select" style="width: 100%; box-sizing: border-box; background: #0f172a; border: 1px solid #475569; border-radius: 4px; padding: 7px 10px; color: #f8fafc; font-size: 0.9em; cursor: pointer;">
+            <option value="dagre" selected>dagre (default)</option>
+            <option value="elk">elk (layered)</option>
+            <option value="tala">tala (native)</option>
           </select>
         </div>
         <div id="md-graphviz-new-error" style="display: none; color: #fca5a5; background: #450a0a; border: 1px solid #7f1d1d; border-radius: 4px; padding: 6px 10px; font-size: 0.82em;"></div>

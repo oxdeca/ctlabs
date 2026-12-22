@@ -97,8 +97,10 @@ class RecordingService
     }
   }.freeze
   IMAGE_EXTS      = ['.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.jxl'].freeze
-  DIAGRAM_EXTS    = ['.svg', '.png'].freeze
-  DOT_EXT         = '.dot'
+  DIAGRAM_EXTS        = ['.svg', '.png'].freeze
+  DOT_EXT             = '.dot'
+  D2_EXT              = '.d2'
+  DIAGRAM_SOURCE_EXTS = [DOT_EXT, D2_EXT].freeze
   IMAGE_REF_RE    = %r{(?<![\w.-])images/([a-zA-Z0-9_.-]+)}
   MANIFEST        = '_walkthrough.json'
   LEGACY_MANIFEST = '_walkthroughs.json'
@@ -518,15 +520,16 @@ class RecordingService
     !%w[. ..].include?(clean)
   end
 
-  def self.save_diagram(rendered, original_name, walkthrough: nil, source: nil, format: 'svg', base: nil)
+  def self.save_diagram(rendered, original_name, walkthrough: nil, source: nil, format: 'svg', base: nil, source_ext: DOT_EXT)
     ext = ".#{format.to_s.downcase}"
     ext = '.svg' unless DIAGRAM_EXTS.include?(ext)
+    src_ext = DIAGRAM_SOURCE_EXTS.include?(source_ext.to_s.downcase) ? source_ext.to_s.downcase : DOT_EXT
 
-    clean_base = base.to_s.strip.sub(/\.(svg|png|dot|jpe?g|webp)\z/i, '')
+    clean_base = base.to_s.strip.sub(/\.(svg|png|dot|d2|jpe?g|webp)\z/i, '')
     clean_base = '' unless diagram_base_valid?(clean_base)
 
     if clean_base.empty?
-      clean_base = File.basename(original_name.to_s).sub(/\.(svg|png|dot|jpe?g|webp)\z/i, '').gsub(/[^a-zA-Z0-9_.-]+/, '_').strip[0, 60]
+      clean_base = File.basename(original_name.to_s).sub(/\.(svg|png|dot|d2|jpe?g|webp)\z/i, '').gsub(/[^a-zA-Z0-9_.-]+/, '_').strip[0, 60]
       clean_base = 'diagram' if clean_base.empty? || !diagram_base_valid?(clean_base)
     end
 
@@ -538,12 +541,12 @@ class RecordingService
     data = rendered.respond_to?(:read) ? rendered.read : rendered.to_s
     File.binwrite(target, data)
     File.chmod(0644, target) rescue nil
-    File.write(File.join(target_dir, "#{clean_base}#{DOT_EXT}"), source.to_s, mode: 'wb') unless source.nil?
+    File.write(File.join(target_dir, "#{clean_base}#{src_ext}"), source.to_s, mode: 'wb') unless source.nil?
 
     if walkthrough.to_s.strip.empty?
       begin
         ensure_images_dir
-        [filename, "#{clean_base}#{DOT_EXT}"].each do |name|
+        [filename, "#{clean_base}#{src_ext}"].each do |name|
           src = File.join(target_dir, name)
           dst = File.join(images_dir, name)
           FileUtils.cp(src, dst) if File.file?(src) && src != dst
@@ -552,49 +555,66 @@ class RecordingService
       end
     end
 
-    dot_target = File.join(target_dir, "#{clean_base}#{DOT_EXT}")
+    src_target = File.join(target_dir, "#{clean_base}#{src_ext}")
     commit_files = [target]
-    commit_files << dot_target if File.file?(dot_target)
+    commit_files << src_target if File.file?(src_target)
     RecordingGitService.commit("Save diagram '#{clean_base}'#{walkthrough ? " in '#{walkthrough}'" : ''}", files: commit_files, slug: walkthrough) rescue nil
 
-    { 'filename' => filename, 'base' => clean_base }
+    { 'filename' => filename, 'base' => clean_base, 'kind' => (src_ext == D2_EXT ? 'd2' : 'dot') }
   end
 
   def self.diagram_sources(slug)
     key, = walkthrough_entry(slug)
     dir = ensure_images_dir(key)
 
-    Dir.glob(File.join(dir, "*#{DOT_EXT}")).filter_map do |path|
-      next unless File.file?(path)
+    entries = []
+    DIAGRAM_SOURCE_EXTS.each do |src_ext|
+      Dir.glob(File.join(dir, "*#{src_ext}")).each do |path|
+        next unless File.file?(path)
 
-      base = File.basename(path, DOT_EXT)
-      next unless diagram_base_valid?(base)
+        base = File.basename(path, src_ext)
+        next unless diagram_base_valid?(base)
 
-      svg = File.join(dir, "#{base}.svg")
-      png = File.join(dir, "#{base}.png")
-      image = if File.file?(svg)
-                "#{base}.svg"
-              elsif File.file?(png)
-                "#{base}.png"
-              end
+        svg = File.join(dir, "#{base}.svg")
+        png = File.join(dir, "#{base}.png")
+        image = if File.file?(svg)
+                  "#{base}.svg"
+                elsif File.file?(png)
+                  "#{base}.png"
+                end
 
-      {
-        'base'       => base,
-        'filename'   => image,
-        'url'        => image ? "/recordings/images/#{image}" : nil,
-        'updated_at' => File.mtime(path).to_i
-      }
-    end.sort_by { |entry| -entry['updated_at'] }
+        entries << {
+          'base'       => base,
+          'kind'       => (src_ext == D2_EXT ? 'd2' : 'dot'),
+          'filename'   => image,
+          'url'        => image ? "/recordings/images/#{image}" : nil,
+          'updated_at' => File.mtime(path).to_i
+        }
+      end
+    end
+    entries.sort_by { |entry| -entry['updated_at'] }
   end
 
-  def self.diagram_source(slug, base)
+  def self.diagram_source_info(slug, base)
     return nil unless diagram_base_valid?(base)
 
     key, = walkthrough_entry(slug)
-    path = File.join(ensure_images_dir(key), "#{base}#{DOT_EXT}")
-    return nil unless File.file?(path)
+    dir = ensure_images_dir(key)
+    DIAGRAM_SOURCE_EXTS.each do |src_ext|
+      path = File.join(dir, "#{base}#{src_ext}")
+      if File.file?(path)
+        return {
+          source: File.read(path, encoding: 'UTF-8'),
+          kind:   (src_ext == D2_EXT ? 'd2' : 'dot')
+        }
+      end
+    end
+    nil
+  end
 
-    File.read(path, encoding: 'UTF-8')
+  def self.diagram_source(slug, base)
+    info = diagram_source_info(slug, base)
+    info ? info[:source] : nil
   end
 
   def self.rename_diagram(slug, old_base, new_base)
@@ -606,13 +626,15 @@ class RecordingService
     return { ok: true, old_base: old_clean, new_base: new_clean } if old_clean == new_clean
 
     scoped_dir = ensure_images_dir(key)
-    old_dot = File.join(scoped_dir, "#{old_clean}#{DOT_EXT}")
-    new_dot = File.join(scoped_dir, "#{new_clean}#{DOT_EXT}")
+    src_ext = DIAGRAM_SOURCE_EXTS.find { |ext| File.exist?(File.join(scoped_dir, "#{old_clean}#{ext}")) }
+    return { ok: false, error: "Source diagram '#{old_clean}' not found" } unless src_ext
+
+    old_dot = File.join(scoped_dir, "#{old_clean}#{src_ext}")
+    new_dot = File.join(scoped_dir, "#{new_clean}#{src_ext}")
 
     return { ok: false, error: "Diagram '#{new_clean}' already exists" } if File.exist?(new_dot)
-    return { ok: false, error: "Source diagram '#{old_clean}' not found" } unless File.exist?(old_dot)
 
-    # Rename .dot and images in scoped dir
+    # Rename source and images in scoped dir
     FileUtils.mv(old_dot, new_dot) if File.exist?(old_dot)
     old_svg = File.join(scoped_dir, "#{old_clean}.svg")
     new_svg = File.join(scoped_dir, "#{new_clean}.svg")
@@ -625,8 +647,8 @@ class RecordingService
     global_dir = ensure_images_dir
     g_new_dot = nil
     if scoped_dir != global_dir
-      g_old_dot = File.join(global_dir, "#{old_clean}#{DOT_EXT}")
-      g_new_dot = File.join(global_dir, "#{new_clean}#{DOT_EXT}")
+      g_old_dot = File.join(global_dir, "#{old_clean}#{src_ext}")
+      g_new_dot = File.join(global_dir, "#{new_clean}#{src_ext}")
       FileUtils.mv(g_old_dot, g_new_dot) if File.exist?(g_old_dot) && !File.exist?(g_new_dot)
       g_old_svg = File.join(global_dir, "#{old_clean}.svg")
       g_new_svg = File.join(global_dir, "#{new_clean}.svg")
