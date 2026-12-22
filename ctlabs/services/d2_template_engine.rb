@@ -135,7 +135,7 @@ class D2TemplateContext
     node(id, name: name, subtitle: subtitle, shape: shape, **attr)
   end
 
-  def tier_start(id, label: nil, dashed: true, color: nil, fillcolor: nil)
+  def tier_start(id, label: nil, dashed: true, color: nil, fillcolor: nil, layout: nil)
     sid = safe_id(id)
     lbl = label ? label.to_s : sid
     out = +"#{pad}#{sid}: \"#{safe_label(lbl)}\" {\n"
@@ -143,6 +143,7 @@ class D2TemplateContext
     out << "#{pad}  style.stroke: \"#{color}\"\n" if color
     out << "#{pad}  style.fill: \"#{fillcolor}\"\n" if fillcolor
     @indent += 1
+    out << self.layout(layout) if layout
     out
   end
 
@@ -151,8 +152,8 @@ class D2TemplateContext
     "#{pad}}\n"
   end
 
-  def tier(id, label: nil, dashed: true, color: nil, fillcolor: nil, &block)
-    buf = +tier_start(id, label: label, dashed: dashed, color: color, fillcolor: fillcolor)
+  def tier(id, label: nil, dashed: true, color: nil, fillcolor: nil, layout: nil, &block)
+    buf = +tier_start(id, label: label, dashed: dashed, color: color, fillcolor: fillcolor, layout: layout)
     if block_given?
       res = yield
       buf << res.to_s if res.is_a?(String)
@@ -193,8 +194,32 @@ class D2TemplateContext
     list.each_cons(2).map { |a, b| link(a, b, label: label, dashed: dashed, animated: animated, bidirectional: bidirectional, color: color, font_color: font_color, stroke_width: stroke_width, **attr) }.join
   end
 
+  def layout(kind = :orthogonal, columns: nil, rows: nil, map: nil, center: nil, **opts)
+    k = kind.to_s.strip.downcase
+    k = 'orthogonal' if k.empty?
+    props = []
+    if map && !map.to_s.strip.empty?
+      map_lines = map.to_s.strip.lines.map { |l| "#{pad}    #{l.rstrip}" }.join("\n")
+      props << "#{pad}  map: |\n#{map_lines}\n#{pad}  |"
+    end
+    props << "#{pad}  columns: #{columns}" if columns
+    props << "#{pad}  rows: #{rows}" if rows
+    props << "#{pad}  center: #{safe_id(center)}" if center
+    opts.each do |ok, ov|
+      next if ov.nil?
+      key = ok.to_s.tr('_', '-')
+      val = (ov == true || ov == false || ov.is_a?(Numeric)) ? ov.to_s : %("#{safe_label(ov)}")
+      props << "#{pad}  #{key}: #{val}"
+    end
+    if props.empty?
+      "#{pad}layout: #{k}\n"
+    else
+      "#{pad}layout: #{k} {\n#{props.join("\n")}\n#{pad}}\n"
+    end
+  end
+
   def sequence_diagram
-    "#{pad}shape: sequence_diagram\n"
+    layout(:sequence)
   end
 
   def get_binding

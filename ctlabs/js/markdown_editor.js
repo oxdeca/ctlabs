@@ -4255,7 +4255,11 @@
 
   const MD_D2_SNIPPETS = {
     d2_header: `<%= d2_header("Diagram Title", direction: "down", theme: :slate, sketch: true) %>\n`,
-    d2_seq: `<%= sequence_diagram %>\n`,
+    d2_layout_grid: `<%= layout(:grid, map: "top_left  top_right\\nbottom    bottom") %>\n`,
+    d2_layout_hierarchical: `<%= layout(:hierarchical) %>\n`,
+    d2_layout_cycle: `<%= layout(:cycle) %>\n`,
+    d2_layout_orthogonal: `<%= layout(:orthogonal) %>\n`,
+    d2_seq: `<%= layout(:sequence) %>\n`,
     d2_loop: `<% (1..3).each do |i| %>\n  <%= server("app0#{i}", name: "App 0#{i}") %>\n<% end %>\n`,
     d2_server: `<%= server("api", name: "API Server", subtitle: "Stateless") %>\n`,
     d2_db: `<%= database("db", name: "Primary DB", engine: "PostgreSQL") %>\n`,
@@ -4299,8 +4303,27 @@
 <%= link("app.api2", "cache") %>
 <%= link("app.api1", "db.primary", label: "Write") %>
 <%= link("app.api2", "db.replica", label: "Read") %>`,
+    d2_mixed_layouts: `<%= d2_header("Distributed Write & Replication", theme: :slate, sketch: false) %>
+<%= layout(:grid, map: "routes  ring\nwrite   write") %>
+
+<%= tier_start("routes", label: "Write routing", layout: :hierarchical, dashed: false) %>
+  <%= link("API", "A") %>
+  <%= link("API", "B") %>
+  <%= link("API", "C") %>
+<%= tier_end %>
+
+<%= tier_start("ring", label: "Replica order", layout: :cycle, dashed: false) %>
+  <%= chain("A", "B", "C", "A") %>
+<%= tier_end %>
+
+<%= tier_start("write", label: "One write", layout: :sequence, dashed: false) %>
+  <%= link("API", "B", label: "Store") %>
+  <%= link("B", "C", label: "Replicate") %>
+  <%= link("C", "B", label: "Stored") %>
+  <%= link("B", "API", label: "Done") %>
+<%= tier_end %>`,
     d2_sequence: `<%= d2_header("API Request Sequence", theme: :slate, sketch: false) %>
-<%= sequence_diagram %>
+<%= layout(:sequence) %>
 
 <%= client("client", name: "Client") %>
 <%= gateway("gw", name: "API Gateway") %>
@@ -4490,6 +4513,7 @@
   const MD_GRAPHVIZ_TEMPLATE_DESCRIPTIONS = {
     __blank__: 'Default starter diagram with 3 basic nodes (Start → Process → Done). Great for starting clean.',
     d2_system_design: 'Modern layered System Design diagram in D2 with hand-drawn Sketch mode and net-icons.',
+    d2_mixed_layouts: 'Combines grid map, hierarchical routing, cycle ring, and sequence diagram inside one D2 diagram.',
     d2_sequence: 'Clean API request sequence diagram in D2.',
     d2_blank: 'Minimal D2 starter diagram with net-icons.',
     lab_topo: 'Current live lab data network topology, including routers, switches, and hosts.',
