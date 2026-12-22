@@ -57,6 +57,13 @@
   const mdGraphvizTabDot = document.getElementById('md-graphviz-tab-dot');
   const mdGraphvizTabDotLabel = document.getElementById('md-graphviz-tab-dot-label');
   const mdGraphvizTabDotBadge = document.getElementById('md-graphviz-tab-dot-badge');
+  const mdD2TabAscii = document.getElementById('md-d2-tab-ascii');
+  const mdD2AsciiContainer = document.getElementById('md-d2-ascii-container');
+  const mdD2AsciiMode = document.getElementById('md-d2-ascii-mode');
+  const mdD2AsciiInsertBtn = document.getElementById('md-d2-ascii-insert-btn');
+  const mdD2AsciiCopyBtn = document.getElementById('md-d2-ascii-copy-btn');
+  const mdD2AsciiCopyText = document.getElementById('md-d2-ascii-copy-text');
+  const mdD2AsciiOutput = document.getElementById('md-d2-ascii-output');
   const mdGraphvizDotHeaderLabel = document.getElementById('md-graphviz-dot-header-label');
   const mdDiagramKindDot = document.getElementById('md-diagram-kind-dot');
   const mdDiagramKindD2 = document.getElementById('md-diagram-kind-d2');
@@ -3198,48 +3205,88 @@
   }
 
   function setGraphvizActiveTab(tab) {
-    mdGraphvizActiveTab = (tab === 'dot') ? 'dot' : 'source';
-    if (mdGraphvizTabSource) {
-      if (mdGraphvizActiveTab === 'source') {
-        mdGraphvizTabSource.style.background = '#0284c7';
-        mdGraphvizTabSource.style.color = '#ffffff';
-        mdGraphvizTabSource.style.fontWeight = '600';
-      } else {
-        mdGraphvizTabSource.style.background = 'transparent';
-        mdGraphvizTabSource.style.color = '#94a3b8';
-        mdGraphvizTabSource.style.fontWeight = '500';
-      }
+    if (tab === 'dot') {
+      mdGraphvizActiveTab = 'dot';
+    } else if (tab === 'ascii' && mdDiagramKind === 'd2') {
+      mdGraphvizActiveTab = 'ascii';
+    } else {
+      mdGraphvizActiveTab = 'source';
     }
-    if (mdGraphvizTabDot) {
-      if (mdGraphvizActiveTab === 'dot') {
-        mdGraphvizTabDot.style.background = '#0284c7';
-        mdGraphvizTabDot.style.color = '#ffffff';
-        mdGraphvizTabDot.style.fontWeight = '600';
-      } else {
-        mdGraphvizTabDot.style.background = 'transparent';
-        mdGraphvizTabDot.style.color = '#94a3b8';
-        mdGraphvizTabDot.style.fontWeight = '500';
-      }
-    }
+
+    const styleTabBtn = (btn, active) => {
+      if (!btn) return;
+      btn.style.background = active ? '#0284c7' : 'transparent';
+      btn.style.color = active ? '#ffffff' : '#94a3b8';
+      btn.style.fontWeight = active ? '600' : '500';
+    };
+    styleTabBtn(mdGraphvizTabSource, mdGraphvizActiveTab === 'source');
+    styleTabBtn(mdGraphvizTabDot, mdGraphvizActiveTab === 'dot');
+    styleTabBtn(mdD2TabAscii, mdGraphvizActiveTab === 'ascii');
 
     if (mdGraphvizActiveTab === 'dot') {
       if (mdGraphvizEditorContainer) mdGraphvizEditorContainer.style.display = 'none';
       if (mdGraphvizDotContainer) mdGraphvizDotContainer.style.display = 'flex';
+      if (mdD2AsciiContainer) mdD2AsciiContainer.style.display = 'none';
       if (mdGraphvizVimStatusBar) mdGraphvizVimStatusBar.style.display = 'none';
       initGraphvizDotEditor();
       updateGraphvizDotDisplay();
       if (mdGraphvizDotEditor) {
         setTimeout(() => mdGraphvizDotEditor.refresh(), 10);
       }
+    } else if (mdGraphvizActiveTab === 'ascii') {
+      if (mdGraphvizEditorContainer) mdGraphvizEditorContainer.style.display = 'none';
+      if (mdGraphvizDotContainer) mdGraphvizDotContainer.style.display = 'none';
+      if (mdD2AsciiContainer) mdD2AsciiContainer.style.display = 'flex';
+      if (mdGraphvizVimStatusBar) mdGraphvizVimStatusBar.style.display = 'none';
+      renderD2Ascii();
     } else {
       if (mdGraphvizEditorContainer) mdGraphvizEditorContainer.style.display = 'flex';
       if (mdGraphvizDotContainer) mdGraphvizDotContainer.style.display = 'none';
+      if (mdD2AsciiContainer) mdD2AsciiContainer.style.display = 'none';
       if (mdGraphvizVimMode && mdGraphvizVimStatusBar) mdGraphvizVimStatusBar.style.display = 'flex';
       if (mdGraphvizCodeEditor) {
         mdGraphvizCodeEditor.refresh();
         mdGraphvizCodeEditor.focus();
       }
     }
+  }
+
+  function renderD2Ascii() {
+    if (!mdD2AsciiOutput || mdDiagramKind !== 'd2') return Promise.resolve(false);
+    const source = getGraphvizEditorValue();
+    if (!source.trim()) {
+      mdD2AsciiOutput.textContent = '// Enter some D2 source first.';
+      return Promise.resolve(false);
+    }
+    mdD2AsciiOutput.textContent = 'Rendering ASCII...';
+    const activeWalkthrough = getActiveWalkthrough();
+    const body = new URLSearchParams();
+    body.set('source', source);
+    body.set('format', 'txt');
+    body.set('layout', (mdD2Layout && mdD2Layout.value) || 'tala');
+    body.set('theme', (mdD2Theme && mdD2Theme.value) || 'slate');
+    body.set('ascii_mode', (mdD2AsciiMode && mdD2AsciiMode.value) || 'extended');
+    body.set('walkthrough', activeWalkthrough || '');
+
+    return fetch('/recordings/d2/preview', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+      body
+    })
+    .then(res => res.json())
+    .then(data => {
+      if (data.ok && typeof data.ascii === 'string') {
+        mdD2AsciiOutput.textContent = data.ascii;
+        return true;
+      }
+      mdD2AsciiOutput.textContent = '// ' + (data.error || 'Failed to render ASCII diagram.');
+      return false;
+    })
+    .catch(err => {
+      mdD2AsciiOutput.textContent = '// Render failed: ' + (err.message || 'network error');
+      return false;
+    });
   }
 
   function updateGraphvizDotDisplay() {
@@ -4280,6 +4327,12 @@
     if (mdD2SettingsGroup) {
       mdD2SettingsGroup.style.display = isD2 ? 'block' : 'none';
     }
+    if (mdD2TabAscii) {
+      mdD2TabAscii.style.display = isD2 ? 'inline-flex' : 'none';
+    }
+    if (!isD2 && mdGraphvizActiveTab === 'ascii') {
+      setGraphvizActiveTab('source');
+    }
   }
 
   function loadGraphvizSource(base) {
@@ -4349,7 +4402,7 @@
     let previewUrl = '/recordings/graphviz/preview';
     if (isD2) {
       previewUrl = '/recordings/d2/preview';
-      body.set('layout', (mdD2Layout && mdD2Layout.value) || 'dagre');
+      body.set('layout', (mdD2Layout && mdD2Layout.value) || 'tala');
       body.set('theme', (mdD2Theme && mdD2Theme.value) || 'slate');
     } else {
       body.set('engine', engine);
@@ -4370,6 +4423,9 @@
         if (compiled) {
           mdGraphvizLastDot = compiled;
           updateGraphvizDotDisplay();
+        }
+        if (isD2 && mdGraphvizActiveTab === 'ascii') {
+          renderD2Ascii();
         }
         if (!silent && mdGraphvizStatus) mdGraphvizStatus.textContent = 'Preview ready';
         return true;
@@ -4485,7 +4541,7 @@
     if (mdGraphvizNewD2LayoutWrap) mdGraphvizNewD2LayoutWrap.style.display = isD2Tpl ? 'block' : 'none';
 
     const engine = isD2Tpl
-      ? ((mdGraphvizNewD2LayoutSelect && mdGraphvizNewD2LayoutSelect.value) || 'dagre')
+      ? ((mdGraphvizNewD2LayoutSelect && mdGraphvizNewD2LayoutSelect.value) || 'tala')
       : ((mdGraphvizNewEngineSelect && mdGraphvizNewEngineSelect.value) || 'dot');
     const theme = mdGraphvizNewThemeSelect ? mdGraphvizNewThemeSelect.value : 'auto';
 
@@ -4614,7 +4670,7 @@
       mdGraphvizNewEngineSelect.value = mdGraphvizEngine.value || 'dot';
     }
     if (mdGraphvizNewD2LayoutSelect && mdD2Layout) {
-      mdGraphvizNewD2LayoutSelect.value = mdD2Layout.value || 'dagre';
+      mdGraphvizNewD2LayoutSelect.value = mdD2Layout.value || 'tala';
     }
     if (mdGraphvizNewError) {
       mdGraphvizNewError.style.display = 'none';
@@ -4673,7 +4729,7 @@
     if (tplKey.startsWith('d2_') && MD_D2_TEMPLATES[tplKey]) {
       setDiagramKind('d2');
       if (mdD2Layout && mdGraphvizNewD2LayoutSelect) {
-        mdD2Layout.value = mdGraphvizNewD2LayoutSelect.value || 'dagre';
+        mdD2Layout.value = mdGraphvizNewD2LayoutSelect.value || 'tala';
       }
       if (mdD2Theme) {
         mdD2Theme.value = mapModalThemeToD2Theme(theme);
@@ -4904,7 +4960,7 @@
     body.set('format', 'svg');
     body.set('walkthrough', activeWalkthrough || '');
     if (isD2) {
-      body.set('layout', (mdD2Layout && mdD2Layout.value) || 'dagre');
+      body.set('layout', (mdD2Layout && mdD2Layout.value) || 'tala');
       body.set('theme', (mdD2Theme && mdD2Theme.value) || 'slate');
     } else {
       body.set('engine', engine);
@@ -5222,6 +5278,36 @@
     }
     if (mdGraphvizTabDot) {
       mdGraphvizTabDot.addEventListener('click', () => setGraphvizActiveTab('dot'));
+    }
+    if (mdD2TabAscii) {
+      mdD2TabAscii.addEventListener('click', () => setGraphvizActiveTab('ascii'));
+    }
+    if (mdD2AsciiMode) {
+      mdD2AsciiMode.addEventListener('change', () => {
+        if (mdDiagramKind === 'd2' && mdGraphvizActiveTab === 'ascii') renderD2Ascii();
+      });
+    }
+    if (mdD2AsciiCopyBtn) {
+      mdD2AsciiCopyBtn.addEventListener('click', async () => {
+        const txt = mdD2AsciiOutput ? mdD2AsciiOutput.textContent : '';
+        if (!txt) return;
+        try {
+          await navigator.clipboard.writeText(txt);
+          if (mdD2AsciiCopyText) {
+            mdD2AsciiCopyText.textContent = 'Copied!';
+            setTimeout(() => { mdD2AsciiCopyText.textContent = 'Copy ASCII'; }, 1500);
+          }
+        } catch (e) {}
+      });
+    }
+    if (mdD2AsciiInsertBtn) {
+      mdD2AsciiInsertBtn.addEventListener('click', () => {
+        const txt = mdD2AsciiOutput ? mdD2AsciiOutput.textContent : '';
+        if (!txt || txt.startsWith('// ')) return;
+        const cleanTxt = txt.replace(/\s+$/, '');
+        insertMarkdownBlock(`\`\`\`text\n${cleanTxt}\n\`\`\``);
+        if (mdGraphvizModal) mdGraphvizModal.style.display = 'none';
+      });
     }
     if (mdGraphvizBlocksBtn && mdGraphvizBlocksMenu) {
       mdGraphvizBlocksBtn.addEventListener('click', (e) => {

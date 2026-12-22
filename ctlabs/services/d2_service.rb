@@ -13,8 +13,9 @@ require_relative 'd2_template_engine'
 class D2Service
   MAX_SOURCE_BYTES = 256 * 1024
   TIMEOUT_SECONDS  = 15
-  FORMATS          = %w[svg png].freeze
+  FORMATS          = %w[svg png txt].freeze
   LAYOUTS          = %w[dagre elk tala].freeze
+  ASCII_MODES      = %w[extended standard].freeze
   MAX_ERROR_BYTES  = 4000
 
   NET_ICONS_DIR = File.expand_path('../assets/net-icons', __dir__).freeze
@@ -49,12 +50,15 @@ class D2Service
     system("command -v #{D2_BIN} >/dev/null 2>&1")
   end
 
-  def self.render(source, format: 'svg', layout: 'dagre', theme: '0', sketch: false, pad: 32, walkthrough: nil)
+  def self.render(source, format: 'svg', layout: 'tala', theme: '0', sketch: false, pad: 32, ascii_mode: 'extended', walkthrough: nil)
     fmt = format.to_s.downcase
     fmt = 'svg' unless FORMATS.include?(fmt)
 
     lay = layout.to_s.downcase
-    lay = 'dagre' unless LAYOUTS.include?(lay)
+    lay = 'tala' unless LAYOUTS.include?(lay)
+
+    amode = ascii_mode.to_s.downcase
+    amode = 'extended' unless ASCII_MODES.include?(amode)
 
     thm_raw = theme.to_s.strip.downcase
     ct_theme = defined?(GraphvizTemplateContext) ? GraphvizTemplateContext::THEMES[thm_raw.to_sym] : nil
@@ -81,8 +85,8 @@ class D2Service
     end
 
     Dir.mktmpdir('ctlabs-d2') do |dir|
-      processed_src = stage_local_icons(d2_source, dir, walkthrough: walkthrough)
-      if ct_theme && !processed_src.match?(/^\s*style\.fill\s*:/i)
+      processed_src = fmt == 'txt' ? prepare_ascii_source(d2_source) : stage_local_icons(d2_source, dir, walkthrough: walkthrough)
+      if ct_theme && fmt != 'txt' && !processed_src.match?(/^\s*style\.fill\s*:/i)
         processed_src = build_ctlabs_theme_preamble(ct_theme) + "\n" + processed_src
       end
 
@@ -90,11 +94,13 @@ class D2Service
       out_path = File.join(dir, "output.#{fmt}")
       File.write(d2_path, processed_src, encoding: 'UTF-8')
 
-      cmd = [D2_BIN, "--layout=#{lay}", "--theme=#{thm}", "--pad=#{pad.to_i}"]
-      cmd << '--sketch' if use_sketch
+      cmd = [D2_BIN, "--theme=#{thm}", "--pad=#{pad.to_i}"]
+      cmd << "--layout=#{lay}" unless processed_src.match?(/^\s*layout-engine\s*:/i)
+      cmd << "--ascii-mode=#{amode}" if fmt == 'txt'
+      cmd << '--sketch' if use_sketch && fmt != 'txt'
       cmd << d2_path << out_path
 
-      _stdout, stderr, status = run_d2(dir, *cmd)
+      _stdout, stderr, status = run_dot_or_d2 = run_d2(dir, *cmd)
 
       unless status && status.success? && File.file?(out_path)
         message = stderr.to_s.strip
@@ -105,6 +111,8 @@ class D2Service
 
       data = if fmt == 'svg'
                ensure_svg_dimensions(File.read(out_path, encoding: 'UTF-8'))
+             elsif fmt == 'txt'
+               File.read(out_path, encoding: 'UTF-8')
              else
                File.binread(out_path)
              end
@@ -113,6 +121,14 @@ class D2Service
   rescue StandardError => e
     { ok: false, error: e.message }
   end
+
+  def self.prepare_ascii_source(source)
+    out = source.to_s.dup
+    out.gsub!(/^\s*_title:\s*"(?:\\.|[^"])*"\s*\{[^}]*\}\s*\n?/m, '')
+    out.gsub!(/^\s*icon\s*:[^\n]*\n?/i, '')
+    out
+  end
+  private_class_method :prepare_ascii_source
 
   def self.build_ctlabs_theme_preamble(t)
     <<~D2

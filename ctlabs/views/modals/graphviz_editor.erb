@@ -58,6 +58,10 @@
                   <span id="md-graphviz-tab-dot-label">Generated DOT</span>
                   <span id="md-graphviz-tab-dot-badge" style="display: none; font-size: 0.7em; padding: 0 4px; border-radius: 8px; background: #0369a1; color: #e0f2fe; margin-left: 2px;">ready</span>
                 </button>
+                <button type="button" id="md-d2-tab-ascii" title="View and insert ASCII / Unicode diagram" style="padding: 2px 8px; font-size: 0.78em; border-radius: 3px; border: none; cursor: pointer; display: none; align-items: center; gap: 4px; height: 22px; background: transparent; color: #94a3b8; font-weight: 500; transition: all 0.15s;">
+                  <i class="fas fa-terminal"></i>
+                  <span>ASCII</span>
+                </button>
               </div>
 
               <!-- D2 Snippets (D2 mode only) -->
@@ -199,6 +203,30 @@
             </div>
           </div>
 
+          <!-- D2 ASCII output container -->
+          <div id="md-d2-ascii-container" style="display: none; flex: 1 1 0%; min-height: 0; flex-direction: column; position: relative; border: 1px solid #475569; border-radius: 6px; overflow: hidden; background: #0b1120;">
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; background: #0f172a; border-bottom: 1px solid #334155; flex: none; gap: 8px; flex-wrap: wrap;">
+              <span style="color: #94a3b8; font-size: 0.78em; font-family: monospace; display: flex; align-items: center; gap: 6px;">
+                <i class="fas fa-terminal" style="color: #38bdf8;"></i> D2 ASCII output
+              </span>
+              <div style="display: flex; align-items: center; gap: 6px;">
+                <select id="md-d2-ascii-mode" title="ASCII character set" style="height: 24px; background: #1e293b; border: 1px solid #475569; color: #e2e8f0; border-radius: 3px; padding: 0 6px; font-size: 0.75em; cursor: pointer;">
+                  <option value="extended" selected>Unicode (┌─┐)</option>
+                  <option value="standard">Basic ASCII (+--+)</option>
+                </select>
+                <button type="button" id="md-d2-ascii-insert-btn" title="Insert ASCII diagram as a fenced code block into the Markdown note" style="height: 24px; padding: 0 9px; border-radius: 3px; border: 1px solid #0284c7; background: #0284c7; color: #ffffff; font-size: 0.75em; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; font-weight: 600;">
+                  <i class="fas fa-file-import"></i>
+                  <span>Insert ASCII</span>
+                </button>
+                <button type="button" id="md-d2-ascii-copy-btn" title="Copy ASCII diagram to clipboard" style="height: 24px; padding: 0 9px; border-radius: 3px; border: 1px solid #475569; background: #1e293b; color: #cbd5e1; font-size: 0.75em; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; font-weight: 500;">
+                  <i class="fas fa-copy"></i>
+                  <span id="md-d2-ascii-copy-text">Copy ASCII</span>
+                </button>
+              </div>
+            </div>
+            <pre style="flex: 1; min-height: 0; margin: 0; padding: 12px 16px; background: #090d16; overflow: auto; border: none; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; line-height: 1.45; color: #cbd5e1; white-space: pre;"><code id="md-d2-ascii-output" style="background: transparent; padding: 0; color: inherit; font-family: inherit; font-size: inherit; white-space: pre; user-select: text;"></code></pre>
+          </div>
+
           <div id="md-graphviz-vim-status-bar" style="display: none; margin-top: 4px; padding: 3px 10px; background: #0f172a; border: 1px solid #334155; border-radius: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.74em; color: #94a3b8; align-items: center; justify-content: space-between; user-select: none; flex: none;">
             <div style="display: flex; align-items: center; gap: 8px;">
               <span id="md-graphviz-vim-status-mode" style="font-weight: 700; color: #22c55e; letter-spacing: 0.5px;">-- NORMAL --</span>
@@ -283,9 +311,9 @@
                       <i class="fas fa-cogs" style="color: #38bdf8; width: 14px; text-align: center;"></i> D2 Layout
                     </div>
                     <select id="md-d2-layout" style="width: 100%; box-sizing: border-box; background: #0f172a; border: 1px solid #475569; color: #f8fafc; padding: 4px 8px; border-radius: 4px; font-size: 0.82em; cursor: pointer; margin-bottom: 8px;">
-                      <option value="dagre" selected>dagre (default)</option>
+                      <option value="tala" selected>tala (native)</option>
                       <option value="elk">elk (layered)</option>
-                      <option value="tala">tala (native)</option>
+                      <option value="dagre">dagre</option>
                     </select>
                     <div style="font-size: 0.82em; color: #cbd5e1; margin-bottom: 5px; display: flex; align-items: center; gap: 6px;">
                       <i class="fas fa-palette" style="color: #38bdf8; width: 14px; text-align: center;"></i> D2 Theme
@@ -497,9 +525,9 @@
             <i class="fas fa-cogs" style="color: #38bdf8;"></i> D2 Layout Engine
           </label>
           <select id="md-graphviz-new-d2-layout-select" style="width: 100%; box-sizing: border-box; background: #0f172a; border: 1px solid #475569; border-radius: 4px; padding: 7px 10px; color: #f8fafc; font-size: 0.9em; cursor: pointer;">
-            <option value="dagre" selected>dagre (default)</option>
+            <option value="tala" selected>tala (native)</option>
             <option value="elk">elk (layered)</option>
-            <option value="tala">tala (native)</option>
+            <option value="dagre">dagre</option>
           </select>
         </div>
         <div id="md-graphviz-new-error" style="display: none; color: #fca5a5; background: #450a0a; border: 1px solid #7f1d1d; border-radius: 4px; padding: 6px 10px; font-size: 0.82em;"></div>

@@ -1069,21 +1069,28 @@ class RecordingsController < BaseController
 
   post '/recordings/d2/preview' do
     content_type :json
+    format = params[:format].to_s.downcase
+    format = 'svg' unless %w[svg txt].include?(format)
     layout = params[:layout].to_s
     theme  = params[:theme].to_s
     sketch = params[:sketch].to_s
+    ascii_mode = params[:ascii_mode].to_s
     wk = params[:walkthrough].to_s.strip
     wk = session[:walkthrough].to_s.strip if wk.empty?
     result = D2Service.render(
       params[:source].to_s,
-      format: 'svg', layout: layout, theme: theme, sketch: sketch, walkthrough: wk
+      format: format, layout: layout, theme: theme, sketch: sketch, ascii_mode: ascii_mode, walkthrough: wk
     )
     unless result[:ok]
       status 422
       return { ok: false, error: result[:error] }.to_json
     end
 
-    { ok: true, svg: result[:data].dup.force_encoding('UTF-8'), d2: result[:d2] }.to_json
+    if format == 'txt'
+      { ok: true, ascii: result[:data].dup.force_encoding('UTF-8'), d2: result[:d2] }.to_json
+    else
+      { ok: true, svg: result[:data].dup.force_encoding('UTF-8'), d2: result[:d2] }.to_json
+    end
   rescue StandardError => e
     status 500
     { ok: false, error: e.message }.to_json
