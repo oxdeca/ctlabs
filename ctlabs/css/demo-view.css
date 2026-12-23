@@ -281,13 +281,15 @@
   flex-shrink: 0;
 }
 .markdown-body .markdown-alert.markdown-alert-compact .markdown-alert-content > p:first-child {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
+  position: relative;
+  padding-left: 24px;
+  min-height: 1.35em;
 }
-.markdown-body .markdown-alert.markdown-alert-compact .markdown-alert-content > p:first-child i {
+.markdown-body .markdown-alert.markdown-alert-compact .markdown-alert-content > p:first-child > i:first-child {
+  position: absolute;
+  left: 0;
+  top: 0.2em;
   font-size: 1.15em;
-  flex-shrink: 0;
 }
 .markdown-body .markdown-alert .markdown-alert-content {
   color: #cbd5e1;
