@@ -7,6 +7,9 @@
 require 'open3'
 require 'tmpdir'
 require 'fileutils'
+require 'digest'
+require 'net/http'
+require 'uri'
 require_relative 'graphviz_template_engine'
 require_relative 'd2_template_engine'
 
@@ -18,8 +21,10 @@ class D2Service
   ASCII_MODES      = %w[extended standard].freeze
   MAX_ERROR_BYTES  = 4000
 
-  NET_ICONS_DIR = File.expand_path('../assets/net-icons', __dir__).freeze
-  D2_BIN        = File.executable?('/usr/local/bin/d2') ? '/usr/local/bin/d2' : 'd2'
+  NET_ICONS_DIR     = File.expand_path('../assets/net-icons', __dir__).freeze
+  D2_ICONS_FILE     = File.expand_path('../config/d2_icons.json', __dir__).freeze
+  D2_ICON_CACHE_DIR = '/tmp/ctlabs-d2-icons'
+  D2_BIN            = File.executable?('/usr/local/bin/d2') ? '/usr/local/bin/d2' : 'd2'
 
   THEMES = {
     '0'   => 'Neutral Default',
@@ -45,6 +50,10 @@ class D2Service
   }.freeze
 
   ICON_ATTR_RE = /(\bicon\s*:\s*)(?:"([^"]+)"|'([^']+)'|([^\s#;}]+))/i
+
+  def self.icons_json
+    @icons_json ||= File.file?(D2_ICONS_FILE) ? File.read(D2_ICONS_FILE, encoding: 'UTF-8') : '[]'
+  end
 
   def self.available?
     system("command -v #{D2_BIN} >/dev/null 2>&1")
@@ -171,7 +180,26 @@ class D2Service
     source.gsub(ICON_ATTR_RE) do |full|
       prefix = $1
       ref = ($2 || $3 || $4).to_s.strip
-      next full if ref.empty? || ref =~ /\Ahttps?:\/\//i || ref.start_with?('data:')
+      next full if ref.empty? || ref.start_with?('data:')
+
+      if ref =~ /\Ad2:(.+)\z/i || ref =~ /\Ahttps:\/\/icons\.(?:d2lang|terrastruct)\.com\/(.+)\z/i
+        icon_path = $1
+        cached = fetch_cached_d2_icon(icon_path)
+        if cached && File.file?(cached)
+          rel_staged = staged[ref]
+          unless rel_staged
+            safe_name = File.basename(cached)
+            dest = File.join(dir, safe_name)
+            FileUtils.cp(cached, dest) unless File.exist?(dest)
+            rel_staged = safe_name
+            staged[ref] = rel_staged
+          end
+          next "#{prefix}#{rel_staged}"
+        end
+        next full
+      end
+
+      next full if ref =~ /\Ahttps?:\/\//i
 
       rel_staged = staged[ref]
       unless rel_staged
@@ -189,6 +217,30 @@ class D2Service
     end
   end
   private_class_method :stage_local_icons
+
+  def self.fetch_cached_d2_icon(icon_path)
+    clean_path = icon_path.to_s.strip.sub(/\A\/+/, '')
+    return nil if clean_path.empty?
+
+    ext = File.extname(clean_path.split('?').first.to_s).downcase
+    ext = '.svg' unless %w[.svg .png .jpg .jpeg .webp].include?(ext)
+    FileUtils.mkdir_p(D2_ICON_CACHE_DIR)
+    cache_file = File.join(D2_ICON_CACHE_DIR, "d2icon_#{Digest::SHA256.hexdigest(clean_path)[0, 24]}#{ext}")
+    return cache_file if File.file?(cache_file) && File.size(cache_file) > 0
+
+    encoded = clean_path.include?('%') ? clean_path : clean_path.split('/').map { |seg| URI.encode_www_form_component(seg).gsub('+', '%20') }.join('/')
+    url = URI.parse("https://icons.d2lang.com/#{encoded}")
+    res = Net::HTTP.start(url.host, url.port, use_ssl: true, open_timeout: 3, read_timeout: 4) do |http|
+      http.get(url.request_uri)
+    end
+    return nil unless res.is_a?(Net::HTTPSuccess) && !res.body.to_s.empty?
+
+    File.binwrite(cache_file, res.body)
+    cache_file
+  rescue StandardError
+    nil
+  end
+  private_class_method :fetch_cached_d2_icon
 
   def self.resolve_icon_file(ref, walkthrough: nil)
     if ref =~ /\Anet:([a-zA-Z0-9_-]+)\z/i || ref =~ /\A(?:\/?net-icons\/)?([a-zA-Z0-9_-]+)\.(?:svg|png)\z/i

@@ -70,6 +70,13 @@
   const mdD2BlocksWrapper = document.getElementById('md-d2-blocks-wrapper');
   const mdD2BlocksBtn = document.getElementById('md-d2-blocks-btn');
   const mdD2BlocksMenu = document.getElementById('md-d2-blocks-menu');
+  const mdD2IconsWrapper = document.getElementById('md-d2-icons-wrapper');
+  const mdD2IconsBtn = document.getElementById('md-d2-icons-btn');
+  const mdD2IconsMenu = document.getElementById('md-d2-icons-menu');
+  const mdD2IconsSearch = document.getElementById('md-d2-icons-search');
+  const mdD2IconsGrid = document.getElementById('md-d2-icons-grid');
+  const mdD2IconsCats = document.getElementById('md-d2-icons-cats');
+  const mdD2IconsFooterPreview = document.getElementById('md-d2-icons-footer-preview');
   const mdD2Layout = document.getElementById('md-d2-layout');
   const mdD2Theme = document.getElementById('md-d2-theme');
   const mdGraphvizEngineGroup = document.getElementById('md-graphviz-engine-group');
@@ -3358,8 +3365,9 @@
   }
 
   function insertGraphvizSnippet(snippetKey) {
-    const text = MD_GRAPHVIZ_SNIPPETS[snippetKey] || snippetKey;
-    if (!text) return;
+    const rawText = MD_GRAPHVIZ_SNIPPETS[snippetKey] || snippetKey;
+    if (!rawText) return;
+    const text = String(rawText).replace(/\n+$/, '');
 
     if (mdGraphvizActiveTab !== 'source') {
       setGraphvizActiveTab('source');
@@ -3368,14 +3376,19 @@
     if (mdGraphvizCodeEditor) {
       const doc = mdGraphvizCodeEditor.getDoc();
       const cursor = doc.getCursor();
-      doc.replaceRange(text + '\n', cursor);
+      const lineText = doc.getLine(cursor.line) || '';
+      const hasNextLine = cursor.line < doc.lastLine();
+      const suffix = (lineText.trim() === '' && hasNextLine) ? '' : '\n';
+      doc.replaceRange(text + suffix, cursor);
       mdGraphvizCodeEditor.focus();
     } else if (mdGraphvizSource) {
       const start = mdGraphvizSource.selectionStart || 0;
       const end = mdGraphvizSource.selectionEnd || 0;
       const current = mdGraphvizSource.value;
-      mdGraphvizSource.value = current.substring(0, start) + text + '\n' + current.substring(end);
-      mdGraphvizSource.selectionStart = mdGraphvizSource.selectionEnd = start + text.length + 1;
+      const after = current.substring(end);
+      const suffix = after.startsWith('\n') ? '' : '\n';
+      mdGraphvizSource.value = current.substring(0, start) + text + suffix + after;
+      mdGraphvizSource.selectionStart = mdGraphvizSource.selectionEnd = start + text.length + suffix.length;
       mdGraphvizSource.focus();
     }
 
@@ -4254,27 +4267,40 @@
   }
 
   const MD_D2_SNIPPETS = {
-    d2_header: `<%= d2_header("Diagram Title", direction: "down", theme: :slate, sketch: true) %>\n`,
-    d2_layout_grid: `<%= layout(:grid, map: "top_left  top_right\\nbottom    bottom") %>\n`,
-    d2_layout_hierarchical: `<%= layout(:hierarchical) %>\n`,
-    d2_layout_cycle: `<%= layout(:cycle) %>\n`,
-    d2_layout_orthogonal: `<%= layout(:orthogonal) %>\n`,
-    d2_seq: `<%= layout(:sequence) %>\n`,
-    d2_loop: `<% (1..3).each do |i| %>\n  <%= server("app0#{i}", name: "App 0#{i}") %>\n<% end %>\n`,
-    d2_server: `<%= server("api", name: "API Server", subtitle: "Stateless") %>\n`,
-    d2_db: `<%= database("db", name: "Primary DB", engine: "PostgreSQL") %>\n`,
-    d2_lb: `<%= loadbalancer("lb", name: "Load Balancer", subtitle: "HTTPS") %>\n`,
-    d2_cloud: `<%= cloud("cdn", name: "DNS & CDN", subtitle: "Edge") %>\n`,
-    d2_host: `<%= host("host1", name: "Host", subtitle: "10.0.0.10") %>\n`,
-    d2_client: `<%= client("user", name: "Clients", subtitle: "Web / Mobile") %>\n`,
-    d2_queue: `<%= queue("mq", name: "Message Queue", subtitle: "Kafka") %>\n`,
-    d2_hex: `<%= microservice("svc", name: "Auth Service") %>\n`,
-    d2_tier: `<%= tier_start("app_tier", label: "Application Tier") %>\n  <%= server("app1", name: "API 1") %>\n<%= tier_end %>\n`,
-    d2_link: `<%= link("a", "b", label: "HTTPS") %>\n`,
-    d2_link_animated: `<%= link("a", "b", label: "stream", animated: true) %>\n`,
-    d2_link_dashed: `<%= link("a", "b", label: "async", dashed: true) %>\n`,
-    d2_links: `<%= links("lb", "app1", "app2") %>\n`,
-    d2_chain: `<%= chain("client", "cdn", "lb") %>\n`
+    d2_header: `<%= d2_header("Diagram Title", direction: "down", theme: :slate, sketch: true) %>`,
+    d2_layout_grid: `<%= layout(:grid, map: [["top_left", "top_right"], ["bottom", "bottom"]]) %>`,
+    d2_layout_hierarchical: `<%= layout(:hierarchical) %>`,
+    d2_layout_cycle: `<%= layout(:cycle) %>`,
+    d2_layout_orthogonal: `<%= layout(:orthogonal) %>`,
+    d2_seq: `<%= layout(:sequence) %>`,
+    d2_loop: `<% (1..3).each do |i| %>\n  <%= server("app0#{i}", name: "App 0#{i}") %>\n<% end %>`,
+    d2_node: `<%= node("item", name: "Label", shape: "rectangle") %>`,
+    d2_diamond: `<%= node("check", name: "Valid?", shape: "diamond") %>`,
+    d2_document: `<%= node("doc", name: "Spec", shape: "document") %>`,
+    d2_package: `<%= node("pkg", name: "Module", shape: "package") %>`,
+    d2_stored_data: `<%= node("store", name: "Data Store", shape: "stored_data") %>`,
+    d2_step: `<%= node("proc", name: "Process", shape: "step") %>`,
+    d2_callout: `<%= node("note", name: "Callout Note", shape: "callout") %>`,
+    d2_oval: `<%= node("pill", name: "Start / End", shape: "oval") %>`,
+    d2_server: `<%= server("api", name: "API Server", subtitle: "Stateless") %>`,
+    d2_router: `<%= router("rtr1", name: "Core Router", subtitle: "10.0.0.1") %>`,
+    d2_switch: `<%= switch("sw1", name: "Switch", subtitle: "VLAN 10") %>`,
+    d2_firewall: `<%= firewall("fw1", name: "Firewall", subtitle: "Edge") %>`,
+    d2_gateway: `<%= gateway("gw1", name: "API Gateway", subtitle: ":443") %>`,
+    d2_db: `<%= database("db", name: "Primary DB", engine: "PostgreSQL") %>`,
+    d2_lb: `<%= loadbalancer("lb", name: "Load Balancer", subtitle: "HTTPS") %>`,
+    d2_cloud: `<%= cloud("cdn", name: "DNS & CDN", subtitle: "Edge") %>`,
+    d2_host: `<%= host("host1", name: "Host", subtitle: "10.0.0.10") %>`,
+    d2_k8s_pod: `<%= k8s_pod("pod1", name: "api-pod", namespace: "prod") %>`,
+    d2_client: `<%= client("user", name: "Clients", subtitle: "Web / Mobile") %>`,
+    d2_queue: `<%= queue("mq", name: "Message Queue", subtitle: "Kafka") %>`,
+    d2_hex: `<%= microservice("svc", name: "Auth Service") %>`,
+    d2_container: `<% container("app", label: "Application", layout: :hierarchical) do %>\n  <%= server("api1", name: "API 1") %>\n<% end %>`,
+    d2_link: `<%= link("a", "b", label: "HTTPS") %>`,
+    d2_link_animated: `<%= link("a", "b", label: "stream", animated: true) %>`,
+    d2_link_dashed: `<%= link("a", "b", label: "async", dashed: true) %>`,
+    d2_links: `<%= links("lb", "app1", "app2") %>`,
+    d2_chain: `<%= chain("client", "cdn", "lb") %>`
   };
 
   const MD_D2_TEMPLATES = {
@@ -4284,18 +4310,18 @@
 <%= cloud("cdn", name: "DNS & CDN", subtitle: "Static Assets") %>
 <%= loadbalancer("lb", name: "Load Balancer", subtitle: "Nginx / ALB") %>
 
-<%= tier_start("app", label: "Application Tier") %>
+<% container("app", label: "Application Tier", dashed: true) do %>
   <%= server("api1", name: "API Server 1", subtitle: "Stateless") %>
   <%= server("api2", name: "API Server 2", subtitle: "Stateless") %>
-<%= tier_end %>
+<% end %>
 
 <%= database("cache", name: "Redis Cache", engine: "In-Memory") %>
 
-<%= tier_start("db", label: "Data Tier") %>
+<% container("db", label: "Data Tier", dashed: true) do %>
   <%= database("primary", name: "Primary DB", engine: "Writes") %>
   <%= database("replica", name: "Read Replica", engine: "Reads") %>
   <%= link("primary", "replica", label: "Replicate", dashed: true) %>
-<%= tier_end %>
+<% end %>
 
 <%= chain("clients", "cdn", "lb") %>
 <%= links("lb", "app.api1", "app.api2") %>
@@ -4304,24 +4330,24 @@
 <%= link("app.api1", "db.primary", label: "Write") %>
 <%= link("app.api2", "db.replica", label: "Read") %>`,
     d2_mixed_layouts: `<%= d2_header("Distributed Write & Replication", theme: :slate, sketch: false) %>
-<%= layout(:grid, map: "routes  ring\nwrite   write") %>
+<%= layout(:grid, map: [["routes", "ring"], ["write", "write"]]) %>
 
-<%= tier_start("routes", label: "Write routing", layout: :hierarchical, dashed: false) %>
+<% container("routes", label: "Write routing", layout: :hierarchical) do %>
   <%= link("API", "A") %>
   <%= link("API", "B") %>
   <%= link("API", "C") %>
-<%= tier_end %>
+<% end %>
 
-<%= tier_start("ring", label: "Replica order", layout: :cycle, dashed: false) %>
+<% container("ring", label: "Replica order", layout: :cycle) do %>
   <%= chain("A", "B", "C", "A") %>
-<%= tier_end %>
+<% end %>
 
-<%= tier_start("write", label: "One write", layout: :sequence, dashed: false) %>
+<% container("write", label: "One write", layout: :sequence) do %>
   <%= link("API", "B", label: "Store") %>
   <%= link("B", "C", label: "Replicate") %>
   <%= link("C", "B", label: "Stored") %>
   <%= link("B", "API", label: "Done") %>
-<%= tier_end %>`,
+<% end %>`,
     d2_sequence: `<%= d2_header("API Request Sequence", theme: :slate, sketch: false) %>
 <%= layout(:sequence) %>
 
@@ -4383,6 +4409,12 @@
     }
     if (!isD2 && mdD2BlocksMenu) {
       mdD2BlocksMenu.style.display = 'none';
+    }
+    if (mdD2IconsWrapper) {
+      mdD2IconsWrapper.style.display = isD2 ? 'inline-block' : 'none';
+    }
+    if (!isD2 && mdD2IconsMenu) {
+      mdD2IconsMenu.style.display = 'none';
     }
     if (mdGraphvizEngineGroup) {
       mdGraphvizEngineGroup.style.display = isD2 ? 'none' : 'block';
@@ -5592,6 +5624,127 @@
         if (snip) insertGraphvizSnippet(snip);
         mdD2BlocksMenu.style.display = 'none';
       });
+    }
+
+    if (mdD2IconsBtn && mdD2IconsMenu) {
+      let d2IconsList = null;
+      let d2IconsCategory = 'all';
+
+      const renderD2IconsGrid = () => {
+        if (!mdD2IconsGrid) return;
+        if (!d2IconsList) {
+          mdD2IconsGrid.innerHTML = '<div style="grid-column: 1 / -1; padding: 18px; text-align: center; color: #94a3b8; font-size: 0.8em;">Loading icons...</div>';
+          return;
+        }
+        const q = (mdD2IconsSearch ? mdD2IconsSearch.value.trim().toLowerCase() : '');
+        const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+        const filtered = d2IconsList.filter(ic => {
+          if (d2IconsCategory !== 'all' && ic.category !== d2IconsCategory) return false;
+          if (tokens.length === 0) return true;
+          const hay = `${ic.name} ${ic.subcategory} ${ic.category}`.toLowerCase();
+          return tokens.every(t => hay.includes(t));
+        });
+        if (filtered.length === 0) {
+          mdD2IconsGrid.innerHTML = '<div style="grid-column: 1 / -1; padding: 18px; text-align: center; color: #94a3b8; font-size: 0.8em;">No matching D2 icons</div>';
+          return;
+        }
+        const slice = filtered.slice(0, 150);
+        mdD2IconsGrid.innerHTML = slice.map((ic, idx) => {
+          const url = `https://icons.d2lang.com/${ic.path}`;
+          const title = `${ic.subcategory} — ${ic.name}`;
+          return `<button type="button" class="md-d2-icon-cell" data-idx="${idx}" data-url="${escapeHtmlAttr(url)}" data-name="${escapeHtmlAttr(ic.name)}" data-sub="${escapeHtmlAttr(ic.subcategory)}" title="${escapeHtmlAttr(title)}" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 5px 3px; background: rgba(255,255,255,0.92); border: 1px solid #475569; border-radius: 5px; cursor: pointer; min-width: 0; transition: border-color 0.12s, transform 0.1s;"><img loading="lazy" src="${escapeHtmlAttr(url)}" alt="${escapeHtmlAttr(ic.name)}" style="width: 26px; height: 26px; object-fit: contain; pointer-events: none;" /><span style="font-size: 0.65em; color: #0f172a; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; pointer-events: none;">${escapeHtml(ic.name)}</span></button>`;
+        }).join('') + (filtered.length > slice.length ? `<div style="grid-column: 1 / -1; text-align: center; font-size: 0.72em; color: #94a3b8; padding: 4px;">Showing ${slice.length} of ${filtered.length} icons — refine search</div>` : '');
+      };
+
+      const ensureD2IconsLoaded = async () => {
+        if (d2IconsList) return;
+        try {
+          const res = await fetch('/recordings/d2/icons', { credentials: 'same-origin' });
+          const data = await res.json();
+          if (Array.isArray(data)) {
+            d2IconsList = data;
+            renderD2IconsGrid();
+          }
+        } catch (err) {
+          if (mdD2IconsGrid) {
+            mdD2IconsGrid.innerHTML = '<div style="grid-column: 1 / -1; padding: 16px; text-align: center; color: #fca5a5; font-size: 0.8em;">Failed to load icon catalog</div>';
+          }
+        }
+      };
+
+      mdD2IconsBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (mdD2BlocksMenu) mdD2BlocksMenu.style.display = 'none';
+        const isOpen = mdD2IconsMenu.style.display === 'block';
+        mdD2IconsMenu.style.display = isOpen ? 'none' : 'block';
+        if (!isOpen) {
+          renderD2IconsGrid();
+          ensureD2IconsLoaded();
+          setTimeout(() => { if (mdD2IconsSearch) mdD2IconsSearch.focus(); }, 20);
+        }
+      });
+
+      document.addEventListener('click', (e) => {
+        if (mdD2IconsMenu && !mdD2IconsMenu.contains(e.target) && e.target !== mdD2IconsBtn && !mdD2IconsBtn.contains(e.target)) {
+          mdD2IconsMenu.style.display = 'none';
+        }
+      });
+
+      if (mdD2IconsSearch) {
+        mdD2IconsSearch.addEventListener('input', renderD2IconsGrid);
+      }
+
+      if (mdD2IconsCats) {
+        mdD2IconsCats.addEventListener('click', (e) => {
+          const btn = e.target.closest('.md-d2-icon-cat-btn');
+          if (!btn) return;
+          e.stopPropagation();
+          d2IconsCategory = btn.dataset.cat || 'all';
+          mdD2IconsCats.querySelectorAll('.md-d2-icon-cat-btn').forEach(b => {
+            const active = (b === btn);
+            b.style.background = active ? '#0284c7' : '#0f172a';
+            b.style.borderColor = active ? '#38bdf8' : '#475569';
+            b.style.color = active ? '#ffffff' : '#cbd5e1';
+            b.style.fontWeight = active ? '600' : '400';
+          });
+          renderD2IconsGrid();
+        });
+      }
+
+      const insertD2Icon = (cell, urlOnly) => {
+        const url = cell.dataset.url || '';
+        const name = cell.dataset.name || 'node';
+        if (!url) return;
+        if (urlOnly) {
+          insertGraphvizSnippet(`"${url}"`);
+        } else {
+          const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'node';
+          insertGraphvizSnippet(`<%= node("${slug}", name: "${name.replace(/"/g, '\\"')}", icon: "${url}") %>`);
+        }
+        mdD2IconsMenu.style.display = 'none';
+      };
+
+      if (mdD2IconsGrid) {
+        mdD2IconsGrid.addEventListener('mouseover', (e) => {
+          const cell = e.target.closest('.md-d2-icon-cell');
+          if (cell && mdD2IconsFooterPreview) {
+            mdD2IconsFooterPreview.textContent = `${cell.dataset.sub || ''} — ${cell.dataset.name || ''}`;
+          }
+        });
+        mdD2IconsGrid.addEventListener('click', (e) => {
+          const cell = e.target.closest('.md-d2-icon-cell');
+          if (!cell) return;
+          e.stopPropagation();
+          insertD2Icon(cell, false);
+        });
+        mdD2IconsGrid.addEventListener('contextmenu', (e) => {
+          const cell = e.target.closest('.md-d2-icon-cell');
+          if (!cell) return;
+          e.preventDefault();
+          e.stopPropagation();
+          insertD2Icon(cell, true);
+        });
+      }
     }
     if (mdGraphvizTemplate) {
       mdGraphvizTemplate.addEventListener('change', () => {

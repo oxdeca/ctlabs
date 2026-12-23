@@ -1067,6 +1067,12 @@ class RecordingsController < BaseController
     { ok: false, error: e.message }.to_json
   end
 
+  get '/recordings/d2/icons' do
+    content_type :json
+    headers 'Cache-Control' => 'public, max-age=86400'
+    D2Service.icons_json
+  end
+
   post '/recordings/d2/preview' do
     content_type :json
     format = params[:format].to_s.downcase

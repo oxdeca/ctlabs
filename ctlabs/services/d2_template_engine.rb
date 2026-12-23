@@ -62,8 +62,10 @@ class D2TemplateContext
     props = []
     props << "#{pad}  shape: #{shape}" if shape && !shape.to_s.strip.empty?
     if icon && !icon.to_s.strip.empty?
-      icon_ref = icon.to_s.include?(':') || icon.to_s.include?('.') || icon.to_s.include?('/') ? icon.to_s : "net:#{icon}"
-      props << "#{pad}  icon: #{icon_ref}"
+      raw_icon = icon.to_s.strip
+      icon_ref = (raw_icon.include?(':') || raw_icon.include?('.') || raw_icon.include?('/')) ? raw_icon : "net:#{raw_icon}"
+      formatted_icon = (icon_ref =~ /\Ahttps?:\/\//i || icon_ref.match?(/\s/)) ? %("#{icon_ref}") : icon_ref
+      props << "#{pad}  icon: #{formatted_icon}"
     end
     props << "#{pad}  style.stroke: \"#{color}\"" if color
     props << "#{pad}  style.fill: \"#{fillcolor}\"" if fillcolor
@@ -135,31 +137,52 @@ class D2TemplateContext
     node(id, name: name, subtitle: subtitle, shape: shape, **attr)
   end
 
-  def tier_start(id, label: nil, dashed: true, color: nil, fillcolor: nil, layout: nil)
+  def container_start(id, label: nil, dashed: false, color: nil, fillcolor: nil, layout: nil, shape: nil, **attr)
     sid = safe_id(id)
     lbl = label ? label.to_s : sid
     out = +"#{pad}#{sid}: \"#{safe_label(lbl)}\" {\n"
+    out << "#{pad}  shape: #{shape}\n" if shape && !shape.to_s.strip.empty?
     out << "#{pad}  style.stroke-dash: 3\n" if dashed
     out << "#{pad}  style.stroke: \"#{color}\"\n" if color
     out << "#{pad}  style.fill: \"#{fillcolor}\"\n" if fillcolor
+    attr.each do |k, v|
+      next if v.nil?
+      key = k.to_s.tr('_', '-')
+      val = (v == true || v == false || v.is_a?(Numeric)) ? v.to_s : %("#{safe_label(v)}")
+      out << "#{pad}  #{key}: #{val}\n"
+    end
     @indent += 1
     out << self.layout(layout) if layout
     out
   end
 
-  def tier_end
+  def container_end
     @indent = [@indent - 1, 0].max
     "#{pad}}\n"
   end
 
-  def tier(id, label: nil, dashed: true, color: nil, fillcolor: nil, layout: nil, &block)
-    buf = +tier_start(id, label: label, dashed: dashed, color: color, fillcolor: fillcolor, layout: layout)
+  def container(id, label: nil, dashed: false, color: nil, fillcolor: nil, layout: nil, shape: nil, **attr, &block)
+    header = container_start(id, label: label, dashed: dashed, color: color, fillcolor: fillcolor, layout: layout, shape: shape, **attr)
     if block_given?
-      res = yield
-      buf << res.to_s if res.is_a?(String)
+      erbout = begin
+        eval('_erbout', block.binding)
+      rescue NameError
+        nil
+      end
+
+      if erbout
+        erbout << header
+        yield
+        erbout << container_end
+        ''
+      else
+        res = header.dup
+        res << yield.to_s
+        res << container_end
+      end
+    else
+      header + container_end
     end
-    buf << tier_end
-    buf
   end
 
   def link(from, to, label: nil, dashed: false, animated: false, bidirectional: false, color: nil, font_color: nil, stroke_width: nil, **attr)
@@ -198,9 +221,18 @@ class D2TemplateContext
     k = kind.to_s.strip.downcase
     k = 'orthogonal' if k.empty?
     props = []
-    if map && !map.to_s.strip.empty?
-      map_lines = map.to_s.strip.lines.map { |l| "#{pad}    #{l.rstrip}" }.join("\n")
-      props << "#{pad}  map: |\n#{map_lines}\n#{pad}  |"
+    if map
+      raw_rows = if map.is_a?(Array)
+                   map.map do |row|
+                     row.is_a?(Array) ? row.map { |cell| cell.to_s.strip }.reject(&:empty?).join('  ') : row.to_s.strip
+                   end.reject(&:empty?)
+                 else
+                   map.to_s.strip.lines.map(&:rstrip).reject { |l| l.strip.empty? }
+                 end
+      if raw_rows.any?
+        map_lines = raw_rows.map { |l| "#{pad}    #{l}" }.join("\n")
+        props << "#{pad}  map: |\n#{map_lines}\n#{pad}  |"
+      end
     end
     props << "#{pad}  columns: #{columns}" if columns
     props << "#{pad}  rows: #{rows}" if rows
