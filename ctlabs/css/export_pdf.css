@@ -89,6 +89,8 @@ pre code {
 
 table {
   width: 100%;
+  max-width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   margin: 1.2em 0;
   page-break-inside: avoid;
@@ -99,6 +101,8 @@ th, td {
   border: 1px solid #cbd5e1;
   padding: 7px 10px;
   text-align: left;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
 }
 
 th {
@@ -217,10 +221,29 @@ blockquote p:last-child {
   color: #dc2626;
 }
 
-img {
+figure {
   max-width: 100%;
-  height: auto;
+  margin: 1em 0;
   page-break-inside: avoid;
+  break-inside: avoid;
+}
+
+figcaption {
+  font-size: 0.85em;
+  color: #64748b;
+  margin-top: 0.35em;
+}
+
+img, svg {
+  max-width: 100% !important;
+  max-height: 210mm !important;
+  height: auto !important;
+  page-break-inside: avoid;
+  break-inside: avoid;
+}
+
+td img, th img {
+  max-height: 160mm !important;
 }
 
 ul, ol {

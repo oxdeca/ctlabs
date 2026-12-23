@@ -20,6 +20,7 @@ require 'securerandom'
 require 'fileutils'
 require 'base64'
 require_relative 'recording_git_service'
+require_relative 'cast_renderer'
 
 class RecordingService
   BASE_DIR        = '/srv/ctlabs-server/recordings'
@@ -4707,6 +4708,18 @@ class RecordingService
 
     doc << "\n<div style=\"page-break-before: always;\"></div>\n"
 
+    cast_tmpdir = Dir.mktmpdir('ctlabs-cast-svg')
+    cast_img_idx = 0
+    render_cast_markdown = lambda do |cast_path, cast_title: nil, cast_node: nil|
+      cast_img_idx += 1
+      svg_path = File.join(cast_tmpdir, "cast_#{cast_img_idx}.svg")
+      if CastRenderer.render_svg(cast_path, svg_path, title: cast_title, node: cast_node)
+        "![](#{svg_path})"
+      else
+        "> [!NOTE]\n> Terminal recording session on node `#{cast_node || 'Console'}`.\n"
+      end
+    end
+
     # Render each active step in order
     render_step_section = lambda do |step, heading_prefix, anchor_id, heading_level: '#'|
       doc << "#{heading_level} #{heading_prefix} #{step[:title]} {##{anchor_id}}\n"
@@ -4743,12 +4756,7 @@ class RecordingService
         end
         doc << body
       elsif step[:type] == :cast
-        term_text = extract_cast_terminal_text(step[:path])
-        if term_text && !term_text.strip.empty?
-          doc << "```sh\n#{term_text}\n```"
-        else
-          doc << "> [!NOTE]\n> Terminal recording session on node `#{step[:node] || 'Console'}` (Duration: #{step[:duration].to_f.round(1)}s).\n"
-        end
+        doc << render_cast_markdown.call(step[:path], cast_title: step[:title], cast_node: step[:node])
       elsif step[:type] == :video
         doc << "> [!INFO]\n> **Screen Video Recording**\n>\n> *Recorded screen session: #{step[:title]} (Duration: #{step[:duration].to_f >= 60 ? "#{step[:duration].to_i / 60}m #{step[:duration].to_i % 60}s" : "#{step[:duration].to_f.round(1)}s"})*.\n"
       elsif step[:type] == :flashcards
@@ -4809,8 +4817,7 @@ class RecordingService
           ubody = File.read(u[:path], encoding: 'UTF-8') rescue ''
           doc << ubody
         elsif u[:type] == :cast
-          utext = extract_cast_terminal_text(u[:path])
-          doc << (utext.strip.empty? ? "> Terminal session on `#{u[:node]}`\n" : "```sh\n#{utext}\n```")
+          doc << render_cast_markdown.call(u[:path], cast_title: u[:title], cast_node: u[:node])
         elsif u[:type] == :video
           doc << "> Screen recording: #{u[:title]}\n"
         end
@@ -4831,5 +4838,7 @@ class RecordingService
     { ok: true, path: target_pdf }
   rescue StandardError => e
     { ok: false, error: "Walkthrough PDF generation error: #{e.message}" }
+  ensure
+    FileUtils.rm_rf(cast_tmpdir) if defined?(cast_tmpdir) && cast_tmpdir && Dir.exist?(cast_tmpdir)
   end
 end
