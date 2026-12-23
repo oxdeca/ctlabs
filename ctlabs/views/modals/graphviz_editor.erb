@@ -136,7 +136,41 @@
                   <div id="md-d2-icons-grid" style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; padding: 8px; max-height: 290px; overflow-y: auto; background: #0f172a;"></div>
                   <div style="padding: 5px 8px; border-top: 1px solid #334155; background: #1e293b; display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 0.72em;">
                     <span id="md-d2-icons-footer-preview" style="color: #cbd5e1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Select an icon</span>
-                    <span style="color: #64748b; white-space: nowrap;">Click: Node · Right: URL</span>
+                    <span style="color: #64748b; white-space: nowrap;">Click: icon: URL · Right: URL</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Diagram Emoji Picker (Graphviz DOT & D2) -->
+              <div id="md-gv-emoji-wrapper" style="position: relative; display: inline-block;">
+                <button type="button" id="md-gv-emoji-btn" title="Insert Emoji or Symbol" style="height: 28px; padding: 0 9px; border-radius: 4px; border: 1px solid #475569; background: #1e293b; color: #cbd5e1; font-size: 0.78em; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; font-weight: 500; transition: background 0.15s;">
+                  <span style="font-size: 1.05em; line-height: 1;">😃</span>
+                  <span>Emoji</span>
+                </button>
+                <div id="md-gv-emoji-menu" style="display: none; position: absolute; left: 0; top: calc(100% + 4px); width: 340px; max-width: calc(100vw - 24px); background: #1e293b; border: 1px solid #475569; border-radius: 8px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.75); z-index: 120; flex-direction: column; overflow: visible;">
+                  <div style="padding: 8px 10px; background: #0f172a; border-radius: 7px 7px 0 0; border-bottom: 1px solid #334155; display: flex; flex-direction: column; gap: 6px;">
+                    <div style="display: flex; align-items: center; gap: 6px; background: #1e293b; border: 1px solid #475569; border-radius: 4px; padding: 3px 8px;">
+                      <i class="fas fa-search" style="color: #94a3b8; font-size: 0.8em;"></i>
+                      <input type="text" id="md-gv-emoji-search" placeholder="Search emojis &amp; symbols..." style="background: transparent; border: none; outline: none; color: #f8fafc; font-size: 0.8em; width: 100%;" autocomplete="off" />
+                    </div>
+                    <div id="md-gv-emoji-cats" style="display: flex; align-items: center; gap: 4px; overflow-x: auto; padding-bottom: 2px;">
+                      <button type="button" class="md-gv-emoji-cat-btn" data-cat="recent" style="padding: 2px 7px; font-size: 0.72em; border-radius: 4px; border: none; background: transparent; color: #94a3b8; cursor: pointer; white-space: nowrap;">Recent</button>
+                      <button type="button" class="md-gv-emoji-cat-btn active" data-cat="all" style="padding: 2px 7px; font-size: 0.72em; border-radius: 4px; border: none; background: #0284c7; color: #ffffff; cursor: pointer; white-space: nowrap;">⚡ All</button>
+                      <button type="button" class="md-gv-emoji-cat-btn" data-cat="tech" style="padding: 2px 7px; font-size: 0.72em; border-radius: 4px; border: none; background: transparent; color: #94a3b8; cursor: pointer; white-space: nowrap;">💻 Tech</button>
+                      <button type="button" class="md-gv-emoji-cat-btn" data-cat="network" style="padding: 2px 7px; font-size: 0.72em; border-radius: 4px; border: none; background: transparent; color: #94a3b8; cursor: pointer; white-space: nowrap;">🌐 Net</button>
+                      <button type="button" class="md-gv-emoji-cat-btn" data-cat="status" style="padding: 2px 7px; font-size: 0.72em; border-radius: 4px; border: none; background: transparent; color: #94a3b8; cursor: pointer; white-space: nowrap;">⚠️ Status</button>
+                      <button type="button" class="md-gv-emoji-cat-btn" data-cat="arrows" style="padding: 2px 7px; font-size: 0.72em; border-radius: 4px; border: none; background: transparent; color: #94a3b8; cursor: pointer; white-space: nowrap;">➔ Arrows</button>
+                      <button type="button" class="md-gv-emoji-cat-btn" data-cat="math" style="padding: 2px 7px; font-size: 0.72em; border-radius: 4px; border: none; background: transparent; color: #94a3b8; cursor: pointer; white-space: nowrap;">∑ Math</button>
+                      <button type="button" class="md-gv-emoji-cat-btn" data-cat="greek" style="padding: 2px 7px; font-size: 0.72em; border-radius: 4px; border: none; background: transparent; color: #94a3b8; cursor: pointer; white-space: nowrap;">Ω Greek</button>
+                      <button type="button" class="md-gv-emoji-cat-btn" data-cat="symbols" style="padding: 2px 7px; font-size: 0.72em; border-radius: 4px; border: none; background: transparent; color: #94a3b8; cursor: pointer; white-space: nowrap;">★ Symbols</button>
+                      <button type="button" class="md-gv-emoji-cat-btn" data-cat="office" style="padding: 2px 7px; font-size: 0.72em; border-radius: 4px; border: none; background: transparent; color: #94a3b8; cursor: pointer; white-space: nowrap;">💼 Office</button>
+                      <button type="button" class="md-gv-emoji-cat-btn" data-cat="smileys" style="padding: 2px 7px; font-size: 0.72em; border-radius: 4px; border: none; background: transparent; color: #94a3b8; cursor: pointer; white-space: nowrap;">😊 Smileys</button>
+                    </div>
+                  </div>
+                  <div id="md-gv-emoji-grid" style="display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; padding: 8px; min-height: 180px; max-height: 230px; overflow-y: auto; background: #131d31;"></div>
+                  <div style="padding: 6px 10px; background: #0f172a; border-radius: 0 0 7px 7px; border-top: 1px solid #334155; display: flex; align-items: center; justify-content: space-between; font-size: 0.72em; color: #94a3b8;">
+                    <div id="md-gv-emoji-footer-preview" style="color: #cbd5e1; font-family: ui-monospace, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 190px;">Hover emoji for code</div>
+                    <span style="color: #64748b; white-space: nowrap;">Click: Char · Right: :code:</span>
                   </div>
                 </div>
               </div>

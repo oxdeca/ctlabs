@@ -4379,8 +4379,9 @@ class RecordingService
     rewritten = preprocess_markdown_for_docx(content, walkthrough: walkthrough)
 
     Dir.mktmpdir('ctlabs-docx') do |tmpdir|
+      docx_md = prepare_docx_images(rewritten, tmpdir)
       tmp_md = File.join(tmpdir, 'input.md')
-      File.write(tmp_md, rewritten, encoding: 'UTF-8')
+      File.write(tmp_md, docx_md, encoding: 'UTF-8')
 
       pandoc_args = [pandoc_bin, '-f', 'markdown', '-t', 'docx']
       ref_doc = docx_reference_path
@@ -4397,6 +4398,145 @@ class RecordingService
     { ok: true, path: target_docx }
   rescue StandardError => e
     { ok: false, error: "DOCX generation error: #{e.message}" }
+  end
+
+  SVG_PATH_RE = /(file:\/\/|(?<![:\w]))(\/[^\s)"'>]+\.svg)/i
+
+  def self.rewrite_local_svg_paths(markdown)
+    cache = {}
+    markdown.to_s.gsub(SVG_PATH_RE) do |match|
+      prefix = $1
+      raw_path = $2
+      next match unless File.file?(raw_path)
+
+      replacement = cache.fetch(raw_path) { cache[raw_path] = yield(raw_path) || raw_path }
+      "#{prefix}#{replacement}"
+    end
+  end
+
+  # Pandoc 2.14 embeds raw .svg files into DOCX without PNG fallbacks, which Word,
+  # LibreOffice, and Google Docs refuse to render. Convert referenced SVGs to PNG
+  # in tmpdir before Pandoc runs without touching the original files on disk.
+  def self.rasterize_svg_pairs(pairs)
+    return if pairs.empty?
+
+    rsvg_bin = `which rsvg-convert 2>/dev/null`.strip
+    if !rsvg_bin.empty? && File.executable?(rsvg_bin)
+      pairs.each do |src, dest|
+        Open3.capture3(rsvg_bin, '-f', 'png', '-o', dest, src)
+      end
+      return
+    end
+
+    python_bin = `which python3 2>/dev/null`.strip
+    return if python_bin.empty? || !File.executable?(python_bin)
+
+    py_script = <<~PY
+      import json, sys, gi
+      gi.require_version("Rsvg", "2.0")
+      from gi.repository import Rsvg
+      for src, dest in json.loads(sys.stdin.read()):
+          try:
+              h = Rsvg.Handle.new_from_file(src)
+              pb = h.get_pixbuf()
+              if pb and pb.get_width() > 0 and pb.get_height() > 0:
+                  pb.savev(dest, "png", [], [])
+          except Exception:
+              pass
+    PY
+    Open3.capture3(python_bin, '-c', py_script, stdin_data: JSON.generate(pairs))
+  end
+
+  def self.prepare_docx_images(markdown, tmpdir)
+    dest_by_src = {}
+    idx = 0
+    markdown.to_s.scan(SVG_PATH_RE) do |_prefix, raw_path|
+      next if dest_by_src.key?(raw_path) || !File.file?(raw_path)
+
+      idx += 1
+      dest_by_src[raw_path] = File.join(tmpdir, "docx_#{idx}_#{File.basename(raw_path, '.*')}.png")
+    end
+    return markdown if dest_by_src.empty?
+
+    rasterize_svg_pairs(dest_by_src.to_a)
+    rewrite_local_svg_paths(markdown) do |raw_path|
+      dest = dest_by_src[raw_path]
+      dest && File.file?(dest) && File.size?(dest) ? dest : raw_path
+    end
+  end
+
+  # WeasyPrint mishandles D2's nested <svg> and <mask> clipping rects on negative
+  # viewBoxes, rendering only a small bar. Write a sanitized copy into tmpdir
+  # during PDF export without modifying the original SVG on disk.
+  def self.prepare_pdf_images(markdown, tmpdir)
+    idx = 0
+    rewrite_local_svg_paths(markdown) do |raw_path|
+      svg = File.read(raw_path, encoding: 'UTF-8') rescue nil
+      if svg && svg.include?('data-d2-version=')
+        clean = svg.dup
+        if clean =~ /\A(<\?xml[^>]*\?>\s*)?<svg\b[^>]*>(<svg\b[^>]*>.*<\/svg>)<\/svg>\s*\z/m
+          clean = "#{$1}#{$2}"
+          clean.sub!(/<svg\b([^>]*)>/) do
+            attrs = $1
+            ns = +''
+            ns << ' xmlns="http://www.w3.org/2000/svg"' unless attrs.include?('xmlns=')
+            ns << ' xmlns:xlink="http://www.w3.org/1999/xlink"' unless attrs.include?('xmlns:xlink=')
+            "<svg#{ns}#{attrs}>"
+          end
+        end
+        clean.gsub!(/\s+mask="url\([^"]+\)"/, '')
+        idx += 1
+        dest = File.join(tmpdir, "d2_pdf_#{idx}_#{File.basename(raw_path)}")
+        File.write(dest, clean, encoding: 'UTF-8')
+        dest
+      else
+        raw_path
+      end
+    end
+  end
+
+  def self.prepare_pdf_css(tmpdir, running_header: nil)
+    base_css = pdf_css_path
+    return nil unless base_css
+    return base_css if running_header.to_s.strip.empty?
+
+    safe_header = running_header.to_s.strip.gsub('\\', '\\\\').gsub('"', '\\"').gsub(/[\r\n]+/, ' ')
+    css_text = File.read(base_css, encoding: 'UTF-8')
+    replaced = css_text.sub(/(@top-right\s*\{[^}]*?content:\s*)"[^"]*"/m, "\\1\"#{safe_header}\"")
+    unless replaced.include?(safe_header)
+      replaced = "#{css_text}\n@page { @top-right { content: \"#{safe_header}\"; } }\n"
+    end
+    out_css = File.join(tmpdir, 'export_pdf.css')
+    File.write(out_css, replaced, encoding: 'UTF-8')
+    out_css
+  end
+
+  def self.render_pdf_with_pandoc(pandoc_bin, rewritten_md, target_pdf, title:, running_header: nil, error_label: 'PDF')
+    Dir.mktmpdir('ctlabs-pdf') do |tmpdir|
+      pdf_md = prepare_pdf_images(rewritten_md, tmpdir)
+      tmp_md = File.join(tmpdir, 'input.md')
+      File.write(tmp_md, pdf_md, encoding: 'UTF-8')
+
+      css_path = prepare_pdf_css(tmpdir, running_header: running_header)
+
+      pandoc_args = [
+        pandoc_bin,
+        '-f', 'markdown',
+        '-t', 'html5',
+        '-s',
+        '--pdf-engine=weasyprint',
+        "--metadata=title:#{title}"
+      ]
+      pandoc_args.concat(['-c', css_path]) if css_path && File.file?(css_path)
+      pandoc_args.concat(['-o', target_pdf, tmp_md])
+
+      _stdout, stderr, status = Open3.capture3(*pandoc_args)
+      unless status.success? && File.file?(target_pdf)
+        err_msg = stderr.strip.empty? ? "Unknown error during pandoc #{error_label} conversion" : stderr.strip
+        return "Failed to convert #{error_label}: #{err_msg}"
+      end
+    end
+    nil
   end
 
   # Converts Markdown content into a styled PDF document via pandoc + weasyprint,
@@ -4430,31 +4570,13 @@ class RecordingService
     target_pdf = File.join(dir, "export_note_#{SecureRandom.hex(4)}_#{clean_name}")
 
     rewritten = preprocess_markdown_for_docx(content, walkthrough: walkthrough)
+    doc_entry = walkthrough && !walkthrough.to_s.strip.empty? ? load_walkthroughs[walkthrough.to_s] : nil
+    header_label = doc_entry ? doc_type_label(doc_entry['doc_type']) : 'Notes'
+    running_header = "CTLABS #{header_label}"
+    title = File.basename(clean_name, '.pdf').tr('_', ' ')
 
-    Dir.mktmpdir('ctlabs-pdf') do |tmpdir|
-      tmp_md = File.join(tmpdir, 'input.md')
-      File.write(tmp_md, rewritten, encoding: 'UTF-8')
-
-      css_path = pdf_css_path
-      title = File.basename(clean_name, '.pdf').tr('_', ' ')
-
-      pandoc_args = [
-        pandoc_bin,
-        '-f', 'markdown',
-        '-t', 'html5',
-        '-s',
-        '--pdf-engine=weasyprint',
-        "--metadata=title:#{title}"
-      ]
-      pandoc_args.concat(['-c', css_path]) if css_path && File.file?(css_path)
-      pandoc_args.concat(['-o', target_pdf, tmp_md])
-
-      stdout, stderr, status = Open3.capture3(*pandoc_args)
-      unless status.success? && File.file?(target_pdf)
-        err_msg = stderr.strip.empty? ? 'Unknown error during pandoc PDF conversion' : stderr.strip
-        return { ok: false, error: "Failed to convert Markdown to PDF: #{err_msg}" }
-      end
-    end
+    err = render_pdf_with_pandoc(pandoc_bin, rewritten, target_pdf, title: title, running_header: running_header, error_label: 'Markdown to PDF')
+    return { ok: false, error: err } if err
 
     { ok: true, path: target_pdf }
   rescue StandardError => e
@@ -4700,31 +4822,11 @@ class RecordingService
 
     # Preprocess all markdown (resolve image paths, dimensions, callouts)
     rewritten = preprocess_markdown_for_docx(combined_markdown, walkthrough: bundle[:slug])
+    running_header = "CTLABS #{type_heading}"
+    title = File.basename(clean_name, '.pdf').tr('_', ' ')
 
-    Dir.mktmpdir('ctlabs-pdf') do |tmpdir|
-      tmp_md = File.join(tmpdir, 'input.md')
-      File.write(tmp_md, rewritten, encoding: 'UTF-8')
-
-      css_path = pdf_css_path
-      title = File.basename(clean_name, '.pdf').tr('_', ' ')
-
-      pandoc_args = [
-        pandoc_bin,
-        '-f', 'markdown',
-        '-t', 'html5',
-        '-s',
-        '--pdf-engine=weasyprint',
-        "--metadata=title:#{title}"
-      ]
-      pandoc_args.concat(['-c', css_path]) if css_path && File.file?(css_path)
-      pandoc_args.concat(['-o', target_pdf, tmp_md])
-
-      stdout, stderr, status = Open3.capture3(*pandoc_args)
-      unless status.success? && File.file?(target_pdf)
-        err_msg = stderr.strip.empty? ? 'Unknown error during pandoc walkthrough PDF conversion' : stderr.strip
-        return { ok: false, error: "Failed to convert Walkthrough to PDF: #{err_msg}" }
-      end
-    end
+    err = render_pdf_with_pandoc(pandoc_bin, rewritten, target_pdf, title: title, running_header: running_header, error_label: "#{type_heading} to PDF")
+    return { ok: false, error: err } if err
 
     { ok: true, path: target_pdf }
   rescue StandardError => e
