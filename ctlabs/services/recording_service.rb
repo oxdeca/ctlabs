@@ -4496,29 +4496,50 @@ class RecordingService
     end
   end
 
-  def self.prepare_pdf_css(tmpdir, running_header: nil)
+  def self.css_string_escape(str)
+    str.to_s.strip.gsub('\\', '\\\\').gsub('"', '\\"').gsub(/[\r\n]+/, ' ')
+  end
+
+  def self.prepare_pdf_css(tmpdir, running_header: nil, running_left_header: nil)
     base_css = pdf_css_path
     return nil unless base_css
-    return base_css if running_header.to_s.strip.empty?
+    right_hdr = running_header.to_s.strip
+    left_hdr  = running_left_header.to_s.strip
+    return base_css if right_hdr.empty? && left_hdr.empty?
 
-    safe_header = running_header.to_s.strip.gsub('\\', '\\\\').gsub('"', '\\"').gsub(/[\r\n]+/, ' ')
     css_text = File.read(base_css, encoding: 'UTF-8')
-    replaced = css_text.sub(/(@top-right\s*\{[^}]*?content:\s*)"[^"]*"/m, "\\1\"#{safe_header}\"")
-    unless replaced.include?(safe_header)
-      replaced = "#{css_text}\n@page { @top-right { content: \"#{safe_header}\"; } }\n"
+    replaced = css_text.dup
+
+    unless right_hdr.empty?
+      safe_right = css_string_escape(right_hdr)
+      if replaced.match?(/(@top-right\s*\{[^}]*?content:\s*)"[^"]*"/m)
+        replaced = replaced.sub(/(@top-right\s*\{[^}]*?content:\s*)"[^"]*"/m) { "#{$1}\"#{safe_right}\"" }
+      else
+        replaced << "\n@page { @top-right { content: \"#{safe_right}\"; } }\n"
+      end
     end
+
+    unless left_hdr.empty?
+      safe_left = css_string_escape(left_hdr)
+      if replaced.match?(/(@top-left\s*\{[^}]*?content:\s*)"[^"]*"/m)
+        replaced = replaced.sub(/(@top-left\s*\{[^}]*?content:\s*)"[^"]*"/m) { "#{$1}\"#{safe_left}\"" }
+      else
+        replaced << "\n@page { @top-left { content: \"#{safe_left}\"; } }\n"
+      end
+    end
+
     out_css = File.join(tmpdir, 'export_pdf.css')
     File.write(out_css, replaced, encoding: 'UTF-8')
     out_css
   end
 
-  def self.render_pdf_with_pandoc(pandoc_bin, rewritten_md, target_pdf, title:, running_header: nil, error_label: 'PDF')
+  def self.render_pdf_with_pandoc(pandoc_bin, rewritten_md, target_pdf, title:, running_header: nil, running_left_header: nil, error_label: 'PDF')
     Dir.mktmpdir('ctlabs-pdf') do |tmpdir|
       pdf_md = prepare_pdf_images(rewritten_md, tmpdir)
       tmp_md = File.join(tmpdir, 'input.md')
       File.write(tmp_md, pdf_md, encoding: 'UTF-8')
 
-      css_path = prepare_pdf_css(tmpdir, running_header: running_header)
+      css_path = prepare_pdf_css(tmpdir, running_header: running_header, running_left_header: running_left_header)
 
       pandoc_args = [
         pandoc_bin,
@@ -4526,7 +4547,7 @@ class RecordingService
         '-t', 'html5',
         '-s',
         '--pdf-engine=weasyprint',
-        "--metadata=title:#{title}"
+        "--metadata=pagetitle:#{title}"
       ]
       pandoc_args.concat(['-c', css_path]) if css_path && File.file?(css_path)
       pandoc_args.concat(['-o', target_pdf, tmp_md])
@@ -4542,7 +4563,7 @@ class RecordingService
 
   # Converts Markdown content into a styled PDF document via pandoc + weasyprint,
   # embedding all referenced images and applying clean print stylesheet.
-  def self.convert_markdown_to_pdf(content, filename: nil, walkthrough: nil)
+  def self.convert_markdown_to_pdf(content, filename: nil, walkthrough: nil, title: nil)
     require 'open3'
     require 'tmpdir'
 
@@ -4574,9 +4595,16 @@ class RecordingService
     doc_entry = walkthrough && !walkthrough.to_s.strip.empty? ? load_walkthroughs[walkthrough.to_s] : nil
     header_label = doc_entry ? doc_type_label(doc_entry['doc_type']) : 'Notes'
     running_header = "CTLABS #{header_label}"
-    title = File.basename(clean_name, '.pdf').tr('_', ' ')
+    step_title = title.to_s.strip
+    step_title = File.basename(clean_name, '.pdf').tr('_', ' ') if step_title.empty?
 
-    err = render_pdf_with_pandoc(pandoc_bin, rewritten, target_pdf, title: title, running_header: running_header, error_label: 'Markdown to PDF')
+    err = render_pdf_with_pandoc(
+      pandoc_bin, rewritten, target_pdf,
+      title: step_title,
+      running_header: running_header,
+      running_left_header: step_title,
+      error_label: 'Markdown to PDF'
+    )
     return { ok: false, error: err } if err
 
     { ok: true, path: target_pdf }
@@ -4830,9 +4858,15 @@ class RecordingService
     # Preprocess all markdown (resolve image paths, dimensions, callouts)
     rewritten = preprocess_markdown_for_docx(combined_markdown, walkthrough: bundle[:slug])
     running_header = "CTLABS #{type_heading}"
-    title = File.basename(clean_name, '.pdf').tr('_', ' ')
+    title = set_title.empty? ? File.basename(clean_name, '.pdf').tr('_', ' ') : set_title
 
-    err = render_pdf_with_pandoc(pandoc_bin, rewritten, target_pdf, title: title, running_header: running_header, error_label: "#{type_heading} to PDF")
+    err = render_pdf_with_pandoc(
+      pandoc_bin, rewritten, target_pdf,
+      title: title,
+      running_header: running_header,
+      running_left_header: title,
+      error_label: "#{type_heading} to PDF"
+    )
     return { ok: false, error: err } if err
 
     { ok: true, path: target_pdf }

@@ -1,3 +1,371 @@
+/*
+ * CTLABS Markdown to PDF Export Stylesheet
+ * Optimized for WeasyPrint & Pandoc HTML5 conversion
+ */
+
+@page {
+  size: A4;
+  margin: 20mm 15mm 20mm 15mm;
+  @top-right {
+    content: "CTLABS Walkthrough";
+    font-size: 8pt;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: #94a3b8;
+  }
+  @bottom-right {
+    content: "Page " counter(page) " of " counter(pages);
+    font-size: 8pt;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: #64748b;
+  }
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  color: #1e293b;
+  font-size: 10pt;
+  line-height: 1.6;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  color: #0f172a;
+  font-weight: 700;
+  margin-top: 1.3em;
+  margin-bottom: 0.5em;
+  page-break-after: avoid;
+}
+
+h1 {
+  font-size: 1.8em;
+  border-bottom: 1.5px solid #cbd5e1;
+  padding-bottom: 0.3em;
+}
+
+h2 {
+  font-size: 1.35em;
+  border-bottom: 1px solid #e2e8f0;
+  padding-bottom: 0.2em;
+}
+
+h3 {
+  font-size: 1.15em;
+}
+
+p {
+  margin-top: 0;
+  margin-bottom: 0.9em;
+}
+
+a {
+  color: #0284c7;
+  text-decoration: underline;
+}
+
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  background: #f1f5f9;
+  color: #0284c7;
+  padding: 2px 5px;
+  border-radius: 3px;
+  font-size: 0.88em;
+}
+
+pre {
+  background: #0f172a;
+  color: #f8fafc;
+  border-radius: 6px;
+  padding: 10px 14px;
+  page-break-inside: avoid;
+  font-size: 0.88em;
+  line-height: 1.45;
+}
+
+pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  font-size: 1em;
+}
+
+table {
+  width: 100%;
+  max-width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  margin: 1.2em 0;
+  font-size: 0.92em;
+}
+
+tr {
+  page-break-inside: avoid;
+  break-inside: avoid;
+}
+
+th, td {
+  border: 1px solid #cbd5e1;
+  padding: 7px 10px;
+  text-align: left;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+
+th {
+  background: #f1f5f9;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+tr:nth-child(even) td {
+  background: #f8fafc;
+}
+
+blockquote {
+  border-left: 4px solid #0284c7;
+  margin: 1.2em 0;
+  padding: 8px 14px;
+  background: #f0f9ff;
+  color: #334155;
+  border-radius: 0 4px 4px 0;
+  page-break-inside: avoid;
+}
+
+blockquote p:first-child {
+  margin-top: 0;
+}
+
+blockquote p:last-child {
+  margin-bottom: 0;
+}
+
+/* Callout Alerts */
+.markdown-alert {
+  margin: 1.2em 0;
+  padding: 10px 14px;
+  border-left: 4px solid #0284c7;
+  border-radius: 0 6px 6px 0;
+  background: #f0f9ff;
+  page-break-inside: avoid;
+}
+
+.markdown-alert-title {
+  font-weight: 700;
+  font-size: 1.05em;
+  margin-bottom: 5px;
+  color: #0284c7;
+}
+.markdown-alert-title i {
+  font-size: 1.15em;
+  flex-shrink: 0;
+}
+.markdown-alert.markdown-alert-compact .markdown-alert-content > p:first-child {
+  position: relative;
+  padding-left: 24px;
+  min-height: 1.35em;
+}
+.markdown-alert.markdown-alert-compact .markdown-alert-content > p:first-child > i:first-child {
+  position: absolute;
+  left: 0;
+  top: 0.2em;
+  font-size: 1.15em;
+}
+.markdown-alert-note.markdown-alert-compact .markdown-alert-content > p:first-child i,
+.markdown-alert-info.markdown-alert-compact .markdown-alert-content > p:first-child i {
+  color: #0284c7;
+}
+.markdown-alert-tip.markdown-alert-compact .markdown-alert-content > p:first-child i {
+  color: #059669;
+}
+.markdown-alert-important.markdown-alert-compact .markdown-alert-content > p:first-child i {
+  color: #7c3aed;
+}
+.markdown-alert-warning.markdown-alert-compact .markdown-alert-content > p:first-child i {
+  color: #d97706;
+}
+.markdown-alert-caution.markdown-alert-compact .markdown-alert-content > p:first-child i {
+  color: #dc2626;
+}
+
+.markdown-alert-note,
+.markdown-alert-info {
+  border-left-color: #0284c7;
+  background: #f0f9ff;
+}
+.markdown-alert-note .markdown-alert-title,
+.markdown-alert-info .markdown-alert-title {
+  color: #0284c7;
+}
+
+.markdown-alert-tip {
+  border-left-color: #059669;
+  background: #ecfdf5;
+}
+.markdown-alert-tip .markdown-alert-title {
+  color: #059669;
+}
+
+.markdown-alert-important {
+  border-left-color: #7c3aed;
+  background: #faf5ff;
+}
+.markdown-alert-important .markdown-alert-title {
+  color: #7c3aed;
+}
+
+.markdown-alert-warning {
+  border-left-color: #d97706;
+  background: #fffbeb;
+}
+.markdown-alert-warning .markdown-alert-title {
+  color: #d97706;
+}
+
+.markdown-alert-caution {
+  border-left-color: #dc2626;
+  background: #fef2f2;
+}
+.markdown-alert-caution .markdown-alert-title {
+  color: #dc2626;
+}
+
+figure {
+  max-width: 100%;
+  margin: 1em 0;
+  page-break-inside: avoid;
+  break-inside: avoid;
+}
+
+figcaption {
+  font-size: 0.85em;
+  color: #64748b;
+  margin-top: 0.35em;
+}
+
+img, svg {
+  max-width: 100% !important;
+  max-height: 210mm !important;
+  height: auto !important;
+  page-break-inside: avoid;
+  break-inside: avoid;
+}
+
+td img, th img {
+  max-height: 160mm !important;
+}
+
+ul, ol {
+  margin: 0.6em 0 1em;
+  padding-left: 1.4em;
+}
+
+li {
+  margin-bottom: 0.3em;
+}
+
+hr {
+  border: none;
+  border-top: 1px solid #cbd5e1;
+  margin: 1.8em 0;
+}
+
+/* Walkthrough Step Metadata Badges & Styling */
+.step-meta-badge {
+  display: inline-block;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  padding: 4px 10px;
+  font-size: 8.5pt;
+  color: #475569;
+  margin-bottom: 1.2em;
+}
+
+.step-badge {
+  display: inline-block;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 3px;
+  font-size: 8pt;
+  text-transform: uppercase;
+}
+
+.step-badge-markdown {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.step-badge-cast {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.step-badge-video {
+  background: #ffe4e6;
+  color: #be123c;
+}
+
+.step-badge-folder {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.status-badge-done {
+  background: #dcfce7;
+  color: #15803d;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 3px;
+}
+
+.status-badge-in_progress {
+  background: #fef3c7;
+  color: #b45309;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 3px;
+}
+
+.status-badge-open {
+  background: #e0f2fe;
+  color: #0369a1;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 3px;
+}
+
+.page-break {
+  page-break-before: always;
+  break-before: page;
+}
+root@h3:~/ctlabs# 
+root@h3:~/ctlabs# git add .
+root@h3:~/ctlabs# git stash
+Saved working directory and index state WIP on dev: 9be58e4 notbooks
+root@h3:~/ctlabs# git pull origin
+remote: Enumerating objects: 11, done.
+remote: Counting objects: 100% (11/11), done.
+remote: Compressing objects: 100% (1/1), done.
+remote: Total 6 (delta 5), reused 6 (delta 5), pack-reused 0 (from 0)
+Unpacking objects: 100% (6/6), 727 bytes | 727.00 KiB/s, done.
+From https://github.com/oxdeca/ctlabs
+   9be58e4..ccf054e  dev        -> origin/dev
+Updating 9be58e4..ccf054e
+Fast-forward
+ ctlabs/css/demo-view.css  | 12 +++++++-----
+ ctlabs/css/export_pdf.css | 20 +++++++++++++-------
+ 2 files changed, 20 insertions(+), 12 deletions(-)
+root@h3:~/ctlabs# git status
+On branch dev
+Your branch is up to date with 'origin/dev'.
+
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+  modified:   ctlabs/controllers/recordings_controller.rb
+  modified:   ctlabs/css/export_pdf.css
+  modified:   ctlabs/services/recording_service.rb
+
+no changes added to commit (use "git add" and/or "git commit -a")
+root@h3:~/ctlabs# cat ctlabs/controllers/recordings_controller.rb 
 # -----------------------------------------------------------------------------
 # File        : ctlabs/controllers/recordings_controller.rb
 # Description : Serve and manage terminal walkthrough recordings (asciicast)
@@ -1361,7 +1729,9 @@ class RecordingsController < BaseController
       walkthrough = RecordingService.walkthrough_for(path) if walkthrough.empty?
 
       content = File.read(path, encoding: 'UTF-8') rescue ''
-      res = RecordingService.convert_markdown_to_pdf(content, filename: pdf_filename, walkthrough: walkthrough)
+      rec_meta = RecordingService.meta(path)
+      step_title = rec_meta && !rec_meta[:title].to_s.strip.empty? ? rec_meta[:title].to_s.strip : nil
+      res = RecordingService.convert_markdown_to_pdf(content, filename: pdf_filename, walkthrough: walkthrough, title: step_title)
 
       if res[:ok]
         return send_file res[:path],
