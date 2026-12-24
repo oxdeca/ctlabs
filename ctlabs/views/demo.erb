@@ -162,6 +162,17 @@
                     </div>
                   </button>
 
+                  <!-- Whiteboard Animation Option -->
+                  <button type="button" id="record-whiteboard-btn" style="width: 100%; text-align: left; background: transparent; border: none; border-top: 1px solid #334155; padding: 9px 12px; display: flex; align-items: center; gap: 10px; cursor: pointer; color: #f8fafc; transition: background 0.15s ease;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
+                    <div style="width: 28px; height: 28px; border-radius: 4px; background: rgba(168, 85, 247, 0.16); display: flex; align-items: center; justify-content: center; color: #c084fc; flex-shrink: 0; font-size: 0.95em;">
+                      <i class="fas fa-chalkboard"></i>
+                    </div>
+                    <div>
+                      <div style="font-weight: 600; font-size: 0.82em; color: #c084fc;">Whiteboard Animation</div>
+                      <div style="color: #94a3b8; font-size: 0.72em;">D2 stroke-draw + TTS (.webm)</div>
+                    </div>
+                  </button>
+
                   <!-- Markdown Note Option -->
                   <form id="new-note-form" method="post" action="/walkthroughs/<%= ERB::Util.url_encode(@active_walkthrough.to_s) %>/markdown" style="margin: 0;">
                     <input type="hidden" name="after_id" id="new-note-after-id" value="<%= ERB::Util.html_escape(@selected_recording.to_s) %>" />
@@ -1664,6 +1675,7 @@
     <%= erb :'modals/walkthrough_git' %>
 
     <%= erb :'modals/graphviz_editor' %>
+    <%= erb :'modals/whiteboard_animator' %>
 
     <!-- Export Walkthrough Set Modal -->
     <div id="export-modal" class="w3-modal" style="z-index: 9999;">
@@ -2467,6 +2479,9 @@
       <button type="button" id="step-context-edit" style="width: 100%; display: none; align-items: center; gap: 8px; padding: 8px 12px; background: transparent; border: none; color: #f8fafc; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
         <i class="fas fa-edit" style="color: #38bdf8; width: 14px; text-align: center;"></i> Edit markdown
       </button>
+      <button type="button" id="step-context-edit-whiteboard" style="width: 100%; display: none; align-items: center; gap: 8px; padding: 8px 12px; background: transparent; border: none; color: #f8fafc; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
+        <i class="fas fa-chalkboard" style="color: #c084fc; width: 14px; text-align: center;"></i> Edit whiteboard
+      </button>
       <button type="button" id="step-context-add-card" style="width: 100%; display: none; align-items: center; gap: 8px; padding: 8px 12px; background: transparent; border: none; color: #f8fafc; font-size: 0.84em; text-align: left; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
         <i class="fas fa-plus-circle" style="color: #ec4899; width: 14px; text-align: center;"></i> Add card
       </button>
@@ -2753,5 +2768,6 @@
     </script>
     <script src="/js/gif_encoder.js"></script>
     <script src="/js/video_annotations.js"></script>
+    <script src="/js/whiteboard_animator.js?v=<%= File.mtime(File.expand_path('../js/whiteboard_animator.js', __dir__)).to_i rescue 1 %>"></script>
     <script src="/js/flashcards.js?v=<%= File.mtime(File.expand_path('../js/flashcards.js', __dir__)).to_i rescue 1 %>"></script>
     <script src="/js/walkthrough_player.js?v=<%= File.mtime(File.expand_path('../js/walkthrough_player.js', __dir__)).to_i rescue 1 %>"></script>

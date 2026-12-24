@@ -44,6 +44,7 @@
   const stepContextTitle = document.getElementById('step-context-title');
   const stepContextEditTitle = document.getElementById('step-context-edit-title');
   const stepContextEdit = document.getElementById('step-context-edit');
+  const stepContextEditWhiteboard = document.getElementById('step-context-edit-whiteboard');
   const stepContextAddCard = document.getElementById('step-context-add-card');
   const stepContextVideoInfo = document.getElementById('step-context-video-info');
   const stepContextCopyLink = document.getElementById('step-context-copy-link');
@@ -1230,7 +1231,19 @@
       const title = (btn.getAttribute('data-title') || (titleNode ? titleNode.textContent : '') || id || 'Step').trim();
       if (stepContextTitle) stepContextTitle.textContent = (step ? '#' + step + ' ' : '') + title;
 
-      if (stepContextEdit) {
+      if (stepContextEditWhiteboard) {
+    stepContextEditWhiteboard.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!stepContextBtn) return;
+      const targetId = stepContextBtn.getAttribute('data-id') || '';
+      hideStepContextMenu();
+      if (window.WhiteboardAnimator && typeof window.WhiteboardAnimator.openFromVideo === 'function') {
+        window.WhiteboardAnimator.openFromVideo(targetId);
+      }
+    });
+  }
+
+  if (stepContextEdit) {
         if (dataType === 'markdown') {
           stepContextEdit.style.display = 'flex';
           stepContextEdit.innerHTML = '<i class="fas fa-edit" style="color: #38bdf8; width: 14px; text-align: center;"></i> Edit markdown';
@@ -1243,6 +1256,20 @@
       }
       if (stepContextAddCard) {
         stepContextAddCard.style.display = (dataType === 'flashcards') ? 'flex' : 'none';
+      }
+      if (stepContextEditWhiteboard) {
+        stepContextEditWhiteboard.style.display = 'none';
+        if (dataType === 'video' && id) {
+          const checkId = id;
+          fetch(`/recordings/${encodeURIComponent(checkId)}/whiteboard?walkthrough=${encodeURIComponent(activeWalkthrough)}`)
+            .then(r => r.ok ? r.json() : null)
+            .then(data => {
+              if (data && data.ok && data.has_source && stepContextBtn && stepContextBtn.getAttribute('data-id') === checkId) {
+                stepContextEditWhiteboard.style.display = 'flex';
+              }
+            })
+            .catch(() => {});
+        }
       }
       if (folderQuickAddMenu) {
         folderQuickAddMenu.style.display = 'none';
@@ -1510,6 +1537,18 @@
       const targetBtn = stepContextBtn;
       hideStepContextMenu();
       openRenameStepModal(targetBtn);
+    });
+  }
+
+  if (stepContextEditWhiteboard) {
+    stepContextEditWhiteboard.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!stepContextBtn) return;
+      const targetId = stepContextBtn.getAttribute('data-id') || '';
+      hideStepContextMenu();
+      if (window.WhiteboardAnimator && typeof window.WhiteboardAnimator.openFromVideo === 'function') {
+        window.WhiteboardAnimator.openFromVideo(targetId);
+      }
     });
   }
 

@@ -58,6 +58,7 @@ PKGS=(
   'graphviz'
   'pandoc'
   'weasyprint'
+  'espeak-ng'
   'epel-release'
   'htop'
   'ruby'
@@ -148,6 +149,7 @@ packages() {
   if [ ! -x /usr/local/bin/d2 ]; then
     ${CURL} -fsSL https://d2lang.com/install.sh | sh -s -- --prefix=/usr/local > /dev/null 2>&1
   fi
+  ${PIP} install -q edge-tts > /dev/null 2>&1 || true
 }
 
 config() {

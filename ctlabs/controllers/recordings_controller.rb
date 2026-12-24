@@ -84,29 +84,53 @@ class RecordingsController < BaseController
     clean_title = params[:title].to_s.strip
     clean_title = 'Browser Recording' if clean_title.empty?
     duration = params[:duration].to_f
+    replace_id = params[:replace_id].to_s.strip
 
-    id = RecordingService.new_video_id(clean_title, walkthrough: target_slug)
     target_dir = RecordingService.walkthrough_dir(target_slug)
     FileUtils.mkdir_p(target_dir)
+
+    id = if !replace_id.empty? && replace_id.match?(/\A[a-zA-Z0-9_.-]+\z/) && File.file?(File.join(target_dir, "#{replace_id}#{ext}"))
+           replace_id
+         else
+           RecordingService.new_video_id(clean_title, walkthrough: target_slug)
+         end
+
     path = File.join(target_dir, "#{id}#{ext}")
     FileUtils.cp(f[:tempfile].path, path)
 
-    meta = {
+    sidecar_path = File.join(target_dir, "#{id}.json")
+    existing_meta = (File.file?(sidecar_path) ? JSON.parse(File.read(sidecar_path, encoding: 'UTF-8')) : {}) rescue {}
+    existing_meta = {} unless existing_meta.is_a?(Hash)
+
+    meta = existing_meta.merge(
       'title'      => clean_title,
       'duration'   => duration,
-      'created_at' => Time.now.to_i,
+      'created_at' => existing_meta['created_at'] || Time.now.to_i,
       'type'       => 'video'
-    }
-    File.write(File.join(target_dir, "#{id}.json"), JSON.pretty_generate(meta))
+    )
+
+    wb_source = params[:whiteboard_source].to_s
+    unless wb_source.strip.empty?
+      wb_cfg = (JSON.parse(params[:whiteboard_config].to_s) rescue {})
+      wb_cfg = {} unless wb_cfg.is_a?(Hash)
+      meta['whiteboard'] = {
+        'source' => wb_source,
+        'config' => wb_cfg
+      }
+    end
+
+    File.write(sidecar_path, JSON.pretty_generate(meta))
 
     if ext == '.webm'
       WebmFixer.ensure_seekable(path)
       RecordingService.inject_webm_duration!(path, duration) if duration > 0
     end
 
-    after_id = params[:after_id].to_s.strip
-    after_id = session["last_recording_#{target_slug}"].to_s.strip if after_id.empty?
-    RecordingService.add_to_walkthrough(target_slug, [id], after_id: after_id.empty? ? nil : after_id)
+    unless id == replace_id
+      after_id = params[:after_id].to_s.strip
+      after_id = session["last_recording_#{target_slug}"].to_s.strip if after_id.empty?
+      RecordingService.add_to_walkthrough(target_slug, [id], after_id: after_id.empty? ? nil : after_id)
+    end
 
     { ok: true, success: true, id: id, walkthrough: target_slug }.to_json
   rescue StandardError => e
@@ -1071,6 +1095,94 @@ class RecordingsController < BaseController
     content_type :json
     headers 'Cache-Control' => 'public, max-age=86400'
     D2Service.icons_json
+  end
+
+  get '/recordings/tts/voices' do
+    content_type :json
+    TtsService.voices.to_json
+  end
+
+  post '/recordings/tts' do
+    payload = if request.content_type.to_s.include?('application/json')
+                (JSON.parse(request.body.read) rescue {})
+              else
+                params
+              end
+    payload = {} unless payload.is_a?(Hash)
+
+    text  = (payload['text']  || payload[:text]).to_s
+    voice = (payload['voice'] || payload[:voice]).to_s
+    rate  = (payload['rate']  || payload[:rate]).to_s
+
+    res = TtsService.synthesize(text, voice: voice, rate: rate)
+    unless res[:ok]
+      content_type :json
+      status 422
+      return { ok: false, error: res[:error] }.to_json
+    end
+
+    content_type res[:content_type]
+    headers 'X-TTS-Engine' => res[:engine].to_s, 'X-TTS-Cached' => (res[:cached] ? '1' : '0')
+    res[:data]
+  rescue StandardError => e
+    content_type :json
+    status 500
+    { ok: false, error: e.message }.to_json
+  end
+
+  post '/recordings/whiteboard/compile' do
+    content_type :json
+    payload = if request.content_type.to_s.include?('application/json')
+                (JSON.parse(request.body.read) rescue {})
+              else
+                params
+              end
+    payload = {} unless payload.is_a?(Hash)
+
+    source = (payload['source'] || payload[:source]).to_s
+    layout = (payload['layout'] || payload[:layout] || 'tala').to_s
+    theme  = (payload['theme']  || payload[:theme]  || '0').to_s
+    sketch = payload.key?('sketch') ? payload['sketch'] : (payload.key?(:sketch) ? payload[:sketch] : true)
+    wk     = (payload['walkthrough'] || payload[:walkthrough]).to_s.strip
+    wk     = session[:walkthrough].to_s.strip if wk.empty?
+
+    result = D2Service.render_scenes(source, layout: layout, theme: theme, sketch: sketch, walkthrough: wk)
+    unless result[:ok]
+      status 422
+      return { ok: false, error: result[:error] }.to_json
+    end
+
+    {
+      ok:     true,
+      d2:     result[:d2],
+      layout: result[:layout],
+      theme:  result[:theme],
+      sketch: result[:sketch],
+      scenes: result[:scenes],
+      steps:  result[:scenes]
+    }.to_json
+  rescue StandardError => e
+    status 500
+    { ok: false, error: e.message }.to_json
+  end
+
+  get '/recordings/:id/whiteboard' do
+    content_type :json
+    path = RecordingService.path_for(params[:id], walkthrough: params[:walkthrough] || session[:walkthrough])
+    halt 404, { ok: false, error: 'Recording not found' }.to_json unless path && File.file?(path)
+
+    ext = File.extname(path)
+    sidecar = File.join(File.dirname(path), "#{File.basename(path, ext)}.json")
+    meta = (File.file?(sidecar) ? JSON.parse(File.read(sidecar, encoding: 'UTF-8')) : {}) rescue {}
+    meta = {} unless meta.is_a?(Hash)
+    wb = meta['whiteboard']
+    {
+      ok:         true,
+      id:         params[:id].to_s,
+      title:      meta['title'].to_s,
+      has_source: wb.is_a?(Hash) && !wb['source'].to_s.strip.empty?,
+      whiteboard: wb.is_a?(Hash) ? wb : nil
+    }.to_json
   end
 
   post '/recordings/d2/preview' do

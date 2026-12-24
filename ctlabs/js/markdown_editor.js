@@ -77,6 +77,7 @@
   const mdD2IconsGrid = document.getElementById('md-d2-icons-grid');
   const mdD2IconsCats = document.getElementById('md-d2-icons-cats');
   const mdD2IconsFooterPreview = document.getElementById('md-d2-icons-footer-preview');
+  const mdD2AnimateBtn = document.getElementById('md-d2-animate-btn');
   const mdGvEmojiBtn = document.getElementById('md-gv-emoji-btn');
   const mdGvEmojiMenu = document.getElementById('md-gv-emoji-menu');
   const mdGvEmojiSearch = document.getElementById('md-gv-emoji-search');
@@ -4402,6 +4403,9 @@
     if (mdD2IconsWrapper) {
       mdD2IconsWrapper.style.display = isD2 ? 'inline-block' : 'none';
     }
+    if (mdD2AnimateBtn) {
+      mdD2AnimateBtn.style.display = isD2 ? 'inline-flex' : 'none';
+    }
     if (!isD2 && mdD2IconsMenu) {
       mdD2IconsMenu.style.display = 'none';
     }
@@ -5752,6 +5756,16 @@
           insertD2Icon(cell, true);
         });
       }
+    }
+
+    if (mdD2AnimateBtn) {
+      mdD2AnimateBtn.addEventListener('click', () => {
+        const src = getGraphvizCode ? getGraphvizCode() : (mdGraphvizSource ? mdGraphvizSource.value : '');
+        const title = (mdGraphvizNameInput && mdGraphvizNameInput.value.trim()) || 'Whiteboard Explainer';
+        if (window.WhiteboardAnimator && typeof window.WhiteboardAnimator.open === 'function') {
+          window.WhiteboardAnimator.open({ title, source: src });
+        }
+      });
     }
 
     if (mdGvEmojiBtn && mdGvEmojiMenu) {

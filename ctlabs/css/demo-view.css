@@ -523,9 +523,10 @@
   border-color: #64748b !important;
 }
 
-/* Graphviz Editor CodeMirror Full-Height & Scroll Fix */
+/* Graphviz & Whiteboard Editor CodeMirror Full-Height & Scroll Fix */
 #md-graphviz-editor-container .CodeMirror,
-#md-graphviz-dot-container .CodeMirror {
+#md-graphviz-dot-container .CodeMirror,
+#wb-panel-script .CodeMirror {
   height: 100% !important;
   min-height: 0 !important;
   max-height: 100% !important;
@@ -534,7 +535,8 @@
   box-sizing: border-box !important;
 }
 #md-graphviz-editor-container .CodeMirror-scroll,
-#md-graphviz-dot-container .CodeMirror-scroll {
+#md-graphviz-dot-container .CodeMirror-scroll,
+#wb-panel-script .CodeMirror-scroll {
   height: 100% !important;
   min-height: 0 !important;
   max-height: 100% !important;
@@ -543,7 +545,8 @@
   overflow-x: auto !important;
 }
 #md-graphviz-editor-container .CodeMirror-sizer,
-#md-graphviz-dot-container .CodeMirror-sizer {
+#md-graphviz-dot-container .CodeMirror-sizer,
+#wb-panel-script .CodeMirror-sizer {
   min-height: 0 !important;
 }
 

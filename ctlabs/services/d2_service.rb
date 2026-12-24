@@ -131,6 +131,164 @@ class D2Service
     { ok: false, error: e.message }
   end
 
+  # Extracts `# @scene <key> | <narration>` (and legacy `# @step <key> | <narration>`)
+  # annotations and top-level `scenes: { ... }` (or D2 native `steps: { ... }`)
+  # board keys, compiling each scene to its own SVG for Whiteboard animation playback.
+  def self.render_scenes(source, layout: 'tala', theme: '0', sketch: true, pad: 32, walkthrough: nil)
+    lay = layout.to_s.downcase
+    lay = 'tala' unless LAYOUTS.include?(lay)
+
+    thm_raw = theme.to_s.strip.downcase
+    ct_theme = defined?(GraphvizTemplateContext) ? GraphvizTemplateContext::THEMES[thm_raw.to_sym] : nil
+    thm = if ct_theme
+            thm_raw == 'light' ? '0' : '200'
+          elsif THEMES.key?(thm_raw)
+            thm_raw
+          else
+            '0'
+          end
+
+    use_sketch = [true, 'true', '1', 1, 'on', 'yes'].include?(sketch)
+
+    src = source.to_s
+    return { ok: false, error: 'Diagram source is empty' } if src.strip.empty?
+    return { ok: false, error: 'Diagram source is too large' } if src.bytesize > MAX_SOURCE_BYTES
+
+    narrations = extract_scene_narrations(src)
+    d2_source = src
+    if D2TemplateEngine.template?(src)
+      tpl_result = D2TemplateEngine.render(src)
+      return tpl_result unless tpl_result[:ok]
+
+      d2_source = tpl_result[:d2].to_s
+      return { ok: false, error: 'Template generated empty D2 output' } if d2_source.strip.empty?
+      narrations = extract_scene_narrations(d2_source).merge(narrations)
+    end
+
+    scene_keys = extract_d2_scene_keys(d2_source)
+    uses_legacy_zero = scene_keys.include?('1') || (narrations.key?('0') && !narrations.key?('1'))
+    root_key = uses_legacy_zero ? '0' : '1'
+
+    boards = [{ key: root_key, target: '', is_root: true }]
+    scene_keys.each do |k|
+      boards << { key: k, target: "steps.#{k}", is_root: false }
+    end
+
+    d2_cli_source = normalize_d2_scenes_block(d2_source)
+
+    Dir.mktmpdir('ctlabs-d2-scenes') do |dir|
+      processed_src = stage_local_icons(d2_cli_source, dir, walkthrough: walkthrough)
+      if ct_theme && !processed_src.match?(/^\s*style\.fill\s*:/i)
+        processed_src = build_ctlabs_theme_preamble(ct_theme) + "\n" + processed_src
+      end
+
+      d2_path = File.join(dir, 'input.d2')
+      File.write(d2_path, processed_src, encoding: 'UTF-8')
+      has_layout_cfg = processed_src.match?(/^\s*layout-engine\s*:/i)
+
+      rendered_scenes = []
+      boards.each_with_index do |board, idx|
+        out_path = File.join(dir, "scene_#{idx}.svg")
+        cmd = [D2_BIN, "--theme=#{thm}", "--pad=#{pad.to_i}", "--target=#{board[:target]}"]
+        cmd << "--layout=#{lay}" unless has_layout_cfg
+        cmd << '--sketch' if use_sketch
+        cmd << d2_path << out_path
+
+        _stdout, stderr, status = run_d2(dir, *cmd)
+        unless status && status.success? && File.file?(out_path)
+          message = stderr.to_s.strip
+          message = "D2 failed to render scene '#{board[:key]}'" if message.empty?
+          message = message.encode('UTF-8', invalid: :replace, undef: :replace)
+          return { ok: false, error: message[0, MAX_ERROR_BYTES].scrub }
+        end
+
+        svg = ensure_svg_dimensions(File.read(out_path, encoding: 'UTF-8'))
+        narration = if board[:is_root]
+                      narrations[board[:key]] || narrations['root'] || (board[:key] == '1' ? narrations['0'] : nil) || ''
+                    else
+                      narrations[board[:key]] || ''
+                    end
+        rendered_scenes << {
+          key:       board[:key],
+          is_root:   board[:is_root],
+          target:    board[:target],
+          narration: narration,
+          svg:       svg
+        }
+      end
+
+      { ok: true, d2: d2_source, scenes: rendered_scenes, steps: rendered_scenes, layout: lay, theme: thm, sketch: use_sketch }
+    end
+  rescue StandardError => e
+    { ok: false, error: e.message }
+  end
+
+  def self.render_steps(source, **kwargs)
+    render_scenes(source, **kwargs)
+  end
+
+  def self.extract_scene_narrations(source)
+    map = {}
+    source.to_s.each_line do |line|
+      if line =~ /^\s*#\s*@(?:scene|step)\s+([a-zA-Z0-9_.-]+)\s*(?:\||:)\s*(.+?)\s*$/i
+        key = $1.strip
+        text = $2.strip
+        map[key] = map[key] ? "#{map[key]} #{text}" : text
+      end
+    end
+    map
+  end
+  private_class_method :extract_scene_narrations
+
+  def self.extract_d2_scene_keys(source)
+    keys = []
+    in_scenes = false
+    depth = 0
+    scenes_depth = 0
+
+    source.to_s.each_line do |raw_line|
+      line = raw_line.sub(/#.*$/, '')
+      if !in_scenes
+        if depth == 0 && line =~ /^\s*(?:scenes|steps)\s*:\s*\{/
+          in_scenes = true
+          scenes_depth = depth + 1
+        end
+      elsif depth == scenes_depth
+        if line =~ /^\s*(?:"([^"]+)"|'([^']+)'|([a-zA-Z0-9_.-]+))\s*:\s*\{/
+          k = ($1 || $2 || $3).to_s.strip
+          keys << k unless k.empty? || keys.include?(k)
+        end
+      end
+
+      opens  = line.count('{')
+      closes = line.count('}')
+      depth += (opens - closes)
+      depth = 0 if depth < 0
+      in_scenes = false if in_scenes && depth < scenes_depth
+    end
+
+    keys
+  end
+  private_class_method :extract_d2_scene_keys
+
+  # Translates top-level `scenes: {` into D2's native incremental `steps: {`
+  # before invoking the D2 CLI so whiteboard scripts can use "scenes" consistently.
+  def self.normalize_d2_scenes_block(source)
+    depth = 0
+    source.to_s.lines.map do |raw_line|
+      code = raw_line.sub(/#.*$/, '')
+      out_line = if depth == 0 && code =~ /^\s*scenes\s*:\s*\{/
+                   raw_line.sub(/^(\s*)scenes(\s*:\s*\{)/, '\1steps\2')
+                 else
+                   raw_line
+                 end
+      depth += (code.count('{') - code.count('}'))
+      depth = 0 if depth < 0
+      out_line
+    end.join
+  end
+  private_class_method :normalize_d2_scenes_block
+
   def self.prepare_ascii_source(source)
     out = source.to_s.dup
     out.gsub!(/^\s*_title:\s*"(?:\\.|[^"])*"\s*\{[^}]*\}\s*\n?/m, '')
