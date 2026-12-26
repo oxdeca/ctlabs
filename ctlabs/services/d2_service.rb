@@ -134,6 +134,10 @@ class D2Service
   # Extracts `# @scene <key> | <narration>` (and legacy `# @step <key> | <narration>`)
   # annotations and top-level `scenes: { ... }` (or D2 native `steps: { ... }`)
   # board keys, compiling each scene to its own SVG for Whiteboard animation playback.
+  # Supports per-scene initial state directives:
+  #   - default (`prev`): inherits from previous scene
+  #   - `# @clear` / `# @blank` (or `[clear]`): starts from a blank board (keeping global direction/styles)
+  #   - `# @from <key_or_num>` (or `[from: 1]`): starts from an earlier scene
   def self.render_scenes(source, layout: 'tala', theme: '0', sketch: true, pad: 32, walkthrough: nil)
     lay = layout.to_s.downcase
     lay = 'tala' unless LAYOUTS.include?(lay)
@@ -154,7 +158,10 @@ class D2Service
     return { ok: false, error: 'Diagram source is empty' } if src.strip.empty?
     return { ok: false, error: 'Diagram source is too large' } if src.bytesize > MAX_SOURCE_BYTES
 
-    narrations = extract_scene_narrations(src)
+    raw_ann = extract_scene_annotations(src)
+    narrations = raw_ann[:narrations]
+    header_modes = raw_ann[:modes]
+
     d2_source = src
     if D2TemplateEngine.template?(src)
       tpl_result = D2TemplateEngine.render(src)
@@ -162,59 +169,175 @@ class D2Service
 
       d2_source = tpl_result[:d2].to_s
       return { ok: false, error: 'Template generated empty D2 output' } if d2_source.strip.empty?
-      narrations = extract_scene_narrations(d2_source).merge(narrations)
+      tpl_ann = extract_scene_annotations(d2_source)
+      narrations = tpl_ann[:narrations].merge(narrations)
+      header_modes = tpl_ann[:modes].merge(header_modes)
     end
 
-    scene_keys = extract_d2_scene_keys(d2_source)
+    parsed_doc = parse_d2_scenes_document(d2_source)
+    child_scenes = parsed_doc[:scenes]
+    scene_keys = child_scenes.map { |s| s[:key] }
+
     uses_legacy_zero = scene_keys.include?('1') || (narrations.key?('0') && !narrations.key?('1'))
     root_key = uses_legacy_zero ? '0' : '1'
 
-    boards = [{ key: root_key, target: '', is_root: true }]
-    scene_keys.each do |k|
-      boards << { key: k, target: "steps.#{k}", is_root: false }
-    end
+    all_scenes = [
+      {
+        idx:        0,
+        scene_num:  1,
+        key:        root_key,
+        is_root:    true,
+        start_from: 'blank',
+        parent_idx: nil,
+        body:       parsed_doc[:root_body]
+      }
+    ]
 
-    d2_cli_source = normalize_d2_scenes_block(d2_source)
+    child_scenes.each_with_index do |cs, cidx|
+      idx = cidx + 1
+      mode = cs[:start_from] || header_modes[cs[:key]] || 'prev'
+      parent_idx = nil
 
-    Dir.mktmpdir('ctlabs-d2-scenes') do |dir|
-      processed_src = stage_local_icons(d2_cli_source, dir, walkthrough: walkthrough)
-      if ct_theme && !processed_src.match?(/^\s*style\.fill\s*:/i)
-        processed_src = build_ctlabs_theme_preamble(ct_theme) + "\n" + processed_src
+      if mode == 'blank'
+        parent_idx = nil
+      elsif mode == 'prev'
+        parent_idx = idx - 1
+      else
+        ref = mode.to_s.strip
+        matched = if ref.casecmp('root').zero?
+                    all_scenes[0]
+                  else
+                    all_scenes[0...idx].find { |cand| cand[:key] == ref || cand[:scene_num].to_s == ref }
+                  end
+        unless matched
+          return { ok: false, error: "Scene '#{cs[:key]}' references unknown earlier scene '#{ref}' in @from directive" }
+        end
+        parent_idx = matched[:idx]
+        mode = matched[:key]
       end
 
-      d2_path = File.join(dir, 'input.d2')
-      File.write(d2_path, processed_src, encoding: 'UTF-8')
-      has_layout_cfg = processed_src.match?(/^\s*layout-engine\s*:/i)
+      all_scenes << {
+        idx:        idx,
+        scene_num:  idx + 1,
+        key:        cs[:key],
+        is_root:    false,
+        start_from: mode,
+        parent_idx: parent_idx,
+        body:       cs[:body]
+      }
+    end
 
+    uses_custom_starts = all_scenes[1..].any? { |s| s[:start_from] != 'prev' }
+    global_preamble = extract_d2_global_preamble(parsed_doc[:root_body])
+
+    Dir.mktmpdir('ctlabs-d2-scenes') do |dir|
       rendered_scenes = []
-      boards.each_with_index do |board, idx|
-        out_path = File.join(dir, "scene_#{idx}.svg")
-        cmd = [D2_BIN, "--theme=#{thm}", "--pad=#{pad.to_i}", "--target=#{board[:target]}"]
-        cmd << "--layout=#{lay}" unless has_layout_cfg
-        cmd << '--sketch' if use_sketch
-        cmd << d2_path << out_path
 
-        _stdout, stderr, status = run_d2(dir, *cmd)
-        unless status && status.success? && File.file?(out_path)
-          message = stderr.to_s.strip
-          message = "D2 failed to render scene '#{board[:key]}'" if message.empty?
-          message = message.encode('UTF-8', invalid: :replace, undef: :replace)
-          return { ok: false, error: message[0, MAX_ERROR_BYTES].scrub }
+      if !uses_custom_starts
+        d2_cli_source = normalize_d2_scenes_block(d2_source)
+        processed_src = stage_local_icons(d2_cli_source, dir, walkthrough: walkthrough)
+        if ct_theme && !processed_src.match?(/^\s*style\.fill\s*:/i)
+          processed_src = build_ctlabs_theme_preamble(ct_theme) + "\n" + processed_src
         end
 
-        svg = ensure_svg_dimensions(File.read(out_path, encoding: 'UTF-8'))
-        narration = if board[:is_root]
-                      narrations[board[:key]] || narrations['root'] || (board[:key] == '1' ? narrations['0'] : nil) || ''
-                    else
-                      narrations[board[:key]] || ''
-                    end
-        rendered_scenes << {
-          key:       board[:key],
-          is_root:   board[:is_root],
-          target:    board[:target],
-          narration: narration,
-          svg:       svg
-        }
+        d2_path = File.join(dir, 'input.d2')
+        File.write(d2_path, processed_src, encoding: 'UTF-8')
+        has_layout_cfg = processed_src.match?(/^\s*layout-engine\s*:/i)
+
+        all_scenes.each do |sc|
+          target = sc[:is_root] ? '' : "steps.#{sc[:key]}"
+          out_path = File.join(dir, "scene_#{sc[:idx]}.svg")
+          cmd = [D2_BIN, "--theme=#{thm}", "--pad=#{pad.to_i}", "--target=#{target}"]
+          cmd << "--layout=#{lay}" unless has_layout_cfg
+          cmd << '--sketch' if use_sketch
+          cmd << d2_path << out_path
+
+          _stdout, stderr, status = run_d2(dir, *cmd)
+          unless status && status.success? && File.file?(out_path)
+            message = stderr.to_s.strip
+            message = "D2 failed to render scene '#{sc[:key]}'" if message.empty?
+            message = message.encode('UTF-8', invalid: :replace, undef: :replace)
+            return { ok: false, error: message[0, MAX_ERROR_BYTES].scrub }
+          end
+
+          svg = ensure_svg_dimensions(File.read(out_path, encoding: 'UTF-8'))
+          narration = if sc[:is_root]
+                        narrations[sc[:key]] || narrations['root'] || (sc[:key] == '1' ? narrations['0'] : nil) || ''
+                      else
+                        narrations[sc[:key]] || ''
+                      end
+          rendered_scenes << {
+            key:        sc[:key],
+            is_root:    sc[:is_root],
+            start_from: sc[:start_from],
+            target:     target,
+            narration:  narration,
+            svg:        svg
+          }
+        end
+      else
+        all_scenes.each do |sc|
+          chain = []
+          cur = sc
+          while cur
+            chain.unshift(cur)
+            cur = cur[:parent_idx].nil? ? nil : all_scenes[cur[:parent_idx]]
+          end
+
+          base_scene = chain.first
+          doc_parts = []
+          doc_parts << global_preamble unless base_scene[:is_root] || global_preamble.empty?
+          doc_parts << base_scene[:body]
+
+          target = ''
+          if chain.length > 1
+            steps_body = chain[1..].map do |step_sc|
+              step_key = step_sc[:key] =~ /\A[a-zA-Z0-9_.-]+\z/ ? step_key_safe(step_sc[:key]) : step_sc[:key].inspect
+              "  #{step_key}: {\n#{step_sc[:body]}\n  }"
+            end.join("\n")
+            doc_parts << "steps: {\n#{steps_body}\n}"
+            target = "steps.#{sc[:key]}"
+          end
+
+          scene_d2 = doc_parts.join("\n")
+          processed_src = stage_local_icons(scene_d2, dir, walkthrough: walkthrough)
+          if ct_theme && !processed_src.match?(/^\s*style\.fill\s*:/i)
+            processed_src = build_ctlabs_theme_preamble(ct_theme) + "\n" + processed_src
+          end
+
+          d2_path = File.join(dir, "input_#{sc[:idx]}.d2")
+          File.write(d2_path, processed_src, encoding: 'UTF-8')
+          has_layout_cfg = processed_src.match?(/^\s*layout-engine\s*:/i)
+
+          out_path = File.join(dir, "scene_#{sc[:idx]}.svg")
+          cmd = [D2_BIN, "--theme=#{thm}", "--pad=#{pad.to_i}", "--target=#{target}"]
+          cmd << "--layout=#{lay}" unless has_layout_cfg
+          cmd << '--sketch' if use_sketch
+          cmd << d2_path << out_path
+
+          _stdout, stderr, status = run_d2(dir, *cmd)
+          unless status && status.success? && File.file?(out_path)
+            message = stderr.to_s.strip
+            message = "D2 failed to render scene '#{sc[:key]}'" if message.empty?
+            message = message.encode('UTF-8', invalid: :replace, undef: :replace)
+            return { ok: false, error: message[0, MAX_ERROR_BYTES].scrub }
+          end
+
+          svg = ensure_svg_dimensions(File.read(out_path, encoding: 'UTF-8'))
+          narration = if sc[:is_root]
+                        narrations[sc[:key]] || narrations['root'] || (sc[:key] == '1' ? narrations['0'] : nil) || ''
+                      else
+                        narrations[sc[:key]] || ''
+                      end
+          rendered_scenes << {
+            key:        sc[:key],
+            is_root:    sc[:is_root],
+            start_from: sc[:start_from],
+            target:     target,
+            narration:  narration,
+            svg:        svg
+          }
+        end
       end
 
       { ok: true, d2: d2_source, scenes: rendered_scenes, steps: rendered_scenes, layout: lay, theme: thm, sketch: use_sketch }
@@ -227,56 +350,215 @@ class D2Service
     render_scenes(source, **kwargs)
   end
 
-  def self.extract_scene_narrations(source)
-    map = {}
+  def self.count_scenes_in_source(source)
+    return 1 if source.to_s.strip.empty?
+    parsed = parse_d2_scenes_document(source.to_s)
+    1 + parsed[:scenes].length
+  rescue StandardError
+    1
+  end
+
+  def self.step_key_safe(key)
+    key.to_s
+  end
+  private_class_method :step_key_safe
+
+  def self.normalize_start_from_token(raw)
+    tok = raw.to_s.strip
+    return nil if tok.empty?
+    if tok =~ /\A(?:clear|blank|empty|none)\z/i
+      'blank'
+    elsif tok =~ /\A(?:prev|previous)\z/i
+      'prev'
+    elsif tok =~ /\Afrom\s*[:=]?\s*([a-zA-Z0-9_.-]+)\z/i
+      ref = $1.strip
+      return 'blank' if ref =~ /\A(?:clear|blank|empty|none)\z/i
+      return 'prev'  if ref =~ /\A(?:prev|previous)\z/i
+      ref
+    else
+      tok
+    end
+  end
+  private_class_method :normalize_start_from_token
+
+  def self.extract_scene_annotations(source)
+    narrations = {}
+    modes = {}
     source.to_s.each_line do |line|
-      if line =~ /^\s*#\s*@(?:scene|step)\s+([a-zA-Z0-9_.-]+)\s*(?:\||:)\s*(.+?)\s*$/i
+      if line =~ /^\s*#\s*@(?:scene|step)\s+([a-zA-Z0-9_.-]+)(?:\s*\[([^\]]+)\])?\s*(?:\||:)\s*(.+?)\s*$/i
         key = $1.strip
-        text = $2.strip
-        map[key] = map[key] ? "#{map[key]} #{text}" : text
+        mod = $2 ? normalize_start_from_token($2) : nil
+        text = $3.strip
+        narrations[key] = narrations[key] ? "#{narrations[key]} #{text}" : text
+        modes[key] = mod if mod
       end
     end
-    map
+    { narrations: narrations, modes: modes }
   end
-  private_class_method :extract_scene_narrations
+  private_class_method :extract_scene_annotations
 
-  def self.extract_d2_scene_keys(source)
-    keys = []
+  def self.strip_d2_comment(line)
+    out = +''
+    in_quote = nil
+    escaped = false
+    line.each_char do |ch|
+      if escaped
+        out << ch
+        escaped = false
+        next
+      end
+      if in_quote
+        escaped = true if ch == '\\'
+        in_quote = nil if ch == in_quote
+        out << ch
+      elsif ch == '"' || ch == "'"
+        in_quote = ch
+        out << ch
+      elsif ch == '#'
+        break
+      else
+        out << ch
+      end
+    end
+    out
+  end
+  private_class_method :strip_d2_comment
+
+  def self.parse_d2_scenes_document(source)
+    root_lines = []
+    scenes = []
     in_scenes = false
-    depth = 0
     scenes_depth = 0
+    depth = 0
+    cur_scene = nil
 
     source.to_s.each_line do |raw_line|
-      line = raw_line.sub(/#.*$/, '')
+      code = strip_d2_comment(raw_line)
+      opens = code.count('{')
+      closes = code.count('}')
+
       if !in_scenes
-        if depth == 0 && line =~ /^\s*(?:scenes|steps)\s*:\s*\{/
+        if depth == 0 && code =~ /^\s*(?:scenes|steps)\s*:\s*\{/
           in_scenes = true
-          scenes_depth = depth + 1
+          scenes_depth = 1
+          depth = [opens - closes, 0].max
+          in_scenes = false if depth < scenes_depth
+        else
+          root_lines << raw_line
+          depth = [depth + opens - closes, 0].max
         end
-      elsif depth == scenes_depth
-        if line =~ /^\s*(?:"([^"]+)"|'([^']+)'|([a-zA-Z0-9_.-]+))\s*:\s*\{/
-          k = ($1 || $2 || $3).to_s.strip
-          keys << k unless k.empty? || keys.include?(k)
-        end
+        next
       end
 
-      opens  = line.count('{')
-      closes = line.count('}')
-      depth += (opens - closes)
-      depth = 0 if depth < 0
-      in_scenes = false if in_scenes && depth < scenes_depth
+      if cur_scene.nil?
+        if depth == scenes_depth && code =~ /^\s*(?:"([^"]+)"|'([^']+)'|([a-zA-Z0-9_.-]+))\s*:\s*\{(.*)$/
+          k = ($1 || $2 || $3).to_s.strip
+          rest = $4.to_s
+          new_depth = [depth + opens - closes, 0].max
+          cur_scene = { key: k, body_lines: [] }
+          if new_depth <= scenes_depth
+            inner = rest.sub(/\}\s*$/, '')
+            cur_scene[:body_lines] << "#{inner}\n" unless inner.strip.empty?
+            scenes << finalize_parsed_scene(cur_scene) unless k.empty?
+            cur_scene = nil
+          elsif !rest.strip.empty?
+            cur_scene[:body_lines] << "#{rest}\n"
+          end
+          depth = new_depth
+          in_scenes = false if depth < scenes_depth
+        else
+          depth = [depth + opens - closes, 0].max
+          in_scenes = false if depth < scenes_depth
+        end
+      else
+        new_depth = [depth + opens - closes, 0].max
+        if new_depth <= scenes_depth
+          before_close = raw_line.sub(/\}[^}]*\z/, '')
+          cur_scene[:body_lines] << "#{before_close}\n" unless before_close.strip.empty?
+          scenes << finalize_parsed_scene(cur_scene) unless cur_scene[:key].empty?
+          cur_scene = nil
+        else
+          cur_scene[:body_lines] << raw_line
+        end
+        depth = new_depth
+        in_scenes = false if depth < scenes_depth
+      end
     end
 
-    keys
+    if cur_scene && !cur_scene[:key].empty?
+      scenes << finalize_parsed_scene(cur_scene)
+    end
+
+    { root_body: root_lines.join, scenes: scenes }
   end
-  private_class_method :extract_d2_scene_keys
+  private_class_method :parse_d2_scenes_document
+
+  def self.finalize_parsed_scene(scene_hash)
+    start_from = nil
+    local_depth = 0
+    scene_hash[:body_lines].each do |raw_line|
+      if local_depth == 0
+        if raw_line =~ /^\s*#\s*@(?:clear|blank)\b/i
+          start_from = 'blank'
+        elsif raw_line =~ /^\s*#\s*@from\s+([a-zA-Z0-9_.-]+)\b/i
+          start_from = normalize_start_from_token("from:#{$1}")
+        end
+      end
+      code = strip_d2_comment(raw_line)
+      local_depth = [local_depth + code.count('{') - code.count('}'), 0].max
+    end
+    {
+      key:        scene_hash[:key],
+      body:       scene_hash[:body_lines].join,
+      start_from: start_from
+    }
+  end
+  private_class_method :finalize_parsed_scene
+
+  # Extracts top-level layout/style/vars/classes declarations from the root board
+  # so `# @clear` blank scenes inherit global diagram direction & theme rules
+  # without inheriting any nodes or connections.
+  def self.extract_d2_global_preamble(root_body)
+    preamble = []
+    depth = 0
+    capturing_block = false
+    block_depth = 0
+
+    root_body.to_s.each_line do |raw_line|
+      code = strip_d2_comment(raw_line)
+      opens = code.count('{')
+      closes = code.count('}')
+
+      if capturing_block
+        preamble << raw_line
+        depth = [depth + opens - closes, 0].max
+        capturing_block = false if depth < block_depth
+        next
+      end
+
+      if depth == 0 && code =~ /^\s*(?:direction|layout-engine|(?:\*{1,2}\.)?style(?:\.[a-zA-Z0-9_-]+)?|\(\*\*?\s*->\s*\*\*?\)\[\*\]\.style(?:\.[a-zA-Z0-9_-]+)?|vars|classes)\s*:/i
+        preamble << raw_line
+        new_depth = [depth + opens - closes, 0].max
+        if new_depth > 0
+          capturing_block = true
+          block_depth = 1
+        end
+        depth = new_depth
+      else
+        depth = [depth + opens - closes, 0].max
+      end
+    end
+
+    preamble.join
+  end
+  private_class_method :extract_d2_global_preamble
 
   # Translates top-level `scenes: {` into D2's native incremental `steps: {`
   # before invoking the D2 CLI so whiteboard scripts can use "scenes" consistently.
   def self.normalize_d2_scenes_block(source)
     depth = 0
     source.to_s.lines.map do |raw_line|
-      code = raw_line.sub(/#.*$/, '')
+      code = strip_d2_comment(raw_line)
       out_line = if depth == 0 && code =~ /^\s*scenes\s*:\s*\{/
                    raw_line.sub(/^(\s*)scenes(\s*:\s*\{)/, '\1steps\2')
                  else

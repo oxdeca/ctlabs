@@ -1171,6 +1171,23 @@ class RecordingsController < BaseController
     path = RecordingService.path_for(params[:id], walkthrough: params[:walkthrough] || session[:walkthrough])
     halt 404, { ok: false, error: 'Recording not found' }.to_json unless path && File.file?(path)
 
+    if path.end_with?(RecordingService::WB_EXT)
+      wb_data = (JSON.parse(File.read(path, encoding: 'UTF-8')) rescue {})
+      wb_data = {} unless wb_data.is_a?(Hash)
+      wb_obj = {
+        'source' => wb_data['source'].to_s,
+        'config' => wb_data['config'].is_a?(Hash) ? wb_data['config'] : {}
+      }
+      return {
+        ok:         true,
+        id:         params[:id].to_s,
+        is_live:    true,
+        title:      wb_data['title'].to_s,
+        has_source: !wb_obj['source'].strip.empty?,
+        whiteboard: wb_obj
+      }.to_json
+    end
+
     ext = File.extname(path)
     sidecar = File.join(File.dirname(path), "#{File.basename(path, ext)}.json")
     meta = (File.file?(sidecar) ? JSON.parse(File.read(sidecar, encoding: 'UTF-8')) : {}) rescue {}
@@ -1179,10 +1196,60 @@ class RecordingsController < BaseController
     {
       ok:         true,
       id:         params[:id].to_s,
+      is_live:    false,
       title:      meta['title'].to_s,
       has_source: wb.is_a?(Hash) && !wb['source'].to_s.strip.empty?,
       whiteboard: wb.is_a?(Hash) ? wb : nil
     }.to_json
+  end
+
+  post '/recordings/:id/whiteboard' do
+    content_type :json
+    payload = if request.content_type.to_s.include?('application/json')
+                (JSON.parse(request.body.read) rescue {})
+              else
+                params
+              end
+    payload = {} unless payload.is_a?(Hash)
+
+    wk = (payload['walkthrough'] || payload[:walkthrough] || params[:walkthrough] || session[:walkthrough]).to_s.strip
+    path = RecordingService.path_for(params[:id], walkthrough: wk)
+    halt 404, { ok: false, error: 'Recording not found' }.to_json unless path && File.file?(path)
+
+    source = (payload['source'] || payload[:source]).to_s
+    halt 422, { ok: false, error: 'Whiteboard script is empty' }.to_json if source.strip.empty?
+
+    config = payload['config'] || payload[:config] || {}
+    config = {} unless config.is_a?(Hash)
+    title = (payload['title'] || payload[:title]).to_s.strip
+
+    if path.end_with?(RecordingService::WB_EXT)
+      updated = RecordingService.update_whiteboard_step(
+        params[:id],
+        title:       title.empty? ? nil : title,
+        source:      source,
+        config:      config,
+        walkthrough: wk
+      )
+      halt 500, { ok: false, error: 'Failed to update whiteboard step' }.to_json unless updated
+      return { ok: true, id: updated[:id], is_live: true, title: updated[:title] }.to_json
+    end
+
+    ext = File.extname(path)
+    sidecar = File.join(File.dirname(path), "#{File.basename(path, ext)}.json")
+    meta = (File.file?(sidecar) ? JSON.parse(File.read(sidecar, encoding: 'UTF-8')) : {}) rescue {}
+    meta = {} unless meta.is_a?(Hash)
+    meta['title'] = title unless title.empty?
+    meta['whiteboard'] = {
+      'source' => source,
+      'config' => config
+    }
+    File.write(sidecar, JSON.pretty_generate(meta))
+
+    { ok: true, id: params[:id].to_s, is_live: false, title: meta['title'].to_s }.to_json
+  rescue StandardError => e
+    status 500
+    { ok: false, error: e.message }.to_json
   end
 
   post '/recordings/d2/preview' do
@@ -1549,7 +1616,8 @@ class RecordingsController < BaseController
     end
 
     is_fc = path.end_with?(RecordingService::FC_EXT)
-    content_type_str = if is_fc
+    is_wb = path.end_with?(RecordingService::WB_EXT)
+    content_type_str = if is_fc || is_wb
                          'application/json; charset=utf-8'
                        elsif is_md
                          'text/markdown; charset=utf-8'
@@ -1567,7 +1635,7 @@ class RecordingsController < BaseController
         custom_name = File.basename(custom_name)
         custom_name = custom_name.gsub(/[^a-zA-Z0-9_.-]+/, '_').sub(/\A_+/, '').sub(/_+\z/, '')
         if !custom_name.empty?
-          ext = is_fc ? '.json' : (is_md ? RecordingService::MD_EXT : RecordingService::EXT)
+          ext = is_wb ? RecordingService::WB_EXT : (is_fc ? '.json' : (is_md ? RecordingService::MD_EXT : RecordingService::EXT))
           download_filename = custom_name.downcase.end_with?(ext) ? custom_name : "#{custom_name}#{ext}"
         end
       else
@@ -1576,7 +1644,7 @@ class RecordingsController < BaseController
         if title && !title.empty?
           slug = title.gsub(/[^a-zA-Z0-9_.-]+/, '_').sub(/\A_+/, '').sub(/_+\z/, '')
           if !slug.empty?
-            ext = is_fc ? '.json' : (is_md ? RecordingService::MD_EXT : RecordingService::EXT)
+            ext = is_wb ? RecordingService::WB_EXT : (is_fc ? '.json' : (is_md ? RecordingService::MD_EXT : RecordingService::EXT))
             download_filename = "#{slug}#{ext}"
           end
         end
@@ -1883,6 +1951,39 @@ class RecordingsController < BaseController
       return { ok: true, id: id, title: title }.to_json
     end
     redirect "/demo?walkthrough=#{slug}&recording=#{id}"
+  end
+
+  post '/walkthroughs/:slug/whiteboard' do
+    content_type :json
+    slug = params[:slug].to_s
+    payload = if request.content_type.to_s.include?('application/json')
+                (JSON.parse(request.body.read) rescue {})
+              else
+                params
+              end
+    payload = {} unless payload.is_a?(Hash)
+
+    title = (payload['title'] || payload[:title]).to_s.strip
+    title = 'Whiteboard Animation' if title.empty?
+    source = (payload['source'] || payload[:source]).to_s
+    halt 422, { ok: false, error: 'Whiteboard script is empty' }.to_json if source.strip.empty?
+
+    config = payload['config'] || payload[:config] || {}
+    config = {} unless config.is_a?(Hash)
+    after_id = (payload['after_id'] || payload[:after_id]).to_s.strip
+    after_id = session["last_recording_#{slug}"].to_s.strip if after_id.empty?
+
+    id = RecordingService.create_whiteboard_step(
+      slug,
+      title:    title,
+      source:   source,
+      config:   config,
+      after_id: after_id.empty? ? nil : after_id
+    )
+    { ok: true, id: id, title: title, walkthrough: slug }.to_json
+  rescue StandardError => e
+    status 500
+    { ok: false, error: e.message }.to_json
   end
 
   post '/walkthroughs/:slug/folder' do

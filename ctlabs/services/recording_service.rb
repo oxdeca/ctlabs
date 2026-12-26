@@ -32,6 +32,7 @@ class RecordingService
   EXT             = '.cast'
   MD_EXT          = '.md'
   FC_EXT          = '.fc.json'
+  WB_EXT          = '.wb.json'
   VIDEO_EXTS      = ['.webm', '.mp4'].freeze
   VIDEO_EXT       = '.webm'
   DOC_TYPES        = %w[walkthrough runbook writeup notes product-documentation study].freeze
@@ -1132,7 +1133,7 @@ class RecordingService
     candidate_dirs.uniq!
 
     # Direct match if extension already provided
-    if base.end_with?(EXT) || base.end_with?(MD_EXT) || base.end_with?(FC_EXT) || VIDEO_EXTS.any? { |e| base.end_with?(e) } || IMAGE_EXTS.any? { |e| base.end_with?(e) }
+    if base.end_with?(EXT) || base.end_with?(MD_EXT) || base.end_with?(FC_EXT) || base.end_with?(WB_EXT) || VIDEO_EXTS.any? { |e| base.end_with?(e) } || IMAGE_EXTS.any? { |e| base.end_with?(e) }
       candidate_dirs.each do |cdir|
         p = File.join(cdir, base)
         return p if File.file?(p)
@@ -1144,7 +1145,7 @@ class RecordingService
       return nil
     end
 
-    # Check candidate dirs for .cast, .md, .fc.json, and video extensions
+    # Check candidate dirs for .cast, .md, .fc.json, .wb.json, and video extensions
     candidate_dirs.each do |cdir|
       cast_p = File.join(cdir, "#{base}#{EXT}")
       return cast_p if File.file?(cast_p)
@@ -1154,6 +1155,9 @@ class RecordingService
 
       fc_p = File.join(cdir, "#{base}#{FC_EXT}")
       return fc_p if File.file?(fc_p)
+
+      wb_p = File.join(cdir, "#{base}#{WB_EXT}")
+      return wb_p if File.file?(wb_p)
 
       VIDEO_EXTS.each do |vext|
         v_p = File.join(cdir, "#{base}#{vext}")
@@ -1267,9 +1271,16 @@ class RecordingService
     unique_step_id(base, walkthrough: walkthrough)
   end
 
+  def self.new_whiteboard_id(label_or_title = 'whiteboard', walkthrough: nil)
+    slug = title_slug(label_or_title, 'whiteboard')
+    base = slug.start_with?('wb_') ? slug : "wb_#{slug}"
+    unique_step_id(base, walkthrough: walkthrough)
+  end
+
   def self.step_id_from_path(path)
     p = path.to_s
     return File.basename(p, FC_EXT) if p.end_with?(FC_EXT)
+    return File.basename(p, WB_EXT) if p.end_with?(WB_EXT)
     File.basename(p, File.extname(p))
   end
 
@@ -1310,11 +1321,11 @@ class RecordingService
     cur_dir = ensure_dir
     patterns = if slug
                  sdir = walkthrough_dir(slug)
-                 [File.join(sdir, "*#{EXT}"), File.join(sdir, "*#{MD_EXT}"), File.join(sdir, "*#{FC_EXT}")] +
+                 [File.join(sdir, "*#{EXT}"), File.join(sdir, "*#{MD_EXT}"), File.join(sdir, "*#{FC_EXT}"), File.join(sdir, "*#{WB_EXT}")] +
                    VIDEO_EXTS.map { |ext| File.join(sdir, "*#{ext}") }
                else
-                 [File.join(cur_dir, '*', "*#{EXT}"), File.join(cur_dir, '*', "*#{MD_EXT}"), File.join(cur_dir, '*', "*#{FC_EXT}"),
-                  File.join(cur_dir, "*#{EXT}"), File.join(cur_dir, "*#{MD_EXT}"), File.join(cur_dir, "*#{FC_EXT}")] +
+                 [File.join(cur_dir, '*', "*#{EXT}"), File.join(cur_dir, '*', "*#{MD_EXT}"), File.join(cur_dir, '*', "*#{FC_EXT}"), File.join(cur_dir, '*', "*#{WB_EXT}"),
+                  File.join(cur_dir, "*#{EXT}"), File.join(cur_dir, "*#{MD_EXT}"), File.join(cur_dir, "*#{FC_EXT}"), File.join(cur_dir, "*#{WB_EXT}")] +
                    VIDEO_EXTS.flat_map { |ext| [File.join(cur_dir, '*', "*#{ext}"), File.join(cur_dir, "*#{ext}")] }
                end
     patterns.flat_map { |pat| Dir.glob(pat) }
@@ -1484,6 +1495,51 @@ class RecordingService
         tags:          normalize_tags(meta_data['tags']),
         cards_count:   cards.size,
         cards_preview: cards_preview
+      }
+    end
+
+    if path.end_with?(WB_EXT)
+      id   = File.basename(path, WB_EXT)
+      size = File.size(path)
+      meta_file = File.join(File.dirname(path), "#{id}.json")
+      meta_file = File.join(dir, "#{id}.json") unless File.file?(meta_file)
+      meta_data = {}
+      if File.file?(meta_file)
+        begin
+          meta_data = JSON.parse(File.read(meta_file))
+        rescue StandardError
+          meta_data = {}
+        end
+      end
+      meta_data = {} unless meta_data.is_a?(Hash)
+
+      wb_data = (JSON.parse(File.read(path, encoding: 'UTF-8')) rescue {})
+      wb_data = {} unless wb_data.is_a?(Hash)
+      wb_title = wb_data['title'].to_s.strip
+      wb_src   = wb_data['source'].to_s
+      scenes_count = (defined?(D2Service) && D2Service.respond_to?(:count_scenes_in_source)) ? D2Service.count_scenes_in_source(wb_src) : 1
+
+      title = meta_data['title'].to_s.strip
+      title = wb_title if title.empty? && !wb_title.empty?
+      title = 'Whiteboard Animation' if title.empty?
+
+      created_at = meta_data['created_at'] ? Time.at(meta_data['created_at'].to_i) : File.mtime(path)
+      status = meta_data['status'].to_s.strip
+      status = nil if status.empty? || status == 'none'
+
+      return {
+        id:           id,
+        path:         path,
+        node:         'Whiteboard',
+        title:        title,
+        type:         :whiteboard,
+        created_at:   created_at,
+        duration:     0.0,
+        size:         size,
+        status:       status,
+        tags:         normalize_tags(meta_data['tags']),
+        annotations:  meta_data['annotations'].is_a?(Array) ? meta_data['annotations'] : [],
+        scenes_count: [scenes_count.to_i, 1].max
       }
     end
 
@@ -2007,6 +2063,25 @@ class RecordingService
       }
     end
 
+    if path.end_with?(WB_EXT)
+      wb_data = (JSON.parse(File.read(path, encoding: 'UTF-8')) rescue {})
+      wb_data = {} unless wb_data.is_a?(Hash)
+      wb_cfg = wb_data['config'].is_a?(Hash) ? wb_data['config'] : {}
+      wb_title = wb_data['title'].to_s.strip
+      return {
+        id: id,
+        type: 'whiteboard',
+        title: meta['title'] || (!wb_title.empty? ? wb_title : id),
+        filename: File.basename(path),
+        size_bytes: size_bytes,
+        size_label: format_bytes(size_bytes),
+        board_style: wb_cfg['boardStyle'] || 'slate',
+        layout: wb_cfg['layout'] || 'tala',
+        voice: wb_cfg['voice'] || 'en-US-AndrewNeural',
+        modified_at: File.mtime(path).iso8601
+      }
+    end
+
     if path.end_with?('.md')
       content = File.read(path, encoding: 'UTF-8')
       lines = content.lines.size
@@ -2430,6 +2505,31 @@ class RecordingService
       return true
     end
 
+    if path.end_with?(WB_EXT)
+      id_clean = File.basename(path, WB_EXT)
+      dir = File.dirname(path)
+      meta_file = File.join(dir, "#{id_clean}.json")
+      meta_data = (File.file?(meta_file) ? JSON.parse(File.read(meta_file)) : {}) rescue {}
+      meta_data = {} unless meta_data.is_a?(Hash)
+      clean_title = title.to_s.strip
+      clean_title = 'Whiteboard Animation' if clean_title.empty?
+      meta_data['title'] = clean_title
+      meta_data['type'] ||= 'whiteboard'
+      meta_data['created_at'] ||= File.mtime(path).to_i
+      File.write(meta_file, JSON.pretty_generate(meta_data))
+      begin
+        wb_data = JSON.parse(File.read(path, encoding: 'UTF-8'))
+        if wb_data.is_a?(Hash)
+          wb_data['title'] = clean_title
+          wb_data['updated_at'] = Time.now.to_i
+          File.write(path, JSON.pretty_generate(wb_data), encoding: 'UTF-8')
+        end
+      rescue StandardError
+      end
+      RecordingGitService.commit("Update whiteboard '#{id}' title to '#{clean_title}'", files: [meta_file, path]) rescue nil
+      return true
+    end
+
     if path.end_with?(MD_EXT)
       id_clean = File.basename(path, MD_EXT)
       dir = File.dirname(path)
@@ -2531,13 +2631,21 @@ class RecordingService
       end
     end
 
-    ext = old_path.end_with?(FC_EXT) ? FC_EXT : File.extname(old_path).downcase
+    ext = if old_path.end_with?(FC_EXT)
+            FC_EXT
+          elsif old_path.end_with?(WB_EXT)
+            WB_EXT
+          else
+            File.extname(old_path).downcase
+          end
     t_slug = title_slug(clean_title)
 
     new_base_prefix = if ext == MD_EXT
                         t_slug.start_with?('md_') ? t_slug : "md_#{t_slug}"
                       elsif ext == FC_EXT
                         t_slug.start_with?('fc_') ? t_slug : "fc_#{t_slug}"
+                      elsif ext == WB_EXT
+                        t_slug.start_with?('wb_') ? t_slug : "wb_#{t_slug}"
                       elsif VIDEO_EXTS.include?(ext)
                         t_slug.start_with?('vid_') ? t_slug : "vid_#{t_slug}"
                       elsif ext == EXT
@@ -2667,6 +2775,24 @@ class RecordingService
       return true
     end
 
+    if path.end_with?(WB_EXT)
+      id_clean = File.basename(path, WB_EXT)
+      dir = File.dirname(path)
+      meta_file = File.join(dir, "#{id_clean}.json")
+      meta_data = (File.file?(meta_file) ? JSON.parse(File.read(meta_file)) : {}) rescue {}
+      meta_data = {} unless meta_data.is_a?(Hash)
+      if clean_status == 'none'
+        meta_data.delete('status')
+      else
+        meta_data['status'] = clean_status
+      end
+      meta_data['type'] ||= 'whiteboard'
+      meta_data['created_at'] ||= File.mtime(path).to_i
+      File.write(meta_file, JSON.pretty_generate(meta_data))
+      RecordingGitService.commit("Update whiteboard '#{id}' status to '#{clean_status}'", files: [meta_file]) rescue nil
+      return true
+    end
+
     if path.end_with?(MD_EXT)
       id_clean = File.basename(path, MD_EXT)
       dir = File.dirname(path)
@@ -2783,6 +2909,8 @@ class RecordingService
 
     sidecar_type = if path.end_with?(FC_EXT)
                      'flashcards'
+                   elsif path.end_with?(WB_EXT)
+                     'whiteboard'
                    elsif path.end_with?(MD_EXT)
                      'markdown'
                    elsif VIDEO_EXTS.any? { |e| path.end_with?(e) }
@@ -2790,8 +2918,7 @@ class RecordingService
                    end
 
     if sidecar_type
-      ext = File.extname(path)
-      id_clean = File.basename(path, ext)
+      id_clean = step_id_from_path(path)
       meta_file = File.join(File.dirname(path), "#{id_clean}.json")
       meta_data = (File.file?(meta_file) ? JSON.parse(File.read(meta_file)) : {}) rescue {}
       meta_data = {} unless meta_data.is_a?(Hash)
@@ -2901,6 +3028,20 @@ class RecordingService
           sections << ['Flashcards', cards_text] unless cards_text.empty?
         end
       end
+    when :whiteboard
+      if !path.empty? && File.file?(path)
+        wb_data = (JSON.parse(File.read(path, 524_288, encoding: 'UTF-8')) rescue {})
+        if wb_data.is_a?(Hash)
+          wb_src = wb_data['source'].to_s
+          sections << ['Whiteboard', wb_src] unless wb_src.strip.empty?
+        end
+      end
+      wb_anns = Array(item[:annotations]).filter_map do |a|
+        next unless a.is_a?(Hash)
+        parts = %w[title body text label note stepTitle].map { |k| a[k].to_s.strip }.reject(&:empty?)
+        parts.join(' — ') unless parts.empty?
+      end.join("\n")
+      sections << ['Annotations', wb_anns] unless wb_anns.empty?
     when :video
       anns = Array(item[:annotations]).filter_map do |a|
         next unless a.is_a?(Hash)
@@ -3076,8 +3217,7 @@ class RecordingService
     path = path_for(id)
     return [] unless path
 
-    ext = File.extname(path)
-    id_clean = File.basename(path, ext)
+    id_clean = step_id_from_path(path)
     dir = File.dirname(path)
     meta_file = File.join(dir, "#{id_clean}.json")
     meta_file = File.join(self.dir, "#{id_clean}.json") unless File.file?(meta_file)
@@ -3095,8 +3235,7 @@ class RecordingService
     path = path_for(id)
     return false unless path
 
-    ext = File.extname(path)
-    id_clean = File.basename(path, ext)
+    id_clean = step_id_from_path(path)
     dir = File.dirname(path)
     meta_file = File.join(dir, "#{id_clean}.json")
     meta_data = {}
@@ -3109,7 +3248,11 @@ class RecordingService
     end
     meta_data = {} unless meta_data.is_a?(Hash)
     meta_data['annotations'] = annotations.is_a?(Array) ? annotations : []
-    meta_data['type'] ||= 'video' if VIDEO_EXTS.any? { |e| path.end_with?(e) }
+    if path.end_with?(WB_EXT)
+      meta_data['type'] ||= 'whiteboard'
+    elsif VIDEO_EXTS.any? { |e| path.end_with?(e) }
+      meta_data['type'] ||= 'video'
+    end
     meta_data['created_at'] ||= File.mtime(path).to_i
     File.write(meta_file, JSON.pretty_generate(meta_data))
     RecordingGitService.commit("Update annotations for '#{id}'", files: [meta_file]) rescue nil
@@ -3198,6 +3341,65 @@ class RecordingService
     id
   end
 
+  def self.create_whiteboard_step(slug, title: 'Whiteboard Animation', source: '', config: {}, after_id: nil)
+    clean_title = title.to_s.strip
+    clean_title = 'Whiteboard Animation' if clean_title.empty?
+    id = new_whiteboard_id(clean_title, walkthrough: slug)
+    target_dir = walkthrough_dir(slug)
+    FileUtils.mkdir_p(target_dir)
+    path = File.join(target_dir, "#{id}#{WB_EXT}")
+    now_ts = Time.now.to_i
+    wb_payload = {
+      'title'      => clean_title,
+      'source'     => source.to_s,
+      'config'     => config.is_a?(Hash) ? config : {},
+      'created_at' => now_ts,
+      'updated_at' => now_ts
+    }
+    File.write(path, JSON.pretty_generate(wb_payload), encoding: 'UTF-8')
+
+    meta_file = File.join(target_dir, "#{id}.json")
+    meta_data = {
+      'title'      => clean_title,
+      'type'       => 'whiteboard',
+      'created_at' => now_ts
+    }
+    File.write(meta_file, JSON.pretty_generate(meta_data))
+
+    add_to_walkthrough(slug, [id], after_id: after_id)
+    RecordingGitService.commit("Create whiteboard '#{clean_title}' (#{id}) in '#{slug}'", files: [path, meta_file, File.join(target_dir, MANIFEST)], slug: slug) rescue nil
+    id
+  end
+
+  def self.update_whiteboard_step(id, title: nil, source: nil, config: nil, walkthrough: nil)
+    path = path_for(id, walkthrough: walkthrough)
+    return nil unless path && path.end_with?(WB_EXT)
+
+    wb_data = (JSON.parse(File.read(path, encoding: 'UTF-8')) rescue {})
+    wb_data = {} unless wb_data.is_a?(Hash)
+    clean_title = title.to_s.strip
+    wb_data['title'] = clean_title unless clean_title.empty?
+    wb_data['title'] ||= 'Whiteboard Animation'
+    wb_data['source'] = source.to_s unless source.nil?
+    wb_data['config'] = config if config.is_a?(Hash)
+    wb_data['updated_at'] = Time.now.to_i
+    File.write(path, JSON.pretty_generate(wb_data), encoding: 'UTF-8')
+
+    id_clean = File.basename(path, WB_EXT)
+    meta_file = File.join(File.dirname(path), "#{id_clean}.json")
+    meta_data = (File.file?(meta_file) ? JSON.parse(File.read(meta_file)) : {}) rescue {}
+    meta_data = {} unless meta_data.is_a?(Hash)
+    meta_data['title'] = wb_data['title']
+    meta_data['type'] = 'whiteboard'
+    meta_data['created_at'] ||= File.mtime(path).to_i
+    File.write(meta_file, JSON.pretty_generate(meta_data))
+
+    RecordingGitService.commit("Update whiteboard '#{id_clean}'", files: [path, meta_file]) rescue nil
+    { id: id_clean, title: wb_data['title'], path: path }
+  rescue StandardError
+    nil
+  end
+
   def self.create_folder_step(slug, title: 'New Folder', after_id: nil)
     clean_title = title.to_s.strip
     clean_title = 'New Folder' if clean_title.empty?
@@ -3267,7 +3469,7 @@ class RecordingService
 
   def self.read_content(id)
     path = path_for(id)
-    return nil unless path && (path.end_with?(MD_EXT) || path.end_with?(FC_EXT))
+    return nil unless path && (path.end_with?(MD_EXT) || path.end_with?(FC_EXT) || path.end_with?(WB_EXT))
     File.read(path, encoding: 'UTF-8')
   rescue StandardError
     nil
@@ -3275,11 +3477,19 @@ class RecordingService
 
   def self.update_content(id, content, commit: false, commit_message: nil)
     path = path_for(id)
-    return false unless path && (path.end_with?(MD_EXT) || path.end_with?(FC_EXT))
+    return false unless path && (path.end_with?(MD_EXT) || path.end_with?(FC_EXT) || path.end_with?(WB_EXT))
     File.write(path, content.to_s, encoding: 'UTF-8')
     if commit
       msg = commit_message.to_s.strip
-      msg = path.end_with?(FC_EXT) ? "Update flashcards '#{id}'" : "Update note '#{id}'" if msg.empty?
+      if msg.empty?
+        msg = if path.end_with?(FC_EXT)
+                "Update flashcards '#{id}'"
+              elsif path.end_with?(WB_EXT)
+                "Update whiteboard '#{id}'"
+              else
+                "Update note '#{id}'"
+              end
+      end
       RecordingGitService.commit(msg, files: [path]) rescue nil
     end
     true
@@ -3957,7 +4167,13 @@ class RecordingService
     return { ok: false, error: 'Source notebook not found' } unless wks.key?(src_key)
     return { ok: false, error: 'Step is already in that notebook' } if src_key == target_key
 
-    clean_ext = src_path.end_with?(FC_EXT) ? FC_EXT : File.extname(src_path)
+    clean_ext = if src_path.end_with?(FC_EXT)
+                  FC_EXT
+                elsif src_path.end_with?(WB_EXT)
+                  WB_EXT
+                else
+                  File.extname(src_path)
+                end
     old_id = File.basename(src_path, clean_ext)
     new_id = unique_step_id(old_id, walkthrough: target_key)
 
@@ -4694,6 +4910,7 @@ class RecordingService
       case s[:type]
       when :markdown   then 'Markdown Note'
       when :flashcards then "Flashcards (#{s[:cards_count].to_i} cards)"
+      when :whiteboard then 'Whiteboard Animation'
       when :cast       then "Terminal (#{s[:node] || 'Console'})"
       when :video      then 'Screen Recording'
       when :folder     then 'Folder'
@@ -4787,6 +5004,34 @@ class RecordingService
         doc << render_cast_markdown.call(step[:path], cast_title: step[:title], cast_node: step[:node])
       elsif step[:type] == :video
         doc << "> [!INFO]\n> **Screen Video Recording**\n>\n> *Recorded screen session: #{step[:title]} (Duration: #{step[:duration].to_f >= 60 ? "#{step[:duration].to_i / 60}m #{step[:duration].to_i % 60}s" : "#{step[:duration].to_f.round(1)}s"})*.\n"
+      elsif step[:type] == :whiteboard
+        wb_data = (JSON.parse(File.read(step[:path], encoding: 'UTF-8')) rescue {})
+        wb_src  = wb_data.is_a?(Hash) ? wb_data['source'].to_s : ''
+        wb_cfg  = (wb_data.is_a?(Hash) && wb_data['config'].is_a?(Hash)) ? wb_data['config'] : {}
+        rendered = (defined?(D2Service) && !wb_src.strip.empty?) ? D2Service.render_scenes(
+          wb_src,
+          layout: wb_cfg['layout'] || 'tala',
+          theme: wb_cfg['boardStyle'] == 'slate' ? 'slate' : '0',
+          sketch: wb_cfg.key?('sketch') ? wb_cfg['sketch'] : true,
+          walkthrough: bundle[:slug]
+        ) : nil
+        if rendered && rendered[:ok] && Array(rendered[:scenes]).any?
+          final_scene = rendered[:scenes].last
+          cast_img_idx += 1
+          svg_path = File.join(cast_tmpdir, "wb_#{cast_img_idx}.svg")
+          File.write(svg_path, final_scene[:svg], encoding: 'UTF-8')
+          doc << "![#{step[:title]}](#{svg_path})\n"
+          narrated = rendered[:scenes].each_with_index.select { |sc, _| !sc[:narration].to_s.strip.empty? }
+          if narrated.any?
+            doc << "### Narration Script\n"
+            narrated.each do |sc, sidx|
+              doc << "#{sidx + 1}. **Scene #{sidx + 1}:** #{sc[:narration].to_s.strip}"
+            end
+            doc << ""
+          end
+        else
+          doc << "> [!NOTE]\n> **Live Whiteboard Animation** (`#{step[:title]}`)\n"
+        end
       elsif step[:type] == :flashcards
         fc_data = (JSON.parse(File.read(step[:path], encoding: 'UTF-8')) rescue {})
         fc_set  = fc_data.is_a?(Hash) ? (fc_data['set'].is_a?(Hash) ? fc_data['set'] : fc_data) : {}

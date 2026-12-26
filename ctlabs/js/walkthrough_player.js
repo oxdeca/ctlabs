@@ -28,6 +28,8 @@
   const demoContainer = document.getElementById('demo-container');
   const mdContainer = document.getElementById('md-container');
   const fcContainer = document.getElementById('flashcards-step-container');
+  const wbLiveCanvas = document.getElementById('wb-live-canvas');
+  const wbLiveSceneBar = document.getElementById('wb-live-scene-bar');
   const mdPreviewPane = document.getElementById('md-preview-pane');
   const mdEditPane = document.getElementById('md-edit-pane');
   const mdTextarea = document.getElementById('md-textarea');
@@ -1231,25 +1233,16 @@
       const title = (btn.getAttribute('data-title') || (titleNode ? titleNode.textContent : '') || id || 'Step').trim();
       if (stepContextTitle) stepContextTitle.textContent = (step ? '#' + step + ' ' : '') + title;
 
-      if (stepContextEditWhiteboard) {
-    stepContextEditWhiteboard.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (!stepContextBtn) return;
-      const targetId = stepContextBtn.getAttribute('data-id') || '';
-      hideStepContextMenu();
-      if (window.WhiteboardAnimator && typeof window.WhiteboardAnimator.openFromVideo === 'function') {
-        window.WhiteboardAnimator.openFromVideo(targetId);
-      }
-    });
-  }
-
-  if (stepContextEdit) {
+      if (stepContextEdit) {
         if (dataType === 'markdown') {
           stepContextEdit.style.display = 'flex';
           stepContextEdit.innerHTML = '<i class="fas fa-edit" style="color: #38bdf8; width: 14px; text-align: center;"></i> Edit markdown';
         } else if (dataType === 'flashcards') {
           stepContextEdit.style.display = 'flex';
           stepContextEdit.innerHTML = '<i class="fas fa-edit" style="color: #ec4899; width: 14px; text-align: center;"></i> Edit flashcards';
+        } else if (dataType === 'whiteboard') {
+          stepContextEdit.style.display = 'flex';
+          stepContextEdit.innerHTML = '<i class="fas fa-edit" style="color: #c084fc; width: 14px; text-align: center;"></i> Edit whiteboard';
         } else {
           stepContextEdit.style.display = 'none';
         }
@@ -1561,6 +1554,13 @@
 
       const currentActive = document.querySelector('.rec-item.active');
       const targetType = targetBtn.getAttribute('data-type') || 'cast';
+      if (targetType === 'whiteboard') {
+        const targetId = targetBtn.getAttribute('data-id') || '';
+        if (window.WhiteboardAnimator && typeof window.WhiteboardAnimator.openFromVideo === 'function') {
+          window.WhiteboardAnimator.openFromVideo(targetId);
+        }
+        return;
+      }
       if (targetType === 'flashcards') {
         if (targetBtn === currentActive) {
           if (window.flashcardsApp && typeof window.flashcardsApp.enterEditMode === 'function') {
@@ -2393,6 +2393,9 @@ if (metaForm) {
       } else if (activeDataType === 'video') {
         e.preventDefault();
         openExportVideoModal();
+      } else if (activeDataType === 'whiteboard') {
+        e.preventDefault();
+        openExportWhiteboardModal();
       }
     });
   }
@@ -2492,6 +2495,142 @@ if (metaForm) {
       videoExportAbortCtrl = null;
     }
     if (exportVideoModal) exportVideoModal.style.display = 'none';
+  }
+
+  // --- Export Live Whiteboard Modal ---
+  const exportWbModal = document.getElementById('export-whiteboard-modal');
+  const exportWbTitleSpan = document.getElementById('export-wb-title-span');
+  const exportWbFilename = document.getElementById('export-wb-filename');
+  const exportWbFilenameHint = document.getElementById('export-wb-filename-hint');
+  const exportWbAnnWrap = document.getElementById('export-wb-ann-wrap');
+  const exportWbAnnChk = document.getElementById('export-wb-include-annotations');
+  const exportWbAnnLabel = document.getElementById('export-wb-ann-label');
+  const exportWbProgressWrap = document.getElementById('export-wb-progress-wrap');
+  const exportWbProgressText = document.getElementById('export-wb-progress-text');
+  const exportWbProgressPct = document.getElementById('export-wb-progress-pct');
+  const exportWbProgressBar = document.getElementById('export-wb-progress-bar');
+  const confirmExportWbBtn = document.getElementById('confirm-export-wb-btn');
+  const cancelExportWbBtn = document.getElementById('cancel-export-wb-btn');
+  const closeExportWbX = document.getElementById('close-export-wb-x');
+  let wbExportAbortCtrl = null;
+
+  function syncExportWbFilenameExt() {
+    if (!exportWbFilename) return;
+    const sel = document.querySelector('input[name="export-wb-format"]:checked');
+    const fmt = sel ? sel.value : 'webm_download';
+    const ext = fmt === 'source' ? '.wb.json' : '.webm';
+    const cur = exportWbFilename.value.trim().replace(/\.(wb\.json|json|webm)$/i, '');
+    if (cur) exportWbFilename.value = cur + ext;
+    if (exportWbFilenameHint) {
+      exportWbFilenameHint.innerHTML = `The <code>${ext}</code> extension will be added automatically if omitted.`;
+    }
+    if (exportWbAnnWrap) {
+      exportWbAnnWrap.style.display = (fmt === 'source') ? 'none' : 'flex';
+    }
+  }
+
+  document.querySelectorAll('input[name="export-wb-format"]').forEach(r => {
+    r.addEventListener('change', syncExportWbFilenameExt);
+  });
+
+  function openExportWhiteboardModal() {
+    if (!exportWbModal || !activeId) return;
+    const activeBtn = document.querySelector(`.rec-item[data-id="${CSS.escape(activeId)}"]`);
+    const title = activeBtn ? (activeBtn.getAttribute('data-title') || activeId) : activeId;
+    if (exportWbTitleSpan) exportWbTitleSpan.textContent = title;
+
+    let defaultName = title.toLowerCase().replace(/[^a-z0-9_.-]+/g, '_').replace(/^_+|_+$/g, '');
+    if (!defaultName) defaultName = activeId;
+
+    const dlRadio = document.querySelector('input[name="export-wb-format"][value="webm_download"]');
+    if (dlRadio) dlRadio.checked = true;
+    if (exportWbFilename) exportWbFilename.value = defaultName;
+    syncExportWbFilenameExt();
+
+    const anns = (window.VideoAnnotations && typeof window.VideoAnnotations.getAnnotations === 'function')
+      ? window.VideoAnnotations.getAnnotations()
+      : [];
+    const annCount = anns.length;
+    if (exportWbAnnChk) {
+      exportWbAnnChk.checked = annCount > 0;
+      exportWbAnnChk.disabled = annCount === 0;
+    }
+    if (exportWbAnnLabel) {
+      exportWbAnnLabel.textContent = annCount > 0
+        ? `Burn in ${annCount} timeline annotation${annCount === 1 ? '' : 's'}`
+        : 'Burn in timeline annotations (none added)';
+    }
+    if (exportWbProgressWrap) exportWbProgressWrap.style.display = 'none';
+    if (confirmExportWbBtn) confirmExportWbBtn.disabled = false;
+    exportWbModal.style.display = 'block';
+  }
+  window.openExportWhiteboardModal = openExportWhiteboardModal;
+
+  function closeExportWbModal() {
+    if (wbExportAbortCtrl) {
+      wbExportAbortCtrl.abort();
+      wbExportAbortCtrl = null;
+    }
+    if (exportWbModal) exportWbModal.style.display = 'none';
+  }
+
+  if (cancelExportWbBtn) cancelExportWbBtn.addEventListener('click', closeExportWbModal);
+  if (closeExportWbX) closeExportWbX.addEventListener('click', closeExportWbModal);
+
+  if (confirmExportWbBtn) {
+    confirmExportWbBtn.addEventListener('click', async () => {
+      if (!activeId) return;
+      const filename = exportWbFilename ? exportWbFilename.value.trim() : '';
+      const sel = document.querySelector('input[name="export-wb-format"]:checked');
+      const fmt = sel ? sel.value : 'webm_download';
+
+      if (fmt === 'source') {
+        let url = `/recordings/${encodeURIComponent(activeId)}?download=1`;
+        if (filename) url += `&filename=${encodeURIComponent(filename.replace(/\.(wb\.json|json)$/i, ''))}`;
+        window.location.href = url;
+        closeExportWbModal();
+        return;
+      }
+
+      if (!window.WhiteboardLivePlayer || typeof window.WhiteboardLivePlayer.exportVideo !== 'function') {
+        alert('Whiteboard video export is not available.');
+        return;
+      }
+
+      confirmExportWbBtn.disabled = true;
+      if (exportWbProgressWrap) exportWbProgressWrap.style.display = 'block';
+      if (exportWbProgressBar) exportWbProgressBar.style.width = '0%';
+      if (exportWbProgressPct) exportWbProgressPct.textContent = '0%';
+      if (exportWbProgressText) exportWbProgressText.textContent = 'Rendering whiteboard video...';
+
+      wbExportAbortCtrl = new AbortController();
+      try {
+        await window.WhiteboardLivePlayer.exportVideo({
+          mode: fmt === 'webm_notebook' ? 'notebook' : 'download',
+          filename: filename || activeId,
+          includeAnnotations: exportWbAnnChk ? exportWbAnnChk.checked : false,
+          signal: wbExportAbortCtrl.signal,
+          onProgress: (pct, cur, dur) => {
+            if (exportWbProgressBar) exportWbProgressBar.style.width = `${pct}%`;
+            if (exportWbProgressPct) exportWbProgressPct.textContent = `${pct}%`;
+            if (exportWbProgressText) {
+              const fmtTime = (window.VideoAnnotations && window.VideoAnnotations.formatTime) ? window.VideoAnnotations.formatTime : (s => `${s.toFixed(1)}s`);
+              exportWbProgressText.textContent = fmt === 'webm_notebook' && pct >= 100
+                ? 'Uploading video to notebook...'
+                : `Rendering whiteboard video (${fmtTime(cur)} / ${fmtTime(dur)})...`;
+            }
+          }
+        });
+        wbExportAbortCtrl = null;
+        closeExportWbModal();
+      } catch (err) {
+        wbExportAbortCtrl = null;
+        confirmExportWbBtn.disabled = false;
+        if (err && err.message !== 'Export cancelled') {
+          alert('Whiteboard video export failed: ' + err.message);
+        }
+      }
+    });
   }
 
   if (cancelExportVideoBtn) cancelExportVideoBtn.addEventListener('click', closeExportVideoModal);
@@ -4575,7 +4714,11 @@ if (metaForm) {
       if (demoContainer) demoContainer.style.display = 'none';
       if (videoContainer) videoContainer.style.display = 'none';
       if (fcContainer) fcContainer.style.display = 'none';
-      if (videoPlayer) { videoPlayer.pause(); videoPlayer.src = ''; }
+      if (wbLiveCanvas) wbLiveCanvas.style.display = 'none';
+      if (wbLiveSceneBar) wbLiveSceneBar.style.display = 'none';
+      if (window.WhiteboardLivePlayer && typeof window.WhiteboardLivePlayer.stop === 'function') window.WhiteboardLivePlayer.stop();
+      if (window.VideoAnnotations && typeof window.VideoAnnotations.setMediaElement === 'function') window.VideoAnnotations.setMediaElement(null);
+      if (videoPlayer) { videoPlayer.style.display = 'block'; videoPlayer.pause(); videoPlayer.src = ''; }
       const fcTabEditMd = document.getElementById('fc-tab-edit');
       const fcQuizBtnMd = document.getElementById('btn-quiz');
       const fcQuizHistBtnMd = document.getElementById('btn-quiz-history');
@@ -4625,7 +4768,11 @@ if (metaForm) {
       if (demoContainer) demoContainer.style.display = 'none';
       if (videoContainer) videoContainer.style.display = 'none';
       if (mdContainer) mdContainer.style.display = 'none';
-      if (videoPlayer) { videoPlayer.pause(); videoPlayer.src = ''; }
+      if (wbLiveCanvas) wbLiveCanvas.style.display = 'none';
+      if (wbLiveSceneBar) wbLiveSceneBar.style.display = 'none';
+      if (window.WhiteboardLivePlayer && typeof window.WhiteboardLivePlayer.stop === 'function') window.WhiteboardLivePlayer.stop();
+      if (window.VideoAnnotations && typeof window.VideoAnnotations.setMediaElement === 'function') window.VideoAnnotations.setMediaElement(null);
+      if (videoPlayer) { videoPlayer.style.display = 'block'; videoPlayer.pause(); videoPlayer.src = ''; }
       if (fcContainer) fcContainer.style.display = 'flex';
       if (mdSettingsWrapper) mdSettingsWrapper.style.display = 'none';
       if (mdSettingsDivider) mdSettingsDivider.style.display = 'none';
@@ -4663,10 +4810,57 @@ if (metaForm) {
       if (window.flashcardsApp && typeof window.flashcardsApp.loadStep === 'function') {
         window.flashcardsApp.loadStep(id, fcOpts);
       }
+    } else if (activeDataType === 'whiteboard') {
+      if (demoContainer) demoContainer.style.display = 'none';
+      if (mdContainer) mdContainer.style.display = 'none';
+      if (fcContainer) fcContainer.style.display = 'none';
+      if (videoContainer) videoContainer.style.display = 'flex';
+      if (videoPlayer) { videoPlayer.pause(); videoPlayer.src = ''; videoPlayer.style.display = 'none'; }
+      if (wbLiveCanvas) wbLiveCanvas.style.display = 'block';
+      if (wbLiveSceneBar) wbLiveSceneBar.style.display = 'flex';
+      if (mdSettingsWrapper) mdSettingsWrapper.style.display = 'none';
+      if (mdSettingsDivider) mdSettingsDivider.style.display = 'none';
+      if (mdInsertImgBtn) mdInsertImgBtn.title = 'Import recording / walkthrough';
+      if (mdGraphvizBtn) mdGraphvizBtn.style.display = 'none';
+      if (mdTagsBtn) mdTagsBtn.style.display = 'none';
+      if (mdSaveBtn) mdSaveBtn.style.display = 'none';
+      if (mdGitWrapper) mdGitWrapper.style.display = 'none';
+      const mdTabEditWb = document.getElementById('md-tab-edit');
+      if (mdTabEditWb) mdTabEditWb.style.display = 'none';
+      const mdTabViewWb = document.getElementById('md-tab-preview');
+      if (mdTabViewWb) mdTabViewWb.style.display = 'none';
+      const fcTabEditWb = document.getElementById('fc-tab-edit');
+      const fcQuizBtnWb = document.getElementById('btn-quiz');
+      const fcQuizHistBtnWb = document.getElementById('btn-quiz-history');
+      const fcEditorToolbarWb = document.getElementById('fc-editor-toolbar');
+      if (fcTabEditWb) fcTabEditWb.style.display = 'none';
+      if (fcQuizBtnWb) fcQuizBtnWb.style.display = 'none';
+      if (fcQuizHistBtnWb) fcQuizHistBtnWb.style.display = 'none';
+      if (fcEditorToolbarWb) fcEditorToolbarWb.style.display = 'none';
+      const videoAnnBtn = document.getElementById('video-annotate-toggle-btn');
+      if (videoAnnBtn) videoAnnBtn.style.display = 'inline-flex';
+      if (titleIcon) {
+        titleIcon.className = 'fas fa-chalkboard';
+        titleIcon.style.color = '#c084fc';
+      }
+      if (window.WhiteboardLivePlayer && typeof window.WhiteboardLivePlayer.loadStep === 'function') {
+        if (window.VideoAnnotations && typeof window.VideoAnnotations.setMediaElement === 'function' && window.WhiteboardLivePlayer.mediaAdapter) {
+          window.VideoAnnotations.setMediaElement(window.WhiteboardLivePlayer.mediaAdapter);
+        }
+        if (window.VideoAnnotations && typeof window.VideoAnnotations.loadForRecording === 'function') {
+          window.VideoAnnotations.loadForRecording(id);
+        }
+        window.WhiteboardLivePlayer.loadStep(id, { autoPlay: !!autoPlay });
+      }
     } else if (activeDataType === 'video') {
       if (demoContainer) demoContainer.style.display = 'none';
       if (mdContainer) mdContainer.style.display = 'none';
       if (fcContainer) fcContainer.style.display = 'none';
+      if (wbLiveCanvas) wbLiveCanvas.style.display = 'none';
+      if (wbLiveSceneBar) wbLiveSceneBar.style.display = 'none';
+      if (window.WhiteboardLivePlayer && typeof window.WhiteboardLivePlayer.stop === 'function') window.WhiteboardLivePlayer.stop();
+      if (window.VideoAnnotations && typeof window.VideoAnnotations.setMediaElement === 'function') window.VideoAnnotations.setMediaElement(null);
+      if (videoPlayer) videoPlayer.style.display = 'block';
       if (videoContainer) videoContainer.style.display = 'flex';
       if (mdSettingsWrapper) mdSettingsWrapper.style.display = 'none';
       if (mdSettingsDivider) mdSettingsDivider.style.display = 'none';
@@ -4769,7 +4963,11 @@ if (metaForm) {
       if (mdContainer) mdContainer.style.display = 'none';
       if (videoContainer) videoContainer.style.display = 'none';
       if (fcContainer) fcContainer.style.display = 'none';
-      if (videoPlayer) { videoPlayer.pause(); videoPlayer.src = ''; }
+      if (wbLiveCanvas) wbLiveCanvas.style.display = 'none';
+      if (wbLiveSceneBar) wbLiveSceneBar.style.display = 'none';
+      if (window.WhiteboardLivePlayer && typeof window.WhiteboardLivePlayer.stop === 'function') window.WhiteboardLivePlayer.stop();
+      if (window.VideoAnnotations && typeof window.VideoAnnotations.setMediaElement === 'function') window.VideoAnnotations.setMediaElement(null);
+      if (videoPlayer) { videoPlayer.style.display = 'block'; videoPlayer.pause(); videoPlayer.src = ''; }
       if (demoContainer) demoContainer.style.display = 'flex';
       if (mdSettingsWrapper) mdSettingsWrapper.style.display = 'none';
       if (mdSettingsDivider) mdSettingsDivider.style.display = 'none';
@@ -6781,6 +6979,7 @@ if (metaForm) {
     if (type === 'markdown') return '<i class="fab fa-markdown" style="color: #38bdf8;"></i>';
     if (type === 'video') return '<i class="fas fa-video" style="color: #f43f5e;"></i>';
     if (type === 'flashcards') return '<i class="fas fa-layer-group" style="color: #ec4899;"></i>';
+    if (type === 'whiteboard') return '<i class="fas fa-chalkboard" style="color: #c084fc;"></i>';
     if (type === 'folder') return '<i class="fas fa-folder" style="color: #f59e0b;"></i>';
     return '<i class="fas fa-terminal" style="color: #10b981;"></i>';
   }

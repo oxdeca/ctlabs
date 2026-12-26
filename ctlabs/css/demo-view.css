@@ -565,3 +565,11 @@
   outline: 1px solid #38bdf8 !important;
   outline-offset: -1px;
 }
+
+/* Video Timeline Control Buttons (state-safe hover without clobbering JS colors) */
+.video-tl-btn {
+  transition: filter 0.15s, background-color 0.15s, border-color 0.15s, color 0.15s !important;
+}
+.video-tl-btn:hover {
+  filter: brightness(1.22);
+}

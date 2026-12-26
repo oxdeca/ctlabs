@@ -772,21 +772,33 @@
         ensureCodeMirrorVimFoldBindings();
         ensureCodeMirrorVimClipboard();
         CodeMirror.Vim.defineEx('write', 'w', (cm) => {
-          if (cm && typeof window.mdGraphvizCodeEditor !== 'undefined' && cm === window.mdGraphvizCodeEditor) {
+          if (cm && typeof window.wbCodeEditor !== 'undefined' && cm === window.wbCodeEditor) {
+            if (window.WhiteboardAnimator && typeof window.WhiteboardAnimator.saveScript === 'function') {
+              window.WhiteboardAnimator.saveScript({ closeAfter: false });
+            }
+          } else if (cm && typeof window.mdGraphvizCodeEditor !== 'undefined' && cm === window.mdGraphvizCodeEditor) {
             if (typeof saveAndInsertGraphviz === 'function') saveAndInsertGraphviz({ saveAsNew: false, closeAfter: false });
           } else {
             saveMarkdownContent(false);
           }
         });
         CodeMirror.Vim.defineEx('wq', 'wq', (cm) => {
-          if (cm && typeof window.mdGraphvizCodeEditor !== 'undefined' && cm === window.mdGraphvizCodeEditor) {
+          if (cm && typeof window.wbCodeEditor !== 'undefined' && cm === window.wbCodeEditor) {
+            if (window.WhiteboardAnimator && typeof window.WhiteboardAnimator.saveScript === 'function') {
+              window.WhiteboardAnimator.saveScript({ closeAfter: true });
+            }
+          } else if (cm && typeof window.mdGraphvizCodeEditor !== 'undefined' && cm === window.mdGraphvizCodeEditor) {
             if (typeof saveAndInsertGraphviz === 'function') saveAndInsertGraphviz({ saveAsNew: false, closeAfter: true });
           } else {
             saveMarkdownContent(false);
           }
         });
         CodeMirror.Vim.defineEx('quit', 'q', (cm) => {
-          if (cm && typeof window.mdGraphvizCodeEditor !== 'undefined' && cm === window.mdGraphvizCodeEditor) {
+          if (cm && typeof window.wbCodeEditor !== 'undefined' && cm === window.wbCodeEditor) {
+            if (window.WhiteboardAnimator && typeof window.WhiteboardAnimator.close === 'function') {
+              window.WhiteboardAnimator.close();
+            }
+          } else if (cm && typeof window.mdGraphvizCodeEditor !== 'undefined' && cm === window.mdGraphvizCodeEditor) {
             if (mdGraphvizModal) mdGraphvizModal.style.display = 'none';
           }
         });

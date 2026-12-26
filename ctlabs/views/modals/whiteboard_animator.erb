@@ -7,7 +7,7 @@
       <h3 style="margin: 0; font-size: 1.1em; font-weight: 600; color: #c084fc; display: flex; align-items: center; gap: 8px;">
         <i class="fas fa-chalkboard"></i>
         <span>Whiteboard Animation</span>
-        <span style="font-size: 0.65em; text-transform: uppercase; letter-spacing: 0.05em; padding: 2px 7px; border-radius: 999px; background: rgba(56, 189, 248, 0.15); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.35); font-weight: 600;">D2 + TTS &rarr; WebM</span>
+        <span style="font-size: 0.65em; text-transform: uppercase; letter-spacing: 0.05em; padding: 2px 7px; border-radius: 999px; background: rgba(56, 189, 248, 0.15); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.35); font-weight: 600;">Live D2 + TTS &middot; WebM</span>
       </h3>
       <button type="button" id="wb-close-btn" class="w3-button w3-small w3-round w3-hover-red" style="background: transparent; border: 1px solid transparent; color: #94a3b8; padding: 4px 10px; display: inline-flex; align-items: center; justify-content: center; height: 28px; font-size: 1.2em; line-height: 1; flex-shrink: 0; cursor: pointer;" title="Close (Esc)">
         &times;
@@ -37,12 +37,8 @@
         </div>
 
         <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
-          <button type="button" id="wb-compile-btn" title="Compile D2 scenes (Ctrl+Enter)" style="height: 32px; padding: 0 12px; border-radius: 4px; border: 1px solid #0284c7; background: #0369a1; color: #ffffff; font-size: 0.82em; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
-            <i class="fas fa-sync-alt"></i> Compile
-          </button>
-
-          <button type="button" id="wb-record-save-btn" title="Play with TTS narration and save .webm directly into this notebook" style="height: 32px; padding: 0 13px; border-radius: 4px; border: 1px solid #dc2626; background: #b91c1c; color: #ffffff; font-size: 0.82em; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
-            <i class="fas fa-circle" style="font-size: 0.72em;"></i> <span id="wb-record-save-label">Render &amp; Save Video</span>
+          <button type="button" id="wb-save-btn" class="w3-button w3-round" title="Save whiteboard animation (Ctrl+S)" style="background: #0284c7; color: #ffffff; height: 32px; padding: 0 14px; font-size: 0.84em; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box;">
+            <i class="fas fa-save"></i> <span id="wb-save-label">Save Changes</span>
           </button>
 
           <!-- Settings Gear Dropdown (matches Graphviz Editor) -->
@@ -127,6 +123,12 @@
                 </span>
                 <input type="checkbox" id="wb-captions-toggle" checked style="cursor: pointer; accent-color: #38bdf8; width: 15px; height: 15px;" />
               </label>
+              <label style="display: flex; align-items: center; justify-content: space-between; padding: 7px 12px; cursor: pointer; color: #f8fafc; font-size: 0.84em; user-select: none;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
+                <span style="display: flex; align-items: center; gap: 8px;">
+                  <i class="fas fa-list-ol" style="color: #38bdf8; width: 14px; text-align: center;"></i> Scene indicator (X / Y)
+                </span>
+                <input type="checkbox" id="wb-scene-badge-toggle" checked style="cursor: pointer; accent-color: #38bdf8; width: 15px; height: 15px;" />
+              </label>
 
               <!-- Section 3: Editor (synced with Graphviz/D2 Editor settings) -->
               <div style="padding: 6px 12px; font-size: 0.72em; text-transform: uppercase; color: #94a3b8; font-weight: 700; letter-spacing: 0.5px; border-top: 1px solid #334155; border-bottom: 1px solid #334155; margin-top: 4px; margin-bottom: 4px;">
@@ -184,16 +186,35 @@
                 <i class="fas fa-microphone-alt"></i> Scenes &amp; Narration <span id="wb-scenes-badge" style="padding: 0 5px; border-radius: 999px; background: rgba(56,189,248,0.2); color: #38bdf8; font-size: 0.88em;">0</span>
               </button>
             </div>
-            <button type="button" id="wb-add-scene-btn" title="Append a new D2 scene &amp; narration block" style="height: 26px; padding: 0 9px; border-radius: 4px; border: 1px solid #10b981; background: rgba(16, 185, 129, 0.14); color: #34d399; font-size: 0.76em; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
-              <i class="fas fa-plus"></i> Add Scene
-            </button>
+            <div id="wb-add-scene-wrapper" style="position: relative; display: inline-flex; align-items: stretch; z-index: 40;">
+              <button type="button" id="wb-add-scene-btn" title="Append a new scene continuing from the previous scene" style="height: 26px; padding: 0 9px; border-radius: 4px 0 0 4px; border: 1px solid #10b981; border-right: none; background: rgba(16, 185, 129, 0.14); color: #34d399; font-size: 0.76em; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
+                <i class="fas fa-plus"></i> Add Scene
+              </button>
+              <button type="button" id="wb-add-scene-caret" title="Choose initial state for new scene" style="height: 26px; width: 22px; padding: 0; border-radius: 0 4px 4px 0; border: 1px solid #10b981; background: rgba(16, 185, 129, 0.14); color: #34d399; font-size: 0.72em; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;">
+                <i class="fas fa-caret-down"></i>
+              </button>
+              <div id="wb-add-scene-menu" style="display: none; position: absolute; right: 0; top: calc(100% + 4px); width: 220px; background: #1e293b; border: 1px solid #475569; border-radius: 6px; box-shadow: 0 10px 24px rgba(0, 0, 0, 0.7); z-index: 900; overflow: hidden; padding: 4px 0;">
+                <button type="button" class="wb-add-scene-opt" data-mode="prev" style="width: 100%; text-align: left; background: transparent; border: none; color: #f8fafc; padding: 7px 12px; font-size: 0.8em; cursor: pointer; display: flex; align-items: center; gap: 8px;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
+                  <i class="fas fa-layer-group" style="color: #38bdf8; width: 14px; text-align: center;"></i>
+                  <span>Continue from previous</span>
+                </button>
+                <button type="button" class="wb-add-scene-opt" data-mode="blank" style="width: 100%; text-align: left; background: transparent; border: none; color: #f8fafc; padding: 7px 12px; font-size: 0.8em; cursor: pointer; display: flex; align-items: center; gap: 8px;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
+                  <i class="fas fa-eraser" style="color: #f59e0b; width: 14px; text-align: center;"></i>
+                  <span>Blank board (<code style="color: #fbbf24;"># @clear</code>)</span>
+                </button>
+                <button type="button" class="wb-add-scene-opt" data-mode="root" style="width: 100%; text-align: left; background: transparent; border: none; color: #f8fafc; padding: 7px 12px; font-size: 0.8em; cursor: pointer; display: flex; align-items: center; gap: 8px;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
+                  <i class="fas fa-undo" style="color: #c084fc; width: 14px; text-align: center;"></i>
+                  <span>Reset to Scene 1 (<code style="color: #c084fc;"># @from 1</code>)</span>
+                </button>
+              </div>
+            </div>
           </div>
 
           <!-- Tab 1: D2 CodeMirror Editor -->
           <div id="wb-panel-script" style="flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative;">
             <textarea id="wb-d2-textarea" style="width: 100%; height: 100%; background: #0f172a; color: #e2e8f0; border: none; padding: 10px; font-family: ui-monospace, monospace; font-size: 13px; resize: none; outline: none;"></textarea>
-            <div style="padding: 5px 10px; background: #131d31; border-top: 1px solid #334155; font-size: 0.72em; color: #94a3b8; display: flex; justify-content: space-between; align-items: center;">
-              <span>Narration: <code style="color: #38bdf8;"># @scene 1 | Your spoken narration</code></span>
+            <div style="padding: 5px 10px; background: #131d31; border-top: 1px solid #334155; font-size: 0.72em; color: #94a3b8; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+              <span><code style="color: #38bdf8;"># @scene 1 | Narration</code> &middot; <code style="color: #fbbf24;"># @clear</code> / <code style="color: #c084fc;"># @from 1</code></span>
               <span id="wb-vim-mode" style="color: #f59e0b; font-weight: 700;"></span>
             </div>
           </div>
@@ -239,4 +260,29 @@
       </div>
     </div>
   </div>
+</div>
+
+<!-- Right-Click Context Menu for Whiteboard Editor Stage -->
+<div id="wb-stage-context-menu" style="display: none; position: fixed; z-index: 10200; min-width: 230px; background: #1e293b; border: 1px solid #475569; border-radius: 6px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.75); padding: 4px 0; font-size: 0.82em;">
+  <button type="button" id="wb-ctx-play" style="width: 100%; text-align: left; background: transparent; border: none; color: #f8fafc; padding: 7px 12px; cursor: pointer; display: flex; align-items: center; gap: 9px;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
+    <i class="fas fa-play" style="color: #10b981; width: 14px; text-align: center;"></i>
+    <span id="wb-ctx-play-label">Play Preview</span>
+  </button>
+  <button type="button" id="wb-ctx-compile" style="width: 100%; text-align: left; background: transparent; border: none; color: #f8fafc; padding: 7px 12px; cursor: pointer; display: flex; align-items: center; gap: 9px;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
+    <i class="fas fa-sync-alt" style="color: #38bdf8; width: 14px; text-align: center;"></i>
+    <span>Recompile Preview</span>
+  </button>
+  <div style="height: 1px; background: #334155; margin: 4px 0;"></div>
+  <button type="button" id="wb-ctx-export-download" style="width: 100%; text-align: left; background: transparent; border: none; color: #f8fafc; padding: 7px 12px; cursor: pointer; display: flex; align-items: center; gap: 9px;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
+    <i class="fas fa-film" style="color: #38bdf8; width: 14px; text-align: center;"></i>
+    <span>Export Video (.webm) &mdash; Download</span>
+  </button>
+  <button type="button" id="wb-ctx-export-notebook" style="width: 100%; text-align: left; background: transparent; border: none; color: #f8fafc; padding: 7px 12px; cursor: pointer; display: flex; align-items: center; gap: 9px;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
+    <i class="fas fa-plus-circle" style="color: #10b981; width: 14px; text-align: center;"></i>
+    <span>Export Video (.webm) &mdash; Save to Notebook</span>
+  </button>
+  <button type="button" id="wb-ctx-export-source" style="width: 100%; text-align: left; background: transparent; border: none; color: #f8fafc; padding: 7px 12px; cursor: pointer; display: flex; align-items: center; gap: 9px;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
+    <i class="fas fa-code" style="color: #c084fc; width: 14px; text-align: center;"></i>
+    <span>Download Script (.wb.json)</span>
+  </button>
 </div>

@@ -681,6 +681,9 @@ scenes: {
   function markIncrementalPrimitives(compiledScenes) {
     let prevSigs = new Set();
     compiledScenes.forEach((scene, idx) => {
+      if (idx === 0 || scene.startFrom === 'blank') {
+        prevSigs = new Set();
+      }
       const counts = new Map();
       const currentSigs = new Set();
       let newCount = 0;
@@ -690,7 +693,7 @@ scenes: {
         counts.set(prim.sig, c);
         const uniqSig = `${prim.sig}#${c}`;
         currentSigs.add(uniqSig);
-        prim.isNew = (idx === 0) ? true : !prevSigs.has(uniqSig);
+        prim.isNew = (idx === 0 || scene.startFrom === 'blank') ? true : !prevSigs.has(uniqSig);
         if (prim.isNew) newCount++;
       });
 
@@ -976,9 +979,9 @@ scenes: {
     ctx.restore();
   }
 
-  function drawOverlayHud(ctx, W, H, stepIdx, totalSteps, captionText, showCaptions, style) {
-    // Top-right subtle scene indicator
-    if (totalSteps > 1) {
+  function drawOverlayHud(ctx, W, H, stepIdx, totalSteps, captionText, showCaptions, style, showSceneBadge = true) {
+    // Top-right subtle scene indicator (optional)
+    if (showSceneBadge && totalSteps > 1) {
       const label = `Scene ${stepIdx + 1} / ${totalSteps}`;
       ctx.save();
       ctx.font = '600 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
@@ -1101,7 +1104,8 @@ scenes: {
       }
       drawMarkerPen(ctx, drawTip, style);
     }
-    drawOverlayHud(ctx, W, H, stepIdx, totalSteps, scene.narration, showCaptions, style);
+    const showSceneBadge = opts.showSceneBadge !== false;
+    drawOverlayHud(ctx, W, H, stepIdx, totalSteps, scene.narration, showCaptions, style, showSceneBadge);
   }
 
   // ---- Main Studio Controller ----
@@ -1114,6 +1118,7 @@ scenes: {
     const titleInput = document.getElementById('wb-title-input');
     const templateSelect = document.getElementById('wb-template-select');
     const compileBtn = document.getElementById('wb-compile-btn');
+    const saveBtn = document.getElementById('wb-save-btn');
     const recordSaveBtn = document.getElementById('wb-record-save-btn');
     const recordSaveLabel = document.getElementById('wb-record-save-label');
 
@@ -1124,6 +1129,9 @@ scenes: {
     const scenesBadge = document.getElementById('wb-scenes-badge');
     const scenesList = document.getElementById('wb-scenes-list');
     const addSceneBtn = document.getElementById('wb-add-scene-btn');
+    const addSceneCaret = document.getElementById('wb-add-scene-caret');
+    const addSceneMenu = document.getElementById('wb-add-scene-menu');
+    const addSceneWrapper = document.getElementById('wb-add-scene-wrapper');
     const wrapToggle = document.getElementById('wb-wrap-toggle');
     const vimToggle = document.getElementById('wb-vim-toggle');
     const fontFamilySel = document.getElementById('wb-font-family');
@@ -1140,6 +1148,7 @@ scenes: {
     const sketchToggle = document.getElementById('wb-sketch-toggle');
     const penToggle = document.getElementById('wb-pen-toggle');
     const captionsToggle = document.getElementById('wb-captions-toggle');
+    const sceneBadgeToggle = document.getElementById('wb-scene-badge-toggle');
     const settingsBtn = document.getElementById('wb-settings-btn');
     const settingsMenu = document.getElementById('wb-settings-menu');
     const settingsWrapper = document.getElementById('wb-settings-wrapper');
@@ -1157,8 +1166,10 @@ scenes: {
     let compiledScenes = [];
     let activeSceneIdx = -1;
     let isDirty = false;
+    let isSavingScript = false;
     let autoCompileTimer = null;
     let compileFlashTimer = null;
+    let saveFlashTimer = null;
     let isPlaying = false;
     let isRecording = false;
     let stopFlag = false;
@@ -1167,7 +1178,65 @@ scenes: {
     let activeRafId = null;
     let lastWebmUrl = null;
     let editingVideoId = null;
+    let editingIsLive = false;
+    let createdLiveStepId = null;
     const COMPILE_BTN_DEFAULT_HTML = '<i class="fas fa-sync-alt"></i> Compile';
+    const SAVE_BTN_LIVE_HTML = '<i class="fas fa-save"></i> Save Changes';
+    const SAVE_BTN_SCRIPT_HTML = '<i class="fas fa-save"></i> Save Changes';
+    const currentSaveBtnHtml = () => (editingVideoId && !editingIsLive ? SAVE_BTN_SCRIPT_HTML : SAVE_BTN_LIVE_HTML);
+
+    const stageCtxMenu = document.getElementById('wb-stage-context-menu');
+    const stageCtxPlay = document.getElementById('wb-ctx-play');
+    const stageCtxPlayLabel = document.getElementById('wb-ctx-play-label');
+    const stageCtxCompile = document.getElementById('wb-ctx-compile');
+    const stageCtxExportDownload = document.getElementById('wb-ctx-export-download');
+    const stageCtxExportNotebook = document.getElementById('wb-ctx-export-notebook');
+    const stageCtxExportSource = document.getElementById('wb-ctx-export-source');
+    const hideStageCtxMenu = () => { if (stageCtxMenu) stageCtxMenu.style.display = 'none'; };
+
+    const draftStorageKey = () => `ctlabs_wb_draft_${getActiveWalkthroughSlug() || 'default'}`;
+
+    const readDraft = () => {
+      try {
+        const raw = localStorage.getItem(draftStorageKey());
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        return (parsed && typeof parsed === 'object' && typeof parsed.source === 'string' && parsed.source.trim()) ? parsed : null;
+      } catch (_) {
+        return null;
+      }
+    };
+
+    const writeDraft = (title, source, config) => {
+      try {
+        localStorage.setItem(draftStorageKey(), JSON.stringify({
+          title: title || '',
+          source: source || '',
+          config: config || {},
+          updatedAt: Date.now()
+        }));
+        return true;
+      } catch (_) {
+        return false;
+      }
+    };
+
+    const clearDraft = () => {
+      try { localStorage.removeItem(draftStorageKey()); } catch (_) {}
+    };
+
+    const closeModal = () => {
+      stopPlayback();
+      hideStageCtxMenu();
+      if (settingsMenu) settingsMenu.style.display = 'none';
+      if (addSceneMenu) addSceneMenu.style.display = 'none';
+      modal.style.display = 'none';
+      if (createdLiveStepId) {
+        const targetId = createdLiveStepId;
+        createdLiveStepId = null;
+        window.location.href = `/demo?walkthrough=${encodeURIComponent(getActiveWalkthroughSlug())}&recording=${encodeURIComponent(targetId)}`;
+      }
+    };
 
     const scheduleAutoCompile = () => {
       isDirty = true;
@@ -1211,7 +1280,8 @@ scenes: {
       layout: layoutSel ? layoutSel.value : 'tala',
       sketch: sketchToggle ? sketchToggle.checked : true,
       showPen: penToggle ? penToggle.checked : true,
-      showCaptions: captionsToggle ? captionsToggle.checked : true
+      showCaptions: captionsToggle ? captionsToggle.checked : true,
+      showSceneBadge: sceneBadgeToggle ? sceneBadgeToggle.checked : true
     });
 
     const EDITOR_FONTS = {
@@ -1283,12 +1353,15 @@ scenes: {
         foldOptions: { scanUp: true },
         keyMap: prefs.vimMode ? 'vim' : 'default',
         extraKeys: {
+          'Ctrl-S': () => saveScript(),
+          'Cmd-S': () => saveScript(),
           'Ctrl-Enter': () => compileScenes(),
           'Cmd-Enter': () => compileScenes(),
           'Ctrl-Q': (ed) => ed.foldCode(ed.getCursor(), { scanUp: true }),
           'Cmd-Q': (ed) => ed.foldCode(ed.getCursor(), { scanUp: true })
         }
       });
+      window.wbCodeEditor = cm;
       cm.setSize('100%', '100%');
       cm.on('vim-mode-change', (e) => {
         if (vimModeEl) vimModeEl.textContent = e && e.mode ? `-- ${e.mode.toUpperCase()} --` : '';
@@ -1325,12 +1398,14 @@ scenes: {
       const clean = (newText || '').replace(/[\r\n]+/g, ' ').trim();
       const lines = getCode().split('\n');
       const escapedKey = sceneKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const re = new RegExp(`^(\\s*)#\\s*@(?:scene|step)\\s+${escapedKey}\\s*[|:]\\s*.*$`, 'i');
+      const re = new RegExp(`^(\\s*)#\\s*@(?:scene|step)\\s+${escapedKey}(\\s*\\[[^\\]]+\\])?\\s*[|:]\\s*.*$`, 'i');
       let replaced = false;
       for (let i = 0; i < lines.length; i++) {
-        if (re.test(lines[i])) {
-          const indent = lines[i].match(/^(\s*)/)[1];
-          lines[i] = clean ? `${indent}# @scene ${sceneKey} | ${clean}` : '';
+        const m = lines[i].match(re);
+        if (m) {
+          const indent = m[1] || '';
+          const mod = m[2] || '';
+          lines[i] = clean ? `${indent}# @scene ${sceneKey}${mod} | ${clean}` : (mod ? `${indent}# @scene ${sceneKey}${mod} |` : '');
           replaced = true;
           break;
         }
@@ -1355,6 +1430,114 @@ scenes: {
       setCode(lines.join('\n'));
     };
 
+    // Update `# @clear` / `# @from <ref>` inside a scene block in the D2 script
+    const updateSceneStartFromInCode = (sceneKey, newMode) => {
+      const lines = getCode().split('\n');
+      const escapedKey = sceneKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+      // Clear any inline `[clear]` / `[from: ...]` modifier on the scene's `# @scene` comment
+      const hdrRe = new RegExp(`^(\\s*#\\s*@(?:scene|step)\\s+${escapedKey})\\s*\\[[^\\]]+\\](\\s*[|:].*)$`, 'i');
+      for (let i = 0; i < lines.length; i++) {
+        if (hdrRe.test(lines[i])) {
+          lines[i] = lines[i].replace(hdrRe, '$1$2');
+        }
+      }
+
+      // Locate `<sceneKey>: {` inside the top-level `scenes: {` (or `steps: {`) block
+      const blockStartRe = new RegExp(`^(\\s*)(?:["']?${escapedKey}["']?)\\s*:\\s*\\{`);
+      let depth = 0;
+      let inScenes = false;
+      let scenesDepth = 0;
+      let startLine = -1;
+      let endLine = -1;
+      let blockIndent = '  ';
+
+      for (let i = 0; i < lines.length; i++) {
+        const code = lines[i].replace(/#.*$/, '');
+        const opens = (code.match(/\{/g) || []).length;
+        const closes = (code.match(/\}/g) || []).length;
+
+        if (!inScenes) {
+          if (depth === 0 && /^\s*(?:scenes|steps)\s*:\s*\{/.test(code)) {
+            inScenes = true;
+            scenesDepth = 1;
+            depth = Math.max(0, opens - closes);
+            if (depth < scenesDepth) inScenes = false;
+          } else {
+            depth = Math.max(0, depth + opens - closes);
+          }
+          continue;
+        }
+
+        if (startLine < 0) {
+          if (depth === scenesDepth) {
+            const m = code.match(blockStartRe);
+            if (m) {
+              startLine = i;
+              blockIndent = m[1] || '  ';
+              const nextDepth = Math.max(0, depth + opens - closes);
+              if (nextDepth <= scenesDepth) {
+                endLine = i;
+                break;
+              }
+              depth = nextDepth;
+              continue;
+            }
+          }
+          depth = Math.max(0, depth + opens - closes);
+          if (depth < scenesDepth) inScenes = false;
+        } else {
+          const nextDepth = Math.max(0, depth + opens - closes);
+          if (nextDepth <= scenesDepth) {
+            endLine = i;
+            break;
+          }
+          depth = nextDepth;
+        }
+      }
+
+      if (startLine < 0) return;
+
+      // Expand single-line scene block if needed before inserting a directive
+      if (endLine === startLine && newMode !== 'prev') {
+        const m = lines[startLine].match(/^(\s*[^:]+:\s*\{)(.*)(\}\s*)$/);
+        if (m) {
+          const innerIndent = blockIndent + '  ';
+          const directive = newMode === 'blank' ? `${innerIndent}# @clear` : `${innerIndent}# @from ${newMode}`;
+          const innerCode = m[2].trim() ? `${innerIndent}${m[2].trim()}` : null;
+          const replacement = innerCode ? [m[1], directive, innerCode, `${blockIndent}}`] : [m[1], directive, `${blockIndent}}`];
+          lines.splice(startLine, 1, ...replacement);
+          setCode(lines.join('\n'));
+          compileScenes({ silentFlash: true });
+          return;
+        }
+      }
+
+      // Remove existing `# @clear`, `# @blank`, `# @from ...` lines at the block's top level
+      let localDepth = 0;
+      const toRemove = [];
+      for (let i = startLine + 1; i < endLine; i++) {
+        if (localDepth === 0 && /^\s*#\s*(?:@(?:clear|blank)\b|@from\s+[a-zA-Z0-9_.-]+\b)/i.test(lines[i])) {
+          toRemove.push(i);
+        }
+        const code = lines[i].replace(/#.*$/, '');
+        localDepth = Math.max(0, localDepth + (code.match(/\{/g) || []).length - (code.match(/\}/g) || []).length);
+      }
+      for (let k = toRemove.length - 1; k >= 0; k--) {
+        lines.splice(toRemove[k], 1);
+      }
+
+      // Insert new directive right after `<sceneKey>: {` if not continuing from previous
+      if (newMode === 'blank') {
+        lines.splice(startLine + 1, 0, `${blockIndent}  # @clear`);
+      } else if (newMode && newMode !== 'prev') {
+        lines.splice(startLine + 1, 0, `${blockIndent}  # @from ${newMode}`);
+      }
+
+      setCode(lines.join('\n'));
+      compileScenes({ silentFlash: true });
+    };
+
     const renderScenePills = (activeIdx = -1) => {
       activeSceneIdx = activeIdx;
       if (!scenePills) return;
@@ -1364,10 +1547,23 @@ scenes: {
         btn.type = 'button';
         const isActive = idx === activeIdx;
         const isNumericKey = /^\d+$/.test(String(sc.key || ''));
-        btn.textContent = (!sc.isRoot && sc.key && !isNumericKey)
+        const baseLabel = (!sc.isRoot && sc.key && !isNumericKey)
           ? `Scene ${idx + 1}: ${sc.key}`
           : `Scene ${idx + 1}`;
-        btn.style.cssText = `height: 24px; padding: 0 9px; border-radius: 999px; font-size: 0.74em; font-weight: 600; cursor: pointer; border: 1px solid ${isActive ? '#38bdf8' : '#475569'}; background: ${isActive ? '#0284c7' : '#0f172a'}; color: ${isActive ? '#ffffff' : '#cbd5e1'};`;
+        let iconHtml = '';
+        if (!sc.isRoot && sc.startFrom === 'blank') {
+          iconHtml = ' <i class="fas fa-eraser" style="font-size: 0.85em; color: #fbbf24;"></i>';
+          btn.title = `${baseLabel} (Blank board)`;
+        } else if (!sc.isRoot && sc.startFrom && sc.startFrom !== 'prev') {
+          const refIdx = compiledScenes.findIndex(c => c.key === sc.startFrom);
+          const refLabel = refIdx >= 0 ? `Scene ${refIdx + 1}` : sc.startFrom;
+          iconHtml = ' <i class="fas fa-undo" style="font-size: 0.82em; color: #c084fc;"></i>';
+          btn.title = `${baseLabel} (Starts from ${refLabel})`;
+        } else {
+          btn.title = baseLabel;
+        }
+        btn.innerHTML = `${baseLabel}${iconHtml}`;
+        btn.style.cssText = `height: 24px; padding: 0 9px; border-radius: 999px; font-size: 0.74em; font-weight: 600; cursor: pointer; border: 1px solid ${isActive ? '#38bdf8' : '#475569'}; background: ${isActive ? '#0284c7' : '#0f172a'}; color: ${isActive ? '#ffffff' : '#cbd5e1'}; display: inline-flex; align-items: center; gap: 4px;`;
         btn.addEventListener('click', () => {
           stopPlayback();
           if (ctx) {
@@ -1478,6 +1674,60 @@ scenes: {
         });
 
         card.appendChild(hdr);
+
+        if (!sc.isRoot) {
+          const baseRow = document.createElement('div');
+          baseRow.style.cssText = 'display: flex; align-items: center; gap: 6px; font-size: 0.75em; color: #94a3b8;';
+          const lbl = document.createElement('span');
+          lbl.innerHTML = '<i class="fas fa-layer-group" style="color: #64748b; margin-right: 3px;"></i>Start from:';
+          lbl.style.flexShrink = '0';
+
+          const baseSel = document.createElement('select');
+          baseSel.style.cssText = 'flex: 1; background: #0f172a; border: 1px solid #475569; border-radius: 4px; color: #cbd5e1; padding: 2px 6px; font-size: 0.98em; cursor: pointer; outline: none;';
+
+          const optPrev = document.createElement('option');
+          optPrev.value = 'prev';
+          optPrev.textContent = `Previous scene (Scene ${idx})`;
+          baseSel.appendChild(optPrev);
+
+          const optBlank = document.createElement('option');
+          optBlank.value = 'blank';
+          optBlank.textContent = 'Blank board (# @clear)';
+          baseSel.appendChild(optBlank);
+
+          for (let j = 0; j < idx; j++) {
+            // Skip j === idx - 1 since `Previous scene` already represents it cleanly
+            if (j === idx - 1) continue;
+            const earlier = compiledScenes[j];
+            const optRef = document.createElement('option');
+            optRef.value = earlier.key;
+            optRef.textContent = `Scene ${j + 1}${earlier.isRoot ? ' (Base)' : ''}`;
+            baseSel.appendChild(optRef);
+          }
+
+          const currentMode = sc.startFrom || 'prev';
+          if (currentMode === 'prev' || currentMode === 'blank') {
+            baseSel.value = currentMode;
+          } else {
+            const matchIdx = compiledScenes.findIndex(c => c.key === currentMode);
+            if (matchIdx === idx - 1) {
+              baseSel.value = 'prev';
+            } else if (matchIdx >= 0) {
+              baseSel.value = currentMode;
+            } else {
+              baseSel.value = 'prev';
+            }
+          }
+
+          baseSel.addEventListener('change', () => {
+            updateSceneStartFromInCode(sc.key, baseSel.value);
+          });
+
+          baseRow.appendChild(lbl);
+          baseRow.appendChild(baseSel);
+          card.appendChild(baseRow);
+        }
+
         card.appendChild(ta);
         scenesList.appendChild(card);
       });
@@ -1537,6 +1787,7 @@ scenes: {
           parsed.push({
             key: s.key,
             isRoot: typeof s.is_root === 'boolean' ? s.is_root : (i === 0),
+            startFrom: s.start_from || (i === 0 ? 'blank' : 'prev'),
             target: s.target,
             narration: s.narration || '',
             svg: s.svg,
@@ -1605,10 +1856,10 @@ scenes: {
       isRecording = false;
       if (playBtn) playBtn.disabled = false;
       if (recordSaveBtn) recordSaveBtn.disabled = false;
-      if (recordSaveLabel) recordSaveLabel.textContent = editingVideoId ? 'Re-Render & Update' : 'Render & Save Video';
+      if (recordSaveLabel) recordSaveLabel.textContent = (editingVideoId && !editingIsLive) ? 'Re-Render Video (.webm)' : 'Export Video (.webm)';
     };
 
-    const runTimeline = async ({ record = false } = {}) => {
+    const runTimeline = async ({ record = false, recordMode = 'notebook' } = {}) => {
       if (isPlaying || isRecording) {
         stopPlayback();
         return;
@@ -1762,7 +2013,7 @@ scenes: {
 
       if (record && recorder && !stopFlag) {
         setStatus('Finalizing WebM video...');
-        if (recordSaveLabel) recordSaveLabel.textContent = 'Uploading...';
+        if (recordSaveLabel) recordSaveLabel.textContent = recordMode === 'download' ? 'Downloading...' : 'Uploading...';
         recorder.stop();
         const webmBlob = await recorderDonePromise;
 
@@ -1770,17 +2021,30 @@ scenes: {
         lastWebmUrl = URL.createObjectURL(webmBlob);
         if (downloadWebmBtn) downloadWebmBtn.style.display = 'inline-flex';
 
+        const title = (titleInput && titleInput.value.trim()) || 'Whiteboard Animation';
+        const safeSlug = title.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'whiteboard';
+
+        if (recordMode === 'download') {
+          const a = document.createElement('a');
+          a.href = lastWebmUrl;
+          a.download = `${safeSlug}.webm`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setStatus(`Exported "${safeSlug}.webm" (${totalDurationSec.toFixed(1)}s)`);
+          stopPlayback();
+          return;
+        }
+
         try {
-          const title = (titleInput && titleInput.value.trim()) || 'Whiteboard Animation';
           const fd = new FormData();
-          const safeSlug = title.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'whiteboard';
           fd.append('video', webmBlob, `${safeSlug}.webm`);
           fd.append('title', title);
           fd.append('duration', totalDurationSec.toFixed(2));
           fd.append('walkthrough', getActiveWalkthroughSlug());
           const afterId = getActiveRecordingId();
           if (afterId) fd.append('after_id', afterId);
-          if (editingVideoId) fd.append('replace_id', editingVideoId);
+          if (editingVideoId && !editingIsLive) fd.append('replace_id', editingVideoId);
           fd.append('whiteboard_source', getCode());
           fd.append('whiteboard_config', JSON.stringify(opts));
 
@@ -1790,6 +2054,7 @@ scenes: {
             throw new Error(upData.error || `Upload failed (HTTP ${upResp.status})`);
           }
 
+          clearDraft();
           setStatus(`Saved "${title}" (${totalDurationSec.toFixed(1)}s) to notebook!`);
           stopPlayback();
           modal.style.display = 'none';
@@ -1807,36 +2072,167 @@ scenes: {
       stopPlayback();
     };
 
-    const openModal = ({ title = null, source = null, config = null, replaceId = null } = {}) => {
+    const saveScript = async ({ closeAfter = false } = {}) => {
+      if (isSavingScript) return false;
+      const src = getCode();
+      if (!src.trim()) {
+        showError('Enter a D2 diagram script before saving.');
+        setStatus('Nothing to save', true);
+        return false;
+      }
+
+      isSavingScript = true;
+      if (saveFlashTimer) {
+        clearTimeout(saveFlashTimer);
+        saveFlashTimer = null;
+      }
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.style.background = '#0369a1';
+        saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
+      }
+
+      const title = (titleInput && titleInput.value.trim()) || 'Whiteboard Explainer';
+      const opts = getStageOpts();
+
+      try {
+        if (editingVideoId) {
+          const resp = await fetch(`/recordings/${encodeURIComponent(editingVideoId)}/whiteboard`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              walkthrough: getActiveWalkthroughSlug(),
+              title,
+              source: src,
+              config: opts
+            })
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok || !data.ok) {
+            throw new Error(data.error || `Save failed (HTTP ${resp.status})`);
+          }
+          await compileScenes({ silentFlash: true });
+          if (editingIsLive) {
+            setStatus(`Saved Live Whiteboard "${title}"`);
+            if (window.WhiteboardLivePlayer && typeof window.WhiteboardLivePlayer.reloadIfActive === 'function') {
+              window.WhiteboardLivePlayer.reloadIfActive(editingVideoId, title);
+            }
+          } else {
+            setStatus('Saved script to video sidecar (Export Video to update .webm)');
+          }
+        } else {
+          const wk = getActiveWalkthroughSlug() || 'default';
+          const resp = await fetch(`/walkthroughs/${encodeURIComponent(wk)}/whiteboard`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              title,
+              source: src,
+              config: opts,
+              after_id: getActiveRecordingId()
+            })
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok || !data.ok) {
+            throw new Error(data.error || `Save failed (HTTP ${resp.status})`);
+          }
+          editingVideoId = data.id;
+          editingIsLive = true;
+          createdLiveStepId = data.id;
+          clearDraft();
+          await compileScenes({ silentFlash: true });
+          setStatus(`Saved Live Whiteboard "${title}" to notebook!`);
+        }
+
+        if (saveBtn) {
+          saveBtn.style.background = '#059669';
+          saveBtn.innerHTML = '<i class="fas fa-check"></i> Saved';
+          saveFlashTimer = setTimeout(() => {
+            saveFlashTimer = null;
+            saveBtn.style.background = '#0284c7';
+            saveBtn.innerHTML = currentSaveBtnHtml();
+          }, 1200);
+        }
+
+        if (closeAfter) {
+          closeModal();
+        }
+        return true;
+      } catch (err) {
+        showError(err.message || 'Save failed');
+        setStatus(`Save failed: ${err.message}`, true);
+        if (saveBtn) {
+          saveBtn.style.background = '#0284c7';
+          saveBtn.innerHTML = currentSaveBtnHtml();
+        }
+        return false;
+      } finally {
+        isSavingScript = false;
+        if (saveBtn) saveBtn.disabled = false;
+      }
+    };
+
+    const openModal = ({ title = null, source = null, config = null, replaceId = null, isLive = false } = {}) => {
       editingVideoId = replaceId || null;
-      if (recordSaveLabel) recordSaveLabel.textContent = editingVideoId ? 'Re-Render & Update' : 'Render & Save Video';
+      editingIsLive = !!isLive;
+      createdLiveStepId = null;
+      if (recordSaveLabel) recordSaveLabel.textContent = (editingVideoId && !editingIsLive) ? 'Re-Render Video (.webm)' : 'Export Video (.webm)';
+      if (saveFlashTimer) {
+        clearTimeout(saveFlashTimer);
+        saveFlashTimer = null;
+      }
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.style.background = '#0284c7';
+        saveBtn.innerHTML = currentSaveBtnHtml();
+      }
 
       modal.style.display = 'block';
       initEditor();
 
-      if (title && titleInput) titleInput.value = title;
-      if (config && typeof config === 'object') {
-        if (config.boardStyle && boardStyleSel) boardStyleSel.value = config.boardStyle;
-        if (config.voice && voiceSel) voiceSel.value = config.voice;
-        if (config.rate && rateSel) rateSel.value = config.rate;
-        if (config.layout && layoutSel) layoutSel.value = config.layout;
-        if (typeof config.sketch === 'boolean' && sketchToggle) sketchToggle.checked = config.sketch;
-        if (typeof config.showPen === 'boolean' && penToggle) penToggle.checked = config.showPen;
-        if (typeof config.showCaptions === 'boolean' && captionsToggle) captionsToggle.checked = config.showCaptions;
+      let effTitle = title;
+      let effSource = source;
+      let effConfig = config;
+      let restoredDraft = false;
+
+      if (!editingVideoId && (effSource === null || effSource === undefined)) {
+        const draft = readDraft();
+        if (draft) {
+          effTitle = effTitle || draft.title;
+          effSource = draft.source;
+          effConfig = effConfig || draft.config;
+          restoredDraft = true;
+        }
       }
 
-      if (source !== null && source !== undefined) {
-        setCode(source);
+      if (effTitle && titleInput) titleInput.value = effTitle;
+      if (effConfig && typeof effConfig === 'object') {
+        if (effConfig.boardStyle && boardStyleSel) boardStyleSel.value = effConfig.boardStyle;
+        if (effConfig.voice && voiceSel) voiceSel.value = effConfig.voice;
+        if (effConfig.rate && rateSel) rateSel.value = effConfig.rate;
+        if (effConfig.layout && layoutSel) layoutSel.value = effConfig.layout;
+        if (typeof effConfig.sketch === 'boolean' && sketchToggle) sketchToggle.checked = effConfig.sketch;
+        if (typeof effConfig.showPen === 'boolean' && penToggle) penToggle.checked = effConfig.showPen;
+        if (typeof effConfig.showCaptions === 'boolean' && captionsToggle) captionsToggle.checked = effConfig.showCaptions;
+        if (sceneBadgeToggle) sceneBadgeToggle.checked = (effConfig.showSceneBadge !== false);
+      } else if (sceneBadgeToggle) {
+        sceneBadgeToggle.checked = true;
+      }
+
+      if (effSource !== null && effSource !== undefined) {
+        setCode(effSource);
       } else if (!getCode().trim()) {
         const def = WB_TEMPLATES.arch_explainer;
-        if (titleInput && !title) titleInput.value = def.title;
+        if (titleInput && !effTitle) titleInput.value = def.title;
         setCode(def.source);
       }
 
       switchTab('script');
       setTimeout(() => {
         if (cm) cm.refresh();
-        compileScenes();
+        compileScenes().then((ok) => {
+          if (ok && restoredDraft) setStatus('Restored saved draft');
+        });
       }, 40);
     };
 
@@ -1850,7 +2246,8 @@ scenes: {
             title: data.title || 'Whiteboard Animation',
             source: data.whiteboard.source,
             config: data.whiteboard.config || {},
-            replaceId: videoId
+            replaceId: videoId,
+            isLive: !!data.is_live
           });
         } else {
           openModal();
@@ -1870,12 +2267,18 @@ scenes: {
     }
 
     if (closeBtn) {
-      closeBtn.addEventListener('click', () => {
-        stopPlayback();
-        if (settingsMenu) settingsMenu.style.display = 'none';
-        modal.style.display = 'none';
-      });
+      closeBtn.addEventListener('click', closeModal);
     }
+
+    // Modal-level Ctrl+S / Cmd+S capture (prevents browser Save dialog & prevents underlying Markdown editor intercept)
+    window.addEventListener('keydown', (e) => {
+      if (modal.style.display !== 'block') return;
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === 's' || e.key === 'S')) {
+        e.preventDefault();
+        e.stopPropagation();
+        saveScript();
+      }
+    }, true);
 
     if (settingsBtn && settingsMenu) {
       settingsBtn.addEventListener('click', (e) => {
@@ -1892,9 +2295,78 @@ scenes: {
     if (tabScript) tabScript.addEventListener('click', () => switchTab('script'));
     if (tabScenes) tabScenes.addEventListener('click', () => switchTab('scenes'));
     if (compileBtn) compileBtn.addEventListener('click', () => compileScenes());
+    if (saveBtn) saveBtn.addEventListener('click', () => saveScript());
     if (playBtn) playBtn.addEventListener('click', () => runTimeline({ record: false }));
     if (stopBtn) stopBtn.addEventListener('click', () => { stopPlayback(); setStatus('Stopped'); });
-    if (recordSaveBtn) recordSaveBtn.addEventListener('click', () => runTimeline({ record: true }));
+    if (recordSaveBtn) recordSaveBtn.addEventListener('click', () => runTimeline({ record: true, recordMode: 'notebook' }));
+
+    // Right-click context menu on the Whiteboard Editor stage canvas
+    if (canvas && stageCtxMenu) {
+      canvas.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (stageCtxPlayLabel) stageCtxPlayLabel.textContent = (isPlaying || isRecording) ? 'Stop Preview' : 'Play Preview';
+        stageCtxMenu.style.display = 'block';
+        const mw = stageCtxMenu.offsetWidth || 235;
+        const mh = stageCtxMenu.offsetHeight || 190;
+        const x = Math.min(e.clientX, window.innerWidth - mw - 8);
+        const y = Math.min(e.clientY, window.innerHeight - mh - 8);
+        stageCtxMenu.style.left = `${Math.max(8, x)}px`;
+        stageCtxMenu.style.top = `${Math.max(8, y)}px`;
+      });
+      document.addEventListener('mousedown', (e) => {
+        if (stageCtxMenu.style.display === 'block' && !stageCtxMenu.contains(e.target)) {
+          hideStageCtxMenu();
+        }
+      }, true);
+      if (stageCtxPlay) {
+        stageCtxPlay.addEventListener('click', () => {
+          hideStageCtxMenu();
+          if (isPlaying || isRecording) {
+            stopPlayback();
+            setStatus('Stopped');
+          } else {
+            runTimeline({ record: false });
+          }
+        });
+      }
+      if (stageCtxCompile) {
+        stageCtxCompile.addEventListener('click', () => {
+          hideStageCtxMenu();
+          compileScenes();
+        });
+      }
+      if (stageCtxExportDownload) {
+        stageCtxExportDownload.addEventListener('click', () => {
+          hideStageCtxMenu();
+          runTimeline({ record: true, recordMode: 'download' });
+        });
+      }
+      if (stageCtxExportNotebook) {
+        stageCtxExportNotebook.addEventListener('click', () => {
+          hideStageCtxMenu();
+          runTimeline({ record: true, recordMode: 'notebook' });
+        });
+      }
+      if (stageCtxExportSource) {
+        stageCtxExportSource.addEventListener('click', () => {
+          hideStageCtxMenu();
+          const title = (titleInput && titleInput.value.trim()) || 'Whiteboard Animation';
+          const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'whiteboard';
+          const payload = JSON.stringify({ title, source: getCode(), config: getStageOpts() }, null, 2);
+          const blob = new Blob([payload], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `${slug}.wb.json`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 4000);
+          setStatus(`Downloaded "${slug}.wb.json"`);
+        });
+      }
+    }
 
     if (downloadWebmBtn) {
       downloadWebmBtn.addEventListener('click', () => {
@@ -1918,47 +2390,79 @@ scenes: {
       });
     }
 
+    const appendNewScene = (mode = 'prev') => {
+      const cur = getCode();
+      const maxNumericKey = compiledScenes.reduce((max, sc) => {
+        const n = /^\d+$/.test(String(sc.key || '')) ? parseInt(sc.key, 10) : 0;
+        return Math.max(max, n);
+      }, 0);
+      const nextNum = Math.max(2, compiledScenes.length + 1, maxNumericKey + 1);
+      const rootKey = (compiledScenes[0] && compiledScenes[0].key) ? compiledScenes[0].key : '1';
+
+      let directiveLine = '';
+      if (mode === 'blank') {
+        directiveLine = '    # @clear\n';
+      } else if (mode === 'root') {
+        directiveLine = `    # @from ${rootKey}\n`;
+      }
+
+      // Locate the closing brace of an existing top-level `scenes: {` (or legacy `steps: {`) block
+      const lines = cur.split('\n');
+      let depth = 0;
+      let inScenesBlock = false;
+      let scenesDepth = 0;
+      let closeLineIdx = -1;
+      for (let i = 0; i < lines.length; i++) {
+        const code = lines[i].replace(/#.*$/, '');
+        if (!inScenesBlock && depth === 0 && /^\s*(?:scenes|steps)\s*:\s*\{/.test(code)) {
+          inScenesBlock = true;
+          scenesDepth = depth + 1;
+        }
+        const opens = (code.match(/\{/g) || []).length;
+        const closes = (code.match(/\}/g) || []).length;
+        depth = Math.max(0, depth + opens - closes);
+        if (inScenesBlock && depth < scenesDepth) {
+          closeLineIdx = i;
+          break;
+        }
+      }
+
+      let updated;
+      if (closeLineIdx >= 0) {
+        const addition = `  # @scene ${nextNum} | Explain scene ${nextNum} here.\n  ${nextNum}: {\n${directiveLine}    n${nextNum}: Scene ${nextNum} Node\n  }`;
+        lines.splice(closeLineIdx, 0, '', addition);
+        updated = lines.join('\n');
+      } else {
+        updated = `${cur.trimEnd()}\n\nscenes: {\n  # @scene ${nextNum} | Explain scene ${nextNum} here.\n  ${nextNum}: {\n${directiveLine}    n${nextNum}: Scene ${nextNum} Node\n  }\n}\n`;
+      }
+      setCode(updated);
+      compileScenes();
+    };
+
     if (addSceneBtn) {
       addSceneBtn.addEventListener('click', () => {
-        const cur = getCode();
-        const maxNumericKey = compiledScenes.reduce((max, sc) => {
-          const n = /^\d+$/.test(String(sc.key || '')) ? parseInt(sc.key, 10) : 0;
-          return Math.max(max, n);
-        }, 0);
-        const nextNum = Math.max(2, compiledScenes.length + 1, maxNumericKey + 1);
-
-        // Locate the closing brace of an existing top-level `scenes: {` (or legacy `steps: {`) block
-        const lines = cur.split('\n');
-        let depth = 0;
-        let inScenesBlock = false;
-        let scenesDepth = 0;
-        let closeLineIdx = -1;
-        for (let i = 0; i < lines.length; i++) {
-          const code = lines[i].replace(/#.*$/, '');
-          if (!inScenesBlock && depth === 0 && /^\s*(?:scenes|steps)\s*:\s*\{/.test(code)) {
-            inScenesBlock = true;
-            scenesDepth = depth + 1;
-          }
-          const opens = (code.match(/\{/g) || []).length;
-          const closes = (code.match(/\}/g) || []).length;
-          depth = Math.max(0, depth + opens - closes);
-          if (inScenesBlock && depth < scenesDepth) {
-            closeLineIdx = i;
-            break;
-          }
-        }
-
-        let updated;
-        if (closeLineIdx >= 0) {
-          const addition = `  # @scene ${nextNum} | Explain scene ${nextNum} here.\n  ${nextNum}: {\n    n${nextNum}: Scene ${nextNum} Node\n  }`;
-          lines.splice(closeLineIdx, 0, '', addition);
-          updated = lines.join('\n');
-        } else {
-          updated = `${cur.trimEnd()}\n\nscenes: {\n  # @scene ${nextNum} | Explain scene ${nextNum} here.\n  ${nextNum}: {\n    n${nextNum}: Scene ${nextNum} Node\n  }\n}\n`;
-        }
-        setCode(updated);
-        compileScenes();
+        if (addSceneMenu) addSceneMenu.style.display = 'none';
+        appendNewScene('prev');
       });
+    }
+
+    if (addSceneCaret && addSceneMenu) {
+      addSceneCaret.addEventListener('click', (e) => {
+        e.stopPropagation();
+        addSceneMenu.style.display = addSceneMenu.style.display === 'block' ? 'none' : 'block';
+      });
+      addSceneMenu.querySelectorAll('.wb-add-scene-opt').forEach((optBtn) => {
+        optBtn.addEventListener('click', () => {
+          const mode = optBtn.getAttribute('data-mode') || 'prev';
+          addSceneMenu.style.display = 'none';
+          appendNewScene(mode);
+        });
+      });
+      document.addEventListener('mousedown', (e) => {
+        if (addSceneMenu.style.display === 'block' && addSceneWrapper && !addSceneWrapper.contains(e.target)) {
+          addSceneMenu.style.display = 'none';
+        }
+      }, true);
     }
 
     if (wrapToggle) {
@@ -2005,12 +2509,12 @@ scenes: {
       if (el) el.addEventListener('change', () => { if (modal.style.display === 'block') compileScenes(); });
     });
 
-    // Repaint canvas immediately when caption / pen toggle changes
-    [captionsToggle, penToggle].forEach((el) => {
+    // Repaint canvas immediately when caption / pen / scene indicator toggle changes
+    [captionsToggle, penToggle, sceneBadgeToggle].forEach((el) => {
       if (el) {
         el.addEventListener('change', () => {
           if (!isPlaying && ctx && compiledScenes.length > 0) {
-            const idx = compiledScenes.length - 1;
+            const idx = (activeSceneIdx >= 0 && activeSceneIdx < compiledScenes.length) ? activeSceneIdx : (compiledScenes.length - 1);
             renderSceneFrame(ctx, canvas.width, canvas.height, compiledScenes[idx], idx, compiledScenes.length, 1, getStageOpts());
           }
         });
@@ -2031,8 +2535,898 @@ scenes: {
     window.WhiteboardAnimator = {
       open: openModal,
       openFromVideo: openFromVideo,
+      close: closeModal,
       compile: compileScenes,
+      saveScript: saveScript,
       stop: stopPlayback
+    };
+
+    // ---- Inline Real-Time Live Whiteboard Player (`.wb.json` steps) ----
+    // Shares `#video-stage`, `#video-annotations-overlay`, and `#video-annotations-tray`
+    // via an HTML5-media-compatible virtual adapter (`mediaAdapter`), giving Live
+    // Whiteboards full Annotations, Audio Waveform Lane, Timeline Scrubbing,
+    // Speed/Zoom/Mute controls, and native HiDPI Fullscreen scaling.
+    const liveStage = document.getElementById('video-stage');
+    const liveCanvas = document.getElementById('wb-live-canvas');
+    const liveCtx = liveCanvas ? liveCanvas.getContext('2d') : null;
+    const liveErrorEl = document.getElementById('wb-live-error');
+    const liveSceneBar = document.getElementById('wb-live-scene-bar');
+    const liveScenePills = document.getElementById('wb-live-scene-pills');
+    const liveStatusEl = document.getElementById('wb-live-status');
+    const liveCaptionsBtn = document.getElementById('wb-live-captions-btn');
+    const liveEditBtn = document.getElementById('wb-live-edit-btn');
+
+    const liveSceneCache = new Map();
+    const liveTtsAudioCache = new Map(); // key: voice|rate|text -> AudioBuffer
+    let liveStepId = null;
+    let liveSourceText = '';
+    let liveStepTitle = 'Whiteboard Animation';
+    let liveLoadToken = 0;
+    let liveScenes = [];
+    let liveSegments = []; // [{ idx, scene, startTime, endTime, drawDurSec, audioBuf }]
+    let liveTotalDuration = 10;
+    let liveCurrentTime = 0;
+    let liveActiveSceneIdx = 0;
+    let liveOpts = {
+      boardStyle: 'slate',
+      voice: 'en-US-AndrewNeural',
+      rate: '+0%',
+      layout: 'tala',
+      sketch: true,
+      showPen: true,
+      showCaptions: true,
+      showSceneBadge: true
+    };
+    let livePlaying = false;
+    let liveEnded = false;
+    let liveMuted = false;
+    let livePlaybackRate = 1;
+    let liveRafId = null;
+    let liveLastTickMs = 0;
+    let livePenState = null;
+    let liveAudioCtx = null;
+    let liveGainNode = null;
+    let liveActiveSource = null;
+    let livePlayingSegIdx = -1;
+
+    // Simple EventTarget-like emitter for mediaAdapter
+    const mediaListeners = new Map();
+    const emitMediaEvent = (type) => {
+      const list = mediaListeners.get(type);
+      if (!list) return;
+      list.slice().forEach((fn) => {
+        try { fn({ type, target: mediaAdapter }); } catch (_) {}
+      });
+    };
+
+    const setLiveStatus = (msg, isErr = false) => {
+      if (liveStatusEl) {
+        liveStatusEl.textContent = msg;
+        liveStatusEl.style.color = isErr ? '#f87171' : '#94a3b8';
+      }
+    };
+
+    const setLiveError = (msg) => {
+      if (!liveErrorEl) return;
+      if (msg) {
+        liveErrorEl.textContent = msg;
+        liveErrorEl.style.display = 'block';
+      } else {
+        liveErrorEl.style.display = 'none';
+        liveErrorEl.textContent = '';
+      }
+    };
+
+    const updateLiveCaptionsUI = () => {
+      if (!liveCaptionsBtn) return;
+      const on = !!liveOpts.showCaptions;
+      if (on) {
+        liveCaptionsBtn.style.color = '#38bdf8';
+        liveCaptionsBtn.style.borderColor = 'rgba(56, 189, 248, 0.5)';
+        liveCaptionsBtn.style.background = 'rgba(56, 189, 248, 0.16)';
+        liveCaptionsBtn.title = 'Subtitles ON — Click to turn off (C)';
+      } else {
+        liveCaptionsBtn.style.color = '#64748b';
+        liveCaptionsBtn.style.borderColor = '#334155';
+        liveCaptionsBtn.style.background = '#1e293b';
+        liveCaptionsBtn.title = 'Subtitles OFF — Click to turn on (C)';
+      }
+    };
+
+    const toggleLiveCaptions = () => {
+      liveOpts.showCaptions = !liveOpts.showCaptions;
+      updateLiveCaptionsUI();
+      if (liveSegments.length > 0) {
+        renderLiveAtTime(liveCurrentTime, livePlaying ? livePenState : null);
+      }
+    };
+
+    const ensureLiveAudioCtx = () => {
+      if (!liveAudioCtx) {
+        const AudioCtxClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtxClass) return null;
+        liveAudioCtx = new AudioCtxClass();
+        liveGainNode = liveAudioCtx.createGain();
+        liveGainNode.gain.value = liveMuted ? 0 : 1;
+        liveGainNode.connect(liveAudioCtx.destination);
+      }
+      if (liveAudioCtx.state === 'suspended') {
+        liveAudioCtx.resume().catch(() => {});
+      }
+      return liveAudioCtx;
+    };
+
+    const stopLiveAudioNode = () => {
+      if (liveActiveSource) {
+        try { liveActiveSource.stop(); } catch (_) {}
+        try { liveActiveSource.disconnect(); } catch (_) {}
+        liveActiveSource = null;
+      }
+      livePlayingSegIdx = -1;
+    };
+
+    const findSegmentAtTime = (t) => {
+      if (liveSegments.length === 0) return null;
+      for (let i = 0; i < liveSegments.length; i++) {
+        if (t < liveSegments[i].endTime || i === liveSegments.length - 1) {
+          return liveSegments[i];
+        }
+      }
+      return liveSegments[liveSegments.length - 1];
+    };
+
+    const startAudioForTime = (t) => {
+      stopLiveAudioNode();
+      if (!livePlaying) return;
+      const seg = findSegmentAtTime(t);
+      if (!seg || !seg.audioBuf) return;
+      const offset = Math.max(0, t - seg.startTime);
+      if (offset >= seg.audioBuf.duration - 0.03) {
+        livePlayingSegIdx = seg.idx;
+        return;
+      }
+      const actx = ensureLiveAudioCtx();
+      if (!actx || !liveGainNode) return;
+      try {
+        const srcNode = actx.createBufferSource();
+        srcNode.buffer = seg.audioBuf;
+        srcNode.playbackRate.value = livePlaybackRate;
+        srcNode.connect(liveGainNode);
+        liveActiveSource = srcNode;
+        livePlayingSegIdx = seg.idx;
+        srcNode.start(0, offset);
+      } catch (_) {}
+    };
+
+    const syncLiveCanvasResolution = () => {
+      if (!liveCanvas || !liveStage) return false;
+      if (liveCanvas.style.display === 'none') return false;
+      const sw = liveStage.clientWidth || 1280;
+      const sh = liveStage.clientHeight || 720;
+      const ratio = 16 / 9;
+      let rw = sw;
+      let rh = sw / ratio;
+      if (rh > sh) {
+        rh = sh;
+        rw = rh * ratio;
+      }
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const targetW = Math.min(2560, Math.max(1280, Math.round(rw * dpr)));
+      const targetH = Math.round(targetW / ratio);
+      if (liveCanvas.width !== targetW || liveCanvas.height !== targetH) {
+        liveCanvas.width = targetW;
+        liveCanvas.height = targetH;
+        return true;
+      }
+      return false;
+    };
+
+    const renderLiveAtTime = (t, penState = null) => {
+      if (!liveCtx || !liveCanvas || liveSegments.length === 0) return;
+      syncLiveCanvasResolution();
+      const seg = findSegmentAtTime(t);
+      if (!seg) return;
+      const localSec = Math.max(0, t - seg.startTime);
+      const drawFrac = Math.min(1, localSec / Math.max(0.25, seg.drawDurSec));
+
+      const scaleX = liveCanvas.width / 1280;
+      const scaleY = liveCanvas.height / 720;
+      liveCtx.save();
+      liveCtx.scale(scaleX, scaleY);
+      renderSceneFrame(liveCtx, 1280, 720, seg.scene, seg.idx, liveSegments.length, drawFrac, liveOpts, penState);
+      liveCtx.restore();
+
+      if (seg.idx !== liveActiveSceneIdx) {
+        renderLiveScenePills(seg.idx);
+      }
+    };
+
+    const renderLiveScenePills = (activeIdx = 0) => {
+      liveActiveSceneIdx = activeIdx;
+      if (!liveScenePills) return;
+      liveScenePills.innerHTML = '';
+      liveSegments.forEach((seg, idx) => {
+        const sc = seg.scene;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'video-tl-btn';
+        const isActive = idx === activeIdx;
+        const isNumericKey = /^\d+$/.test(String(sc.key || ''));
+        const baseLabel = (!sc.isRoot && sc.key && !isNumericKey) ? `Scene ${idx + 1}: ${sc.key}` : `Scene ${idx + 1}`;
+        let iconHtml = '';
+        if (!sc.isRoot && sc.startFrom === 'blank') {
+          iconHtml = ' <i class="fas fa-eraser" style="font-size: 0.85em; color: #fbbf24;"></i>';
+          btn.title = `${baseLabel} (Blank board)`;
+        } else if (!sc.isRoot && sc.startFrom && sc.startFrom !== 'prev') {
+          iconHtml = ' <i class="fas fa-undo" style="font-size: 0.82em; color: #c084fc;"></i>';
+          btn.title = `${baseLabel} (Reset branch)`;
+        } else {
+          btn.title = baseLabel;
+        }
+        btn.innerHTML = `${baseLabel}${iconHtml}`;
+        btn.style.cssText = `height: 22px; padding: 0 8px; border-radius: 999px; font-size: 0.82em; font-weight: 600; cursor: pointer; border: 1px solid ${isActive ? '#38bdf8' : '#334155'}; background: ${isActive ? '#0284c7' : '#1e293b'}; color: ${isActive ? '#ffffff' : '#cbd5e1'}; display: inline-flex; align-items: center; gap: 4px;`;
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (livePlaying) {
+            mediaAdapter.currentTime = seg.startTime;
+          } else {
+            // Jump to completed state of that scene so it's crisp for inspection/annotation
+            mediaAdapter.currentTime = Math.min(liveTotalDuration, seg.startTime + seg.drawDurSec + 0.05);
+          }
+          setLiveStatus(`Scene ${idx + 1} / ${liveSegments.length}`);
+        });
+        liveScenePills.appendChild(btn);
+      });
+    };
+
+    const rebuildLiveSchedule = (audioBuffers) => {
+      let cursor = 0;
+      liveSegments = liveScenes.map((scene, idx) => {
+        const buf = audioBuffers ? audioBuffers[idx] : null;
+        const sceneDurSec = buf ? Math.max(buf.duration + 0.65, 2.2) : 3.2;
+        const drawDurSec = buf ? Math.min(sceneDurSec * 0.78, Math.max(1.4, buf.duration * 0.85)) : 2.2;
+        const startTime = cursor;
+        cursor += sceneDurSec;
+        return {
+          idx,
+          scene,
+          startTime,
+          endTime: cursor,
+          drawDurSec,
+          audioBuf: buf || null
+        };
+      });
+      if (liveSegments.length > 0) {
+        cursor += 0.8; // Short final hold
+        liveSegments[liveSegments.length - 1].endTime = cursor;
+      }
+      liveTotalDuration = Math.max(1, cursor);
+    };
+
+    const buildStitchedAudioPeaks = () => {
+      const buckets = 400;
+      const peaks = new Float32Array(buckets);
+      let maxPeak = 0;
+      if (liveTotalDuration <= 0 || liveSegments.length === 0) return null;
+
+      const bucketDur = liveTotalDuration / buckets;
+      for (let b = 0; b < buckets; b++) {
+        const tStart = b * bucketDur;
+        const tMid = tStart + bucketDur * 0.5;
+        const seg = findSegmentAtTime(tMid);
+        if (!seg || !seg.audioBuf) continue;
+        const localStart = Math.max(0, tStart - seg.startTime);
+        const localEnd = Math.min(seg.audioBuf.duration, localStart + bucketDur);
+        if (localStart >= seg.audioBuf.duration || localEnd <= localStart) continue;
+
+        const sr = seg.audioBuf.sampleRate;
+        const ch = seg.audioBuf.getChannelData(0);
+        const s0 = Math.max(0, Math.floor(localStart * sr));
+        const s1 = Math.min(ch.length, Math.ceil(localEnd * sr));
+        const step = Math.max(1, Math.floor((s1 - s0) / 48));
+        let p = 0;
+        for (let i = s0; i < s1; i += step) {
+          const a = Math.abs(ch[i]);
+          if (a > p) p = a;
+        }
+        peaks[b] = p;
+        if (p > maxPeak) maxPeak = p;
+      }
+
+      if (maxPeak < 0.001) return null;
+      for (let b = 0; b < buckets; b++) {
+        peaks[b] = Math.min(1, peaks[b] / maxPeak);
+      }
+      return peaks;
+    };
+
+    const stopLivePlayback = () => {
+      livePlaying = false;
+      if (liveRafId) {
+        cancelAnimationFrame(liveRafId);
+        liveRafId = null;
+      }
+      stopLiveAudioNode();
+    };
+
+    const tickLivePlayback = (now) => {
+      if (!livePlaying) return;
+      const dt = Math.min(0.1, Math.max(0, (now - liveLastTickMs) / 1000));
+      liveLastTickMs = now;
+      liveCurrentTime += dt * livePlaybackRate;
+
+      if (liveCurrentTime >= liveTotalDuration) {
+        liveCurrentTime = liveTotalDuration;
+        liveEnded = true;
+        stopLivePlayback();
+        renderLiveAtTime(liveTotalDuration, null);
+        setLiveStatus('Finished — press Play to replay');
+        emitMediaEvent('timeupdate');
+        emitMediaEvent('pause');
+        emitMediaEvent('ended');
+        return;
+      }
+
+      const seg = findSegmentAtTime(liveCurrentTime);
+      if (seg && seg.idx !== livePlayingSegIdx) {
+        livePenState = { ready: false, x: 0, y: 0, lift: 0 };
+        startAudioForTime(liveCurrentTime);
+        setLiveStatus(`Playing Scene ${seg.idx + 1} / ${liveSegments.length}`);
+      }
+
+      renderLiveAtTime(liveCurrentTime, livePenState);
+      emitMediaEvent('timeupdate');
+      liveRafId = requestAnimationFrame(tickLivePlayback);
+    };
+
+    const mediaAdapter = {
+      get currentTime() { return liveCurrentTime; },
+      set currentTime(val) {
+        const num = Number(val);
+        if (!Number.isFinite(num)) return;
+        const clamped = Math.max(0, Math.min(liveTotalDuration, num));
+        liveCurrentTime = clamped;
+        liveEnded = clamped >= liveTotalDuration;
+        livePenState = { ready: false, x: 0, y: 0, lift: 0 };
+        renderLiveAtTime(liveCurrentTime, livePlaying ? livePenState : null);
+        if (livePlaying) {
+          startAudioForTime(liveCurrentTime);
+        }
+        emitMediaEvent('seeked');
+        emitMediaEvent('timeupdate');
+      },
+      get duration() { return liveTotalDuration; },
+      get paused() { return !livePlaying; },
+      get ended() { return liveEnded; },
+      get seeking() { return false; },
+      get muted() { return liveMuted; },
+      set muted(val) {
+        liveMuted = !!val;
+        if (liveGainNode) {
+          try { liveGainNode.gain.value = liveMuted ? 0 : 1; } catch (_) {}
+        }
+        emitMediaEvent('volumechange');
+      },
+      get volume() { return 1; },
+      set volume(_v) {},
+      get playbackRate() { return livePlaybackRate; },
+      set playbackRate(val) {
+        const spd = Math.max(0.25, Math.min(4, Number(val) || 1));
+        livePlaybackRate = spd;
+        if (liveActiveSource) {
+          try { liveActiveSource.playbackRate.value = spd; } catch (_) {}
+        }
+      },
+      get videoWidth() { return 1280; },
+      get videoHeight() { return 720; },
+      get src() { return ''; },
+      get currentSrc() { return ''; },
+      play() {
+        if (liveSegments.length === 0) return Promise.resolve();
+        if (liveCurrentTime >= liveTotalDuration - 0.05) {
+          liveCurrentTime = 0;
+        }
+        liveEnded = false;
+        livePlaying = true;
+        livePenState = { ready: false, x: 0, y: 0, lift: 0 };
+        ensureLiveAudioCtx();
+        liveLastTickMs = performance.now();
+        startAudioForTime(liveCurrentTime);
+        const seg = findSegmentAtTime(liveCurrentTime);
+        if (seg) setLiveStatus(`Playing Scene ${seg.idx + 1} / ${liveSegments.length}`);
+        emitMediaEvent('play');
+        if (liveRafId) cancelAnimationFrame(liveRafId);
+        liveRafId = requestAnimationFrame(tickLivePlayback);
+        return Promise.resolve();
+      },
+      pause() {
+        if (!livePlaying) return;
+        stopLivePlayback();
+        setLiveStatus(`Paused (Scene ${liveActiveSceneIdx + 1} / ${liveSegments.length})`);
+        emitMediaEvent('pause');
+      },
+      addEventListener(type, fn) {
+        if (!mediaListeners.has(type)) mediaListeners.set(type, []);
+        const arr = mediaListeners.get(type);
+        if (!arr.includes(fn)) arr.push(fn);
+      },
+      removeEventListener(type, fn) {
+        const arr = mediaListeners.get(type);
+        if (!arr) return;
+        const idx = arr.indexOf(fn);
+        if (idx >= 0) arr.splice(idx, 1);
+      }
+    };
+
+    const loadLiveStep = async (stepId, { autoPlay = false, forceReload = false } = {}) => {
+      if (!stepId || !liveCtx) return;
+      stopLivePlayback();
+      const token = ++liveLoadToken;
+      liveStepId = stepId;
+      liveCurrentTime = 0;
+      liveEnded = false;
+      setLiveError('');
+      setLiveStatus('Loading whiteboard...');
+
+      try {
+        const wk = getActiveWalkthroughSlug();
+        const resp = await fetch(`/recordings/${encodeURIComponent(stepId)}/whiteboard?walkthrough=${encodeURIComponent(wk)}`);
+        const data = await resp.json();
+        if (!resp.ok || !data.ok || !data.whiteboard || !data.whiteboard.source) {
+          throw new Error((data && data.error) || 'Whiteboard script not found');
+        }
+        if (token !== liveLoadToken || liveStepId !== stepId) return;
+
+        const cfg = (data.whiteboard.config && typeof data.whiteboard.config === 'object') ? data.whiteboard.config : {};
+        liveSourceText = data.whiteboard.source;
+        liveStepTitle = data.title || 'Whiteboard Animation';
+        liveOpts = {
+          boardStyle: cfg.boardStyle || 'slate',
+          voice: cfg.voice || 'en-US-AndrewNeural',
+          rate: cfg.rate || '+0%',
+          layout: cfg.layout || 'tala',
+          sketch: typeof cfg.sketch === 'boolean' ? cfg.sketch : true,
+          showPen: typeof cfg.showPen === 'boolean' ? cfg.showPen : true,
+          showCaptions: typeof cfg.showCaptions === 'boolean' ? cfg.showCaptions : true,
+          showSceneBadge: cfg.showSceneBadge !== false
+        };
+        updateLiveCaptionsUI();
+        const style = BOARD_STYLES[liveOpts.boardStyle] || BOARD_STYLES.slate;
+        const cacheKey = `${stepId}|${data.whiteboard.source}|${JSON.stringify(liveOpts)}`;
+
+        if (!forceReload && liveSceneCache.has(cacheKey)) {
+          liveScenes = liveSceneCache.get(cacheKey);
+        } else {
+          setLiveStatus('Compiling D2 scenes...');
+          const compResp = await fetch('/recordings/whiteboard/compile', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              source: data.whiteboard.source,
+              layout: liveOpts.layout,
+              theme: style.d2Theme,
+              sketch: liveOpts.sketch,
+              walkthrough: wk
+            })
+          });
+          const compData = await compResp.json();
+          if (!compResp.ok || !compData.ok) {
+            throw new Error((compData && compData.error) || `Compile failed (HTTP ${compResp.status})`);
+          }
+          if (token !== liveLoadToken || liveStepId !== stepId) return;
+
+          const rawScenes = Array.isArray(compData.scenes) ? compData.scenes : (Array.isArray(compData.steps) ? compData.steps : []);
+          const parsed = [];
+          for (let i = 0; i < rawScenes.length; i++) {
+            const s = rawScenes[i];
+            const geom = await parseSvgScene(s.svg);
+            parsed.push({
+              key: s.key,
+              isRoot: typeof s.is_root === 'boolean' ? s.is_root : (i === 0),
+              startFrom: s.start_from || (i === 0 ? 'blank' : 'prev'),
+              target: s.target,
+              narration: s.narration || '',
+              svg: s.svg,
+              vb: geom.vb,
+              primitives: geom.primitives
+            });
+          }
+          markIncrementalPrimitives(parsed);
+          liveScenes = parsed;
+          liveSceneCache.set(cacheKey, parsed);
+        }
+
+        if (token !== liveLoadToken || liveStepId !== stepId) return;
+
+        // 1. Build initial schedule immediately so the canvas & timeline render right away
+        rebuildLiveSchedule(null);
+        liveCurrentTime = autoPlay ? 0 : Math.max(0, liveTotalDuration - 0.1);
+        renderLiveScenePills(autoPlay ? 0 : Math.max(0, liveSegments.length - 1));
+        renderLiveAtTime(liveCurrentTime, null);
+        emitMediaEvent('loadedmetadata');
+
+        // 2. Synthesize & decode TTS audio buffers to populate the Audio Waveform Lane + exact timing
+        const hasNarration = liveOpts.voice !== 'none' && liveScenes.some(sc => (sc.narration || '').trim().length > 0);
+        if (hasNarration) {
+          setLiveStatus('Loading TTS audio track...');
+          const AudioCtxClass = window.AudioContext || window.webkitAudioContext;
+          const decodeCtx = AudioCtxClass ? new AudioCtxClass() : null;
+          const audioBuffers = new Array(liveScenes.length).fill(null);
+          try {
+            for (let i = 0; i < liveScenes.length; i++) {
+              if (token !== liveLoadToken || liveStepId !== stepId) {
+                if (decodeCtx) try { decodeCtx.close(); } catch (_) {}
+                return;
+              }
+              const txt = (liveScenes[i].narration || '').trim();
+              if (!txt) continue;
+              const ttsKey = `${liveOpts.voice}|${liveOpts.rate}|${txt}`;
+              if (liveTtsAudioCache.has(ttsKey)) {
+                audioBuffers[i] = liveTtsAudioCache.get(ttsKey);
+              } else if (decodeCtx) {
+                const ab = await fetchTtsAudioBytes(txt, liveOpts.voice, liveOpts.rate);
+                if (token !== liveLoadToken || liveStepId !== stepId) {
+                  try { decodeCtx.close(); } catch (_) {}
+                  return;
+                }
+                const decoded = await decodeCtx.decodeAudioData(ab.slice(0));
+                liveTtsAudioCache.set(ttsKey, decoded);
+                audioBuffers[i] = decoded;
+              }
+            }
+          } catch (ttsErr) {
+            setLiveStatus(`TTS unavailable (${ttsErr.message}) — silent mode`, true);
+          } finally {
+            if (decodeCtx) try { decodeCtx.close(); } catch (_) {}
+          }
+
+          if (token !== liveLoadToken || liveStepId !== stepId) return;
+          const wasAtEnd = !livePlaying && liveCurrentTime >= liveTotalDuration - 0.2;
+          rebuildLiveSchedule(audioBuffers);
+          if (wasAtEnd && !autoPlay) {
+            liveCurrentTime = Math.max(0, liveTotalDuration - 0.1);
+          } else {
+            liveCurrentTime = Math.min(liveCurrentTime, liveTotalDuration);
+          }
+          const peaks = buildStitchedAudioPeaks();
+          if (window.VideoAnnotations && typeof window.VideoAnnotations.setAudioPeaks === 'function') {
+            window.VideoAnnotations.setAudioPeaks(stepId, peaks);
+          }
+          renderLiveScenePills(findSegmentAtTime(liveCurrentTime) ? findSegmentAtTime(liveCurrentTime).idx : 0);
+          renderLiveAtTime(liveCurrentTime, null);
+          emitMediaEvent('loadedmetadata');
+        } else if (window.VideoAnnotations && typeof window.VideoAnnotations.setAudioPeaks === 'function') {
+          window.VideoAnnotations.setAudioPeaks(stepId, null);
+        }
+
+        if (token !== liveLoadToken || liveStepId !== stepId) return;
+        if (autoPlay) {
+          mediaAdapter.play();
+        } else {
+          setLiveStatus(`${liveSegments.length} scene${liveSegments.length === 1 ? '' : 's'} ready`);
+        }
+      } catch (err) {
+        if (token !== liveLoadToken || liveStepId !== stepId) return;
+        setLiveError(err.message || 'Failed to load whiteboard');
+        setLiveStatus('Error', true);
+      }
+    };
+
+    const reloadIfActive = (stepId, updatedTitle = null) => {
+      if (updatedTitle && stepId) {
+        const btn = document.querySelector(`.rec-item[data-id="${CSS.escape(stepId)}"]`);
+        if (btn) {
+          btn.setAttribute('data-title', updatedTitle);
+          const tn = btn.querySelector('.item-title');
+          if (tn) tn.textContent = updatedTitle;
+        }
+        const playerTitle = document.getElementById('player-title');
+        if (playerTitle && liveStepId === stepId) playerTitle.textContent = updatedTitle;
+      }
+      if (liveStepId === stepId && liveCanvas && liveCanvas.style.display !== 'none') {
+        loadLiveStep(stepId, { autoPlay: false, forceReload: true });
+      }
+    };
+
+    if (liveCaptionsBtn) {
+      updateLiveCaptionsUI();
+      liveCaptionsBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleLiveCaptions();
+      });
+    }
+
+    // Keyboard shortcut 'C' to toggle subtitles on Live Whiteboard (when not in edit/modal/input)
+    window.addEventListener('keydown', (e) => {
+      if (!liveCanvas || liveCanvas.style.display === 'none') return;
+      if (modal.style.display === 'block') return;
+      if (document.querySelector('.w3-modal[style*="display: block"]')) return;
+      const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target && e.target.isContentEditable)) return;
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'c') {
+        // Don't hijack if annotation edit toolbar is open
+        const toolbar = document.getElementById('video-annotation-toolbar');
+        if (toolbar && toolbar.style.display !== 'none') return;
+        e.preventDefault();
+        toggleLiveCaptions();
+      }
+    });
+
+    if (liveEditBtn) {
+      liveEditBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!liveStepId) return;
+        mediaAdapter.pause();
+        openFromVideo(liveStepId);
+      });
+    }
+
+    // Right-click context menu on the inline Live Whiteboard player canvas
+    const liveCtxMenu = document.getElementById('wb-live-context-menu');
+    const liveCtxPlay = document.getElementById('wb-live-ctx-play');
+    const liveCtxPlayLabel = document.getElementById('wb-live-ctx-play-label');
+    const liveCtxCaptions = document.getElementById('wb-live-ctx-captions');
+    const liveCtxCaptionsLabel = document.getElementById('wb-live-ctx-captions-label');
+    const liveCtxEdit = document.getElementById('wb-live-ctx-edit');
+    const liveCtxExport = document.getElementById('wb-live-ctx-export');
+    const hideLiveCtxMenu = () => { if (liveCtxMenu) liveCtxMenu.style.display = 'none'; };
+
+    if (liveCanvas && liveCtxMenu) {
+      liveCanvas.addEventListener('contextmenu', (e) => {
+        const toolbar = document.getElementById('video-annotation-toolbar');
+        if (toolbar && toolbar.style.display !== 'none') return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (liveCtxPlayLabel) liveCtxPlayLabel.textContent = livePlaying ? 'Pause' : 'Play';
+        if (liveCtxCaptionsLabel) liveCtxCaptionsLabel.textContent = liveOpts.showCaptions ? 'Hide Subtitles (CC)' : 'Show Subtitles (CC)';
+        liveCtxMenu.style.display = 'block';
+        const mw = liveCtxMenu.offsetWidth || 215;
+        const mh = liveCtxMenu.offsetHeight || 160;
+        const x = Math.min(e.clientX, window.innerWidth - mw - 8);
+        const y = Math.min(e.clientY, window.innerHeight - mh - 8);
+        liveCtxMenu.style.left = `${Math.max(8, x)}px`;
+        liveCtxMenu.style.top = `${Math.max(8, y)}px`;
+      });
+      document.addEventListener('mousedown', (e) => {
+        if (liveCtxMenu.style.display === 'block' && !liveCtxMenu.contains(e.target)) {
+          hideLiveCtxMenu();
+        }
+      }, true);
+      if (liveCtxPlay) {
+        liveCtxPlay.addEventListener('click', (e) => {
+          e.stopPropagation();
+          hideLiveCtxMenu();
+          if (livePlaying) mediaAdapter.pause();
+          else mediaAdapter.play();
+        });
+      }
+      if (liveCtxCaptions) {
+        liveCtxCaptions.addEventListener('click', (e) => {
+          e.stopPropagation();
+          hideLiveCtxMenu();
+          toggleLiveCaptions();
+        });
+      }
+      if (liveCtxEdit) {
+        liveCtxEdit.addEventListener('click', (e) => {
+          e.stopPropagation();
+          hideLiveCtxMenu();
+          if (!liveStepId) return;
+          mediaAdapter.pause();
+          openFromVideo(liveStepId);
+        });
+      }
+      if (liveCtxExport) {
+        liveCtxExport.addEventListener('click', (e) => {
+          e.stopPropagation();
+          hideLiveCtxMenu();
+          if (typeof window.openExportWhiteboardModal === 'function') {
+            window.openExportWhiteboardModal();
+          }
+        });
+      }
+    }
+
+    // Re-scale backing resolution crisply on resize and fullscreen transitions
+    const onStageResize = () => {
+      if (!liveCanvas || liveCanvas.style.display === 'none') return;
+      if (syncLiveCanvasResolution() && liveSegments.length > 0) {
+        renderLiveAtTime(liveCurrentTime, livePlaying ? livePenState : null);
+      }
+      if (window.VideoAnnotations && typeof window.VideoAnnotations.refreshLayout === 'function') {
+        window.VideoAnnotations.refreshLayout();
+      }
+    };
+    if (liveStage && typeof ResizeObserver !== 'undefined') {
+      const liveRo = new ResizeObserver(onStageResize);
+      liveRo.observe(liveStage);
+    }
+    document.addEventListener('fullscreenchange', () => {
+      setTimeout(onStageResize, 60);
+    });
+
+    const exportLiveVideo = async ({
+      mode = 'download',
+      filename = null,
+      includeAnnotations = true,
+      onProgress = null,
+      signal = null
+    } = {}) => {
+      if (liveSegments.length === 0) {
+        throw new Error('Whiteboard scenes are not loaded yet.');
+      }
+      mediaAdapter.pause();
+
+      const offCanvas = document.createElement('canvas');
+      offCanvas.width = 1280;
+      offCanvas.height = 720;
+      const offCtx = offCanvas.getContext('2d');
+
+      const AudioCtxClass = window.AudioContext || window.webkitAudioContext;
+      const recAudioCtx = new AudioCtxClass();
+      if (recAudioCtx.state === 'suspended') {
+        try { await recAudioCtx.resume(); } catch (_) {}
+      }
+
+      const mediaDest = recAudioCtx.createMediaStreamDestination();
+      const keepAliveOsc = recAudioCtx.createOscillator();
+      const keepAliveGain = recAudioCtx.createGain();
+      keepAliveGain.gain.value = 0.00001;
+      keepAliveOsc.connect(keepAliveGain);
+      keepAliveGain.connect(mediaDest);
+      keepAliveOsc.start();
+
+      const canvasStream = offCanvas.captureStream(30);
+      const combined = new MediaStream([...canvasStream.getVideoTracks(), ...mediaDest.stream.getAudioTracks()]);
+      const mimeCandidates = [
+        'video/webm;codecs=vp9,opus',
+        'video/webm;codecs=vp8,opus',
+        'video/webm'
+      ];
+      const mimeType = mimeCandidates.find(m => MediaRecorder.isTypeSupported(m)) || '';
+      const recorder = new MediaRecorder(combined, mimeType ? { mimeType, videoBitsPerSecond: 3500000 } : { videoBitsPerSecond: 3500000 });
+      const chunks = [];
+      let aborted = false;
+      let activeNode = null;
+      let rafId = null;
+
+      const cleanup = () => {
+        if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+        if (activeNode) { try { activeNode.stop(); } catch (_) {} activeNode = null; }
+        try { keepAliveOsc.stop(); } catch (_) {}
+        try { recAudioCtx.close(); } catch (_) {}
+      };
+
+      const recorderDone = new Promise((resolve) => {
+        recorder.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+        };
+        recorder.onstop = () => resolve(new Blob(chunks, { type: mimeType || 'video/webm' }));
+      });
+
+      const onAbort = () => {
+        aborted = true;
+        if (recorder.state === 'recording') {
+          try { recorder.stop(); } catch (_) {}
+        }
+        cleanup();
+      };
+      if (signal) {
+        if (signal.aborted) {
+          cleanup();
+          throw new Error('Export cancelled');
+        }
+        signal.addEventListener('abort', onAbort, { once: true });
+      }
+
+      const drawAnns = (includeAnnotations && window.VideoAnnotations && typeof window.VideoAnnotations.drawAnnotationsOnCanvas === 'function')
+        ? window.VideoAnnotations.drawAnnotationsOnCanvas
+        : null;
+
+      recorder.start(250);
+      const totalDur = liveTotalDuration;
+      let startedSegIdx = -1;
+      let penState = { ready: false, x: 0, y: 0, lift: 0 };
+
+      try {
+        await new Promise((resolve, reject) => {
+          const t0 = performance.now();
+          const tick = (now) => {
+            if (aborted) {
+              reject(new Error('Export cancelled'));
+              return;
+            }
+            const t = Math.min(totalDur, (now - t0) / 1000);
+            const seg = findSegmentAtTime(t);
+            if (seg) {
+              if (seg.idx !== startedSegIdx) {
+                startedSegIdx = seg.idx;
+                penState = { ready: false, x: 0, y: 0, lift: 0 };
+                if (activeNode) { try { activeNode.stop(); } catch (_) {} activeNode = null; }
+                if (seg.audioBuf) {
+                  try {
+                    const srcNode = recAudioCtx.createBufferSource();
+                    srcNode.buffer = seg.audioBuf;
+                    srcNode.connect(mediaDest);
+                    activeNode = srcNode;
+                    srcNode.start();
+                  } catch (_) {}
+                }
+              }
+              const localSec = Math.max(0, t - seg.startTime);
+              const drawFrac = Math.min(1, localSec / Math.max(0.25, seg.drawDurSec));
+              renderSceneFrame(offCtx, 1280, 720, seg.scene, seg.idx, liveSegments.length, drawFrac, liveOpts, penState);
+              if (drawAnns) {
+                try { drawAnns(offCtx, 1280, 720, t); } catch (_) {}
+              }
+            }
+            if (typeof onProgress === 'function') {
+              const pct = Math.min(99, Math.round((t / Math.max(0.1, totalDur)) * 100));
+              onProgress(pct, t, totalDur);
+            }
+            if (t >= totalDur) {
+              resolve();
+            } else {
+              rafId = requestAnimationFrame(tick);
+            }
+          };
+          rafId = requestAnimationFrame(tick);
+        });
+
+        if (recorder.state === 'recording') recorder.stop();
+        const webmBlob = await recorderDone;
+        cleanup();
+        if (signal) signal.removeEventListener('abort', onAbort);
+        if (aborted) throw new Error('Export cancelled');
+        if (typeof onProgress === 'function') onProgress(100, totalDur, totalDur);
+
+        const cleanBase = (filename || liveStepTitle || liveStepId || 'whiteboard')
+          .replace(/\.webm$/i, '')
+          .replace(/[^a-zA-Z0-9_.-]+/g, '_')
+          .replace(/^_+|_+$/g, '') || 'whiteboard';
+
+        if (mode === 'notebook') {
+          const fd = new FormData();
+          fd.append('video', webmBlob, `${cleanBase}.webm`);
+          fd.append('title', (filename ? filename.replace(/\.webm$/i, '') : liveStepTitle) || 'Whiteboard Animation');
+          fd.append('duration', totalDur.toFixed(2));
+          fd.append('walkthrough', getActiveWalkthroughSlug());
+          const afterId = liveStepId || getActiveRecordingId();
+          if (afterId) fd.append('after_id', afterId);
+          if (liveSourceText) fd.append('whiteboard_source', liveSourceText);
+          fd.append('whiteboard_config', JSON.stringify(liveOpts));
+
+          const upResp = await fetch('/recordings/upload-video', { method: 'POST', body: fd });
+          const upData = await upResp.json().catch(() => ({}));
+          if (!upResp.ok || !upData.ok) {
+            throw new Error(upData.error || `Upload failed (HTTP ${upResp.status})`);
+          }
+          window.location.href = `/demo?walkthrough=${encodeURIComponent(upData.walkthrough || getActiveWalkthroughSlug())}&recording=${encodeURIComponent(upData.id)}`;
+          return upData;
+        }
+
+        const url = URL.createObjectURL(webmBlob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${cleanBase}.webm`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+        return { ok: true, filename: `${cleanBase}.webm` };
+      } catch (err) {
+        cleanup();
+        if (signal) signal.removeEventListener('abort', onAbort);
+        throw err;
+      }
+    };
+
+    window.WhiteboardLivePlayer = {
+      mediaAdapter,
+      loadStep: loadLiveStep,
+      reloadIfActive: reloadIfActive,
+      exportVideo: exportLiveVideo,
+      stop: stopLivePlayback
     };
   });
 })();

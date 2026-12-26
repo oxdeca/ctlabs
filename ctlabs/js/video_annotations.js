@@ -34,6 +34,9 @@
   let containerEl = null;
   let stageEl = null;
   let videoEl = null;
+  let nativeVideoEl = null;
+  let bindMediaEventsFn = null;
+  let syncVolumeUIFn = null;
   let overlayEl = null;
   let svgEl = null;
   let domEl = null;
@@ -83,10 +86,12 @@
   let tlZoomOutBtnEl = null;
   let tlZoomInBtnEl = null;
   let tlZoomLabelEl = null;
+  let tlZoomGroupEl = null;
   let tlFollowBtnEl = null;
   let tlSpeedDownBtnEl = null;
   let tlSpeedUpBtnEl = null;
   let tlSpeedLabelEl = null;
+  let tlSpeedGroupEl = null;
   let tlSpeedTextEl = null;
   let tlSpeedIconEl = null;
   let tlVolBtnEl = null;
@@ -1468,6 +1473,10 @@
       tlZoomLabelEl.textContent = `${Math.round(timelineZoom * 100)}%`;
       tlZoomLabelEl.style.color = timelineZoom > 1 ? '#38bdf8' : '#cbd5e1';
     }
+    if (tlZoomGroupEl) {
+      tlZoomGroupEl.style.borderColor = timelineZoom > 1 ? 'rgba(56, 189, 248, 0.5)' : '#334155';
+      tlZoomGroupEl.style.background = timelineZoom > 1 ? 'rgba(56, 189, 248, 0.12)' : '#1e293b';
+    }
 
     lastRulerDuration = -1;
     lastTimelineKey = '';
@@ -1501,8 +1510,14 @@
 
     if (tlCurTimeEl) tlCurTimeEl.textContent = formatTimeMs(clampedCur);
     if (tlDurTimeEl) tlDurTimeEl.textContent = formatTimeMs(dur);
+    const playing = !!(videoEl && !videoEl.paused);
     if (tlPlayIconEl) {
-      tlPlayIconEl.className = (videoEl && !videoEl.paused) ? 'fas fa-pause' : 'fas fa-play';
+      tlPlayIconEl.className = playing ? 'fas fa-pause' : 'fas fa-play';
+    }
+    if (tlPlayBtnEl) {
+      tlPlayBtnEl.style.color = playing ? '#34d399' : '#38bdf8';
+      tlPlayBtnEl.style.borderColor = playing ? 'rgba(16, 185, 129, 0.55)' : '#334155';
+      tlPlayBtnEl.style.background = playing ? 'rgba(16, 185, 129, 0.16)' : '#1e293b';
     }
     if (tlAudioPlayheadEl) {
       tlAudioPlayheadEl.style.left = `${pct}%`;
@@ -1591,6 +1606,15 @@
     if (!videoEl) return;
     const dur = getVideoDuration();
     const clampedTime = Math.max(0, Math.min(dur, targetTime));
+
+    // Virtual media adapters (e.g. Live Whiteboard) support instant zero-lag seeking
+    if (nativeVideoEl && videoEl !== nativeVideoEl) {
+      pendingSeekTarget = null;
+      videoEl.currentTime = clampedTime;
+      updatePlayheadUI(clampedTime, dur);
+      render();
+      return;
+    }
 
     pendingSeekTarget = clampedTime;
     updatePlayheadUI(clampedTime, dur);
@@ -1742,6 +1766,9 @@
     }
     if (tlCollapseBtnEl) {
       tlCollapseBtnEl.title = collapsed ? 'Expand timeline lanes' : 'Collapse timeline lanes';
+      tlCollapseBtnEl.style.color = collapsed ? '#fbbf24' : '#94a3b8';
+      tlCollapseBtnEl.style.borderColor = collapsed ? 'rgba(245, 158, 11, 0.5)' : '#334155';
+      tlCollapseBtnEl.style.background = collapsed ? 'rgba(245, 158, 11, 0.14)' : '#1e293b';
     }
   }
 
@@ -1772,12 +1799,23 @@
     render();
   }
 
+  function setAudioPeaks(id, peaks) {
+    if (!id) return;
+    audioWaveformCache.set(id, peaks || null);
+    if (currentRecordingId === id) {
+      lastWaveformKey = '';
+      renderAudioWaveform(videoEl ? videoEl.currentTime : 0, getVideoDuration());
+      updateOverlayBounds();
+    }
+  }
+
   function loadAudioWaveform(id, srcUrl) {
-    if (!id || !srcUrl) return;
+    if (!id) return;
     if (audioWaveformCache.has(id)) {
       renderAudioWaveform(videoEl ? videoEl.currentTime : 0, getVideoDuration());
       return;
     }
+    if (!srcUrl || (nativeVideoEl && videoEl !== nativeVideoEl)) return;
     if (audioWaveformLoadingId === id) return;
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
     if (!AudioContextClass) return;
@@ -2979,7 +3017,8 @@
   function init() {
     containerEl = document.getElementById('video-container');
     stageEl = document.getElementById('video-stage');
-    videoEl = document.getElementById('video-player');
+    nativeVideoEl = document.getElementById('video-player');
+    videoEl = nativeVideoEl;
     overlayEl = document.getElementById('video-annotations-overlay');
     svgEl = document.getElementById('video-annotations-svg');
     domEl = document.getElementById('video-annotations-dom');
@@ -3061,6 +3100,7 @@
     tlZoomOutBtnEl = document.getElementById('video-tl-zoom-out-btn');
     tlZoomInBtnEl = document.getElementById('video-tl-zoom-in-btn');
     tlZoomLabelEl = document.getElementById('video-tl-zoom-label');
+    tlZoomGroupEl = document.getElementById('video-tl-zoom-group');
     tlFollowBtnEl = document.getElementById('video-tl-follow-btn');
     tlVolBtnEl = document.getElementById('video-tl-vol-btn');
 
@@ -3140,6 +3180,7 @@
     tlSpeedDownBtnEl = document.getElementById('video-tl-speed-down-btn');
     tlSpeedUpBtnEl = document.getElementById('video-tl-speed-up-btn');
     tlSpeedLabelEl = document.getElementById('video-tl-speed-label');
+    tlSpeedGroupEl = document.getElementById('video-tl-speed-group');
     tlSpeedTextEl = document.getElementById('video-tl-speed-text');
     tlSpeedIconEl = document.getElementById('video-tl-speed-icon');
 
@@ -3150,11 +3191,18 @@
       if (tlSpeedTextEl) {
         tlSpeedTextEl.textContent = `${spd}x`;
       }
+      const isSlow = spd < 0.999;
+      const isFast = spd > 1.001;
+      const accent = isSlow ? '#fbbf24' : (isFast ? '#c084fc' : '#cbd5e1');
       if (tlSpeedLabelEl) {
-        tlSpeedLabelEl.style.color = spd !== 1 ? '#38bdf8' : '#cbd5e1';
+        tlSpeedLabelEl.style.color = accent;
       }
       if (tlSpeedIconEl) {
-        tlSpeedIconEl.style.color = spd !== 1 ? '#38bdf8' : '#94a3b8';
+        tlSpeedIconEl.style.color = (isSlow || isFast) ? accent : '#94a3b8';
+      }
+      if (tlSpeedGroupEl) {
+        tlSpeedGroupEl.style.borderColor = isSlow ? 'rgba(245, 158, 11, 0.5)' : (isFast ? 'rgba(192, 132, 252, 0.5)' : '#334155');
+        tlSpeedGroupEl.style.background = isSlow ? 'rgba(245, 158, 11, 0.14)' : (isFast ? 'rgba(192, 132, 252, 0.14)' : '#1e293b');
       }
     };
 
@@ -3181,16 +3229,29 @@
 
     const updateVolumeUI = () => {
       if (!videoEl || !tlVolIconEl) return;
-      if (videoEl.muted || videoEl.volume === 0) {
+      const muted = !!(videoEl.muted || videoEl.volume === 0);
+      if (muted) {
         tlVolIconEl.className = 'fas fa-volume-mute';
-        if (tlVolBtnEl) tlVolBtnEl.style.color = '#ef4444';
+        if (tlVolBtnEl) {
+          tlVolBtnEl.style.color = '#f87171';
+          tlVolBtnEl.style.borderColor = 'rgba(239, 68, 68, 0.65)';
+          tlVolBtnEl.style.background = 'rgba(239, 68, 68, 0.18)';
+          tlVolBtnEl.title = 'Audio Muted — Click to Unmute (M)';
+        }
       } else {
         tlVolIconEl.className = 'fas fa-volume-up';
-        if (tlVolBtnEl) tlVolBtnEl.style.color = '#94a3b8';
+        if (tlVolBtnEl) {
+          tlVolBtnEl.style.color = '#34d399';
+          tlVolBtnEl.style.borderColor = 'rgba(16, 185, 129, 0.35)';
+          tlVolBtnEl.style.background = 'rgba(16, 185, 129, 0.1)';
+          tlVolBtnEl.title = 'Audio On — Click to Mute (M)';
+        }
       }
     };
+    syncVolumeUIFn = updateVolumeUI;
 
     if (tlVolBtnEl) {
+      updateVolumeUI();
       tlVolBtnEl.addEventListener('click', (e) => {
         e.stopPropagation();
         if (!videoEl) return;
@@ -3226,12 +3287,23 @@
 
     const updateFullscreenUI = () => {
       if (!tlFsIconEl) return;
-      if (document.fullscreenElement) {
+      const inFs = !!document.fullscreenElement;
+      if (inFs) {
         tlFsIconEl.className = 'fas fa-compress';
-        if (tlFsBtnEl) tlFsBtnEl.title = 'Exit Fullscreen (F)';
+        if (tlFsBtnEl) {
+          tlFsBtnEl.title = 'Exit Fullscreen (F)';
+          tlFsBtnEl.style.color = '#38bdf8';
+          tlFsBtnEl.style.borderColor = 'rgba(56, 189, 248, 0.55)';
+          tlFsBtnEl.style.background = 'rgba(56, 189, 248, 0.16)';
+        }
       } else {
         tlFsIconEl.className = 'fas fa-expand';
-        if (tlFsBtnEl) tlFsBtnEl.title = 'Toggle Fullscreen (F)';
+        if (tlFsBtnEl) {
+          tlFsBtnEl.title = 'Toggle Fullscreen (F)';
+          tlFsBtnEl.style.color = '#94a3b8';
+          tlFsBtnEl.style.borderColor = '#334155';
+          tlFsBtnEl.style.background = '#1e293b';
+        }
       }
     };
     document.addEventListener('fullscreenchange', updateFullscreenUI);
@@ -3733,46 +3805,65 @@
       }
     }
 
-    // Video Player events
-    videoEl.addEventListener('timeupdate', () => {
-      updatePlayheadUI(videoEl.currentTime, getVideoDuration());
-      render();
-    });
-    videoEl.addEventListener('seeked', () => {
-      if (seekStallTimer) {
-        clearTimeout(seekStallTimer);
-        seekStallTimer = null;
-      }
-      if (pendingSeekTarget !== null) {
-        flushPendingSeek(false);
-        return;
-      }
-      updatePlayheadUI(videoEl.currentTime, getVideoDuration());
-      render();
-    });
-    videoEl.addEventListener('loadedmetadata', () => {
-      if (playbackSpeed !== 1) videoEl.playbackRate = playbackSpeed;
-      if (currentRecordingId && (videoEl.currentSrc || videoEl.src)) {
-        loadAudioWaveform(currentRecordingId, videoEl.currentSrc || videoEl.src);
-      }
-      updateOverlayBounds();
-      render();
-    });
-    videoEl.addEventListener('play', () => {
-      updatePlayheadUI(videoEl.currentTime, getVideoDuration());
-      startPlayheadRaf();
-      render();
-    });
-    videoEl.addEventListener('pause', () => {
-      stopPlayheadRaf();
-      updatePlayheadUI(videoEl.currentTime, getVideoDuration());
-      render();
-    });
-    videoEl.addEventListener('ended', () => {
-      stopPlayheadRaf();
-      updatePlayheadUI(videoEl.currentTime, getVideoDuration());
-      render();
-    });
+    // Video / Virtual Media Player events
+    bindMediaEventsFn = (el) => {
+      if (!el || el._vaListenersBound) return;
+      el._vaListenersBound = true;
+      el.addEventListener('timeupdate', () => {
+        if (el !== videoEl) return;
+        updatePlayheadUI(videoEl.currentTime, getVideoDuration());
+        render();
+      });
+      el.addEventListener('seeked', () => {
+        if (el !== videoEl) return;
+        if (seekStallTimer) {
+          clearTimeout(seekStallTimer);
+          seekStallTimer = null;
+        }
+        if (pendingSeekTarget !== null) {
+          flushPendingSeek(false);
+          return;
+        }
+        updatePlayheadUI(videoEl.currentTime, getVideoDuration());
+        render();
+      });
+      el.addEventListener('volumechange', () => {
+        if (el !== videoEl) return;
+        updateVolumeUI();
+      });
+      el.addEventListener('loadedmetadata', () => {
+        if (el !== videoEl) return;
+        if (playbackSpeed !== 1) videoEl.playbackRate = playbackSpeed;
+        updateVolumeUI();
+        if (currentRecordingId && (videoEl.currentSrc || videoEl.src)) {
+          loadAudioWaveform(currentRecordingId, videoEl.currentSrc || videoEl.src);
+        }
+        lastRulerDuration = -1;
+        lastTimelineKey = '';
+        updatePlayheadUI(videoEl.currentTime, getVideoDuration());
+        updateOverlayBounds();
+        render(true);
+      });
+      el.addEventListener('play', () => {
+        if (el !== videoEl) return;
+        updatePlayheadUI(videoEl.currentTime, getVideoDuration());
+        startPlayheadRaf();
+        render();
+      });
+      el.addEventListener('pause', () => {
+        if (el !== videoEl) return;
+        stopPlayheadRaf();
+        updatePlayheadUI(videoEl.currentTime, getVideoDuration());
+        render();
+      });
+      el.addEventListener('ended', () => {
+        if (el !== videoEl) return;
+        stopPlayheadRaf();
+        updatePlayheadUI(videoEl.currentTime, getVideoDuration());
+        render();
+      });
+    };
+    bindMediaEventsFn(videoEl);
 
     // Resize handling
     if (window.ResizeObserver) {
@@ -4296,11 +4387,39 @@
     });
   }
 
+  function setMediaElement(customEl) {
+    stopPlayheadRaf();
+    videoEl = customEl || nativeVideoEl;
+    if (videoEl && bindMediaEventsFn) {
+      bindMediaEventsFn(videoEl);
+    }
+    if (videoEl) {
+      try { videoEl.playbackRate = playbackSpeed; } catch (_) {}
+    }
+    lastOverlayRectKey = '';
+    lastRulerDuration = -1;
+    lastTimelineKey = '';
+    lastWaveformKey = '';
+    if (syncVolumeUIFn) syncVolumeUIFn();
+    if (videoEl) {
+      updatePlayheadUI(videoEl.currentTime || 0, getVideoDuration());
+    }
+    updateOverlayBounds();
+    render(true);
+  }
+
   // Public API
   window.VideoAnnotations = {
     init,
     loadForRecording,
     clear,
+    setMediaElement,
+    setAudioPeaks,
+    refreshLayout: () => {
+      lastOverlayRectKey = '';
+      updateOverlayBounds();
+      render(true);
+    },
     toggleEditMode,
     toggleTimeline,
     isTimelineVisible,
@@ -4309,6 +4428,7 @@
     deleteAnnotation,
     selectAnnotation,
     getAnnotations: () => annotations.slice(),
+    drawAnnotationsOnCanvas,
     exportAnnotatedVideo,
     exportAnimatedGif,
     save: saveAnnotations,
