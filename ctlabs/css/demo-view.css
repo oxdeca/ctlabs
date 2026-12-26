@@ -573,3 +573,15 @@
 .video-tl-btn:hover {
   filter: brightness(1.22);
 }
+
+/* Whiteboard Snippets & Icons Dropdown Hover/Focus */
+#wb-snippets-list .wb-snippet-item:hover,
+#wb-snippets-list .wb-snippet-item:focus {
+  background: #1e293b !important;
+  color: #f8fafc !important;
+  outline: none;
+}
+#wb-icons-grid .wb-icon-cell:hover {
+  border-color: #38bdf8 !important;
+  transform: translateY(-1px);
+}

@@ -5,12 +5,31 @@
   'use strict';
 
   const WB_TEMPLATES = {
+    blank_scenes: {
+      title: 'Whiteboard Explainer',
+      desc: 'Minimal 2-scene starter canvas. Great for building a custom multi-scene walkthrough from scratch.',
+      source: `# @scene 1 | Introduce the first component on the whiteboard.
+direction: right
+
+start: Starting Node
+
+scenes: {
+  # @scene 2 | Explain what gets added in scene 2.
+  2: {
+    next: Next Component
+    start -> next: Connects
+  }
+}
+`
+    },
+
     arch_explainer: {
-      title: 'System Architecture Explainer',
+      title: 'System Design Architecture',
+      desc: 'Layered web architecture revealed step-by-step: Clients, API Gateway, Backend API, Redis Cache, and PostgreSQL.',
       source: `# @scene 1 | Let's walk through how incoming user traffic flows through a modern web architecture.
 direction: right
 
-user: User {
+user: Clients {
   shape: person
 }
 
@@ -25,13 +44,16 @@ scenes: {
 
   # @scene 3 | Validated requests are routed to our stateless backend services for business logic.
   3: {
-    api: Backend API {
-      icon: net:server
+    app: Application Tier {
+      style.stroke-dash: 4
+      api1: Backend API 1 { icon: net:server }
+      api2: Backend API 2 { icon: net:server }
     }
-    gw -> api: gRPC
+    gw -> app.api1: gRPC
+    gw -> app.api2: gRPC
   }
 
-  # @scene 4 | Finally, the API reads hot data from Redis and persists transactions into PostgreSQL.
+  # @scene 4 | Finally, services read hot data from Redis and persist transactions into PostgreSQL.
   4: {
     cache: Redis Cache {
       shape: cylinder
@@ -40,14 +62,675 @@ scenes: {
       shape: cylinder
       icon: net:database
     }
-    api -> cache: Fast Lookup
-    api -> db: SQL Write
+    app.api1 -> cache: Lookup
+    app.api2 -> cache: Lookup
+    app.api1 -> db: Write
+    app.api2 -> db: Read
   }
 }
 `
     },
+
+    mixed_layouts: {
+      title: 'Mixed Layouts — Write & Replication',
+      desc: 'Combines grid map, hierarchical routing, cycle replica ring, and sequence flow inside one animated D2 whiteboard.',
+      sketch: false,
+      source: `# @scene 1 | Let's combine three complementary views on one board using a grid layout.
+layout: grid {
+  map: |
+    routes  ring
+    write   write
+  |
+}
+
+routes: Write Routing {
+  layout: hierarchical
+  API -> A
+  API -> B
+  API -> C
+}
+
+scenes: {
+  # @scene 2 | In the top-right panel, a cycle layout shows how storage replicas form a ring.
+  2: {
+    ring: Replica Ring {
+      layout: cycle
+      A -> B -> C -> A
+    }
+  }
+
+  # @scene 3 | Along the bottom, a sequence diagram tracks a single client write to replica B.
+  3: {
+    write: Single Write Flow {
+      layout: sequence
+      API -> B: Store(key, val)
+      B -> C: Replicate
+    }
+  }
+
+  # @scene 4 | Once replica C acknowledges durability, replica B completes the write back to the API.
+  4: {
+    write: {
+      C -> B: Ack
+      B -> API: 200 OK
+    }
+  }
+}
+`
+    },
+
+    api_sequence: {
+      title: 'API Request & Auth Sequence',
+      desc: 'Step-by-step sequence diagram tracing client login, gateway validation, auth service lookup, and JWT response.',
+      sketch: false,
+      source: `# @scene 1 | Let's trace an authenticated API login request across four participants.
+layout: sequence
+
+client: Client { shape: person }
+gw: API Gateway { icon: net:gateway }
+auth: Auth Service { shape: hexagon }
+db: User DB { shape: cylinder; icon: net:database }
+
+scenes: {
+  # @scene 2 | The client submits credentials over HTTPS to the API Gateway, which forwards them to the Auth Service.
+  2: {
+    client -> gw: POST /api/login
+    gw -> auth: Verify credentials
+  }
+
+  # @scene 3 | The Auth Service queries the User Database to validate the password hash and active roles.
+  3: {
+    auth -> db: SELECT user_hash, roles
+    db -> auth: User record
+  }
+
+  # @scene 4 | Finally, the Auth Service signs a short-lived JWT and returns 200 OK to the client.
+  4: {
+    auth -> gw: Signed JWT
+    gw -> client: 200 OK (token)
+  }
+}
+`
+    },
+
+    enterprise_tiers: {
+      title: 'Enterprise Multi-Tier Architecture',
+      desc: 'Classic enterprise topology built across 4 scenes: WAN & Firewall, DMZ Load Balancers, App Tier, and HA Databases.',
+      source: `# @scene 1 | External users reach our enterprise perimeter through the WAN and edge firewall.
+direction: down
+
+wan: Internet / WAN {
+  icon: net:cloud
+}
+fw: Edge Firewall {
+  icon: net:firewall
+}
+wan -> fw: TLS 1.3
+
+scenes: {
+  # @scene 2 | Inspected traffic enters the DMZ where redundant load balancers terminate HTTPS.
+  2: {
+    dmz: DMZ Zone {
+      style.stroke-dash: 4
+      lb1: Edge LB 1 { icon: net:loadbalancer }
+      lb2: Edge LB 2 { icon: net:loadbalancer }
+    }
+    fw -> dmz.lb1
+    fw -> dmz.lb2
+  }
+
+  # @scene 3 | Load balancers distribute sessions across stateless servers inside the private Application Tier.
+  3: {
+    app: Application Tier {
+      style.stroke-dash: 4
+      srv1: App Server 1 { icon: net:server }
+      srv2: App Server 2 { icon: net:server }
+    }
+    dmz.lb1 -> app.srv1
+    dmz.lb2 -> app.srv2
+  }
+
+  # @scene 4 | Application servers write to the primary database, which replicates synchronously to a standby node.
+  4: {
+    data: Data Tier {
+      style.stroke-dash: 4
+      primary: Primary DB { shape: cylinder; icon: net:database }
+      standby: Standby DB { shape: cylinder; icon: net:database }
+      primary -> standby: Sync Replication { style.stroke-dash: 4 }
+    }
+    app.srv1 -> data.primary: SQL
+    app.srv2 -> data.primary: SQL
+  }
+}
+`
+    },
+
+    cloud_vpc: {
+      title: 'Cloud VPC & Subnets',
+      desc: 'Multi-tier Cloud VPC with Internet Gateway, Public Subnet (ALB & Bastion), Private App Subnet, and Multi-AZ Database.',
+      source: `# @scene 1 | Our cloud workload lives inside an isolated VPC connected to the internet via an Internet Gateway.
+direction: down
+
+igw: Internet Gateway {
+  icon: net:gateway
+}
+vpc: Production VPC (10.0.0.0/16) {
+  style.stroke-dash: 4
+}
+
+scenes: {
+  # @scene 2 | Public subnets host the Application Load Balancer and a hardened Bastion jump host.
+  2: {
+    vpc: {
+      pub: Public Subnet (10.0.1.0/24) {
+        alb: Application LB { icon: net:loadbalancer }
+        bastion: Bastion Host { icon: net:host }
+      }
+    }
+    igw -> vpc.pub.alb: HTTPS :443
+  }
+
+  # @scene 3 | Application servers run in private subnets with no direct public IP addresses.
+  3: {
+    vpc: {
+      priv: Private App Subnet (10.0.10.0/24) {
+        app1: Compute Node A { icon: net:server }
+        app2: Compute Node B { icon: net:server }
+      }
+      pub.alb -> priv.app1
+      pub.alb -> priv.app2
+      pub.bastion -> priv.app1: SSH { style.stroke-dash: 4 }
+    }
+  }
+
+  # @scene 4 | Isolated database subnets protect the Multi-AZ primary and replica storage nodes.
+  4: {
+    vpc: {
+      db_sub: Data Subnet (10.0.20.0/24) {
+        db_pri: Aurora Primary { shape: cylinder; icon: net:database }
+        db_rep: Aurora Replica { shape: cylinder; icon: net:database }
+        db_pri -> db_rep: Replicate { style.stroke-dash: 4 }
+      }
+      priv.app1 -> db_sub.db_pri
+      priv.app2 -> db_sub.db_rep
+    }
+  }
+}
+`
+    },
+
+    k8s_traffic: {
+      title: 'Kubernetes Ingress & Cluster Flow',
+      desc: 'Kubernetes traffic path from external clients through Gateway API, ClusterIP Service, Pods, and Observability.',
+      source: `# @scene 1 | External clients connect to the cluster using HTTPS over a standard domain name.
+direction: right
+
+client: Browser Client {
+  shape: person
+}
+
+scenes: {
+  # @scene 2 | The Gateway API controller receives traffic and matches HTTP routes.
+  2: {
+    gw: Traefik Gateway {
+      icon: net:loadbalancer
+    }
+    client -> gw: HTTPS :443
+  }
+
+  # @scene 3 | Matched routes forward requests to a Kubernetes Service backed by healthy application pods.
+  3: {
+    cluster: prod Namespace {
+      style.stroke-dash: 4
+      svc: ClusterIP Service
+      p1: App Pod 1 { icon: net:k8s_pod }
+      p2: App Pod 2 { icon: net:k8s_pod }
+      svc -> p1
+      svc -> p2
+    }
+    gw -> cluster.svc: HTTPRoute
+  }
+
+  # @scene 4 | Pods store state in a backing database and ship metrics to Prometheus for autoscaling.
+  4: {
+    db: Managed DB { shape: cylinder; icon: net:database }
+    prom: Prometheus { icon: net:server }
+    cluster.p1 -> db: Queries
+    cluster.p2 -> db: Queries
+    cluster.p1 -> prom: /metrics { style.stroke-dash: 4 }
+  }
+}
+`
+    },
+
+    cicd_pipeline: {
+      title: 'Automated CI/CD Delivery Pipeline',
+      desc: 'End-to-end delivery flow: Git Push, Build & Unit Tests, Security Scan & Registry, and Staging-to-Prod promotion.',
+      source: `# @scene 1 | Every deployment begins when a developer pushes a commit or opens a pull request in Git.
+direction: right
+
+dev: Developer { shape: person }
+git: Git Repository { shape: document }
+dev -> git: git push
+
+scenes: {
+  # @scene 2 | The CI runner checks out the commit, builds the container image, and executes unit tests.
+  2: {
+    ci: CI Stage {
+      style.stroke-dash: 4
+      build: Build Image { shape: step }
+      test: Unit Tests { shape: step }
+      build -> test
+    }
+    git -> ci.build: Webhook
+  }
+
+  # @scene 3 | Passing artifacts undergo vulnerability scanning before being signed and pushed to the registry.
+  3: {
+    scan: Security Scan { shape: diamond }
+    reg: Container Registry { shape: cylinder; icon: net:database }
+    ci.test -> scan
+    scan -> reg: Signed Image
+  }
+
+  # @scene 4 | GitOps reconciles the new digest to Staging first, then promotes cleanly into Production.
+  4: {
+    cd: Deployment {
+      style.stroke-dash: 4
+      stage: Staging { icon: net:k8s_pod }
+      prod: Production { icon: net:k8s_pod }
+      stage -> prod: Promote
+    }
+    reg -> cd.stage: Sync
+  }
+}
+`
+    },
+
+    network_dmz: {
+      title: 'Multi-Tier Network & DMZ Topology',
+      desc: 'Network engineering topology: ISP WAN, Perimeter Firewall, Core Routers, Distribution Switches, and segmented VLANs.',
+      source: `# @scene 1 | Traffic enters from the ISP uplink through our perimeter router and firewall.
+direction: down
+
+isp: ISP / WAN { icon: net:cloud }
+rtr: Edge Router { icon: net:router }
+fw: Perimeter Firewall { icon: net:firewall }
+isp -> rtr -> fw
+
+scenes: {
+  # @scene 2 | Behind the firewall, core switching splits traffic into an isolated DMZ and internal LAN.
+  2: {
+    sw_core: Core Switch { icon: net:switch }
+    fw -> sw_core: Trunk
+  }
+
+  # @scene 3 | Public-facing proxies and DNS servers live inside the restricted DMZ VLAN.
+  3: {
+    dmz: VLAN 10 — DMZ {
+      style.stroke-dash: 4
+      proxy: Reverse Proxy { icon: net:server }
+      dns: Public DNS { icon: net:server }
+    }
+    sw_core -> dmz.proxy
+    sw_core -> dmz.dns
+  }
+
+  # @scene 4 | Internal workstations and management controllers remain isolated in separate private VLANs.
+  4: {
+    corp: VLAN 20 — Internal {
+      style.stroke-dash: 4
+      sw_acc: Access Switch { icon: net:switch }
+      h1: Workstation 1 { icon: net:host }
+      h2: Workstation 2 { icon: net:host }
+      sw_acc -> h1
+      sw_acc -> h2
+    }
+    mgmt: VLAN 99 — Mgmt {
+      style.stroke-dash: 4
+      ctrl: Ansible / Vault { icon: net:server }
+    }
+    sw_core -> corp.sw_acc
+    sw_core -> mgmt.ctrl { style.stroke-dash: 4 }
+  }
+}
+`
+    },
+
+    microservices_kafka: {
+      title: 'Event-Driven Microservices & Kafka',
+      desc: 'Decoupled microservices architecture using an API Gateway, Orders & Payments services, Kafka event bus, and Notifications.',
+      source: `# @scene 1 | Mobile and web clients submit orders through a unified API Gateway.
+direction: right
+
+client: Web / Mobile { shape: person }
+gw: API Gateway { icon: net:gateway }
+client -> gw: POST /orders
+
+scenes: {
+  # @scene 2 | The Order Service validates the request, persists the order, and emits an OrderCreated event.
+  2: {
+    orders: Order Service { shape: hexagon }
+    order_db: Orders DB { shape: cylinder; icon: net:database }
+    gw -> orders
+    orders -> order_db: Save
+  }
+
+  # @scene 3 | Events flow into Apache Kafka, decoupling producers from downstream consumers.
+  3: {
+    kafka: Kafka Event Bus { shape: queue }
+    orders -> kafka: OrderCreated
+  }
+
+  # @scene 4 | Billing, Inventory, and Notification services consume events independently at their own pace.
+  4: {
+    consumers: Downstream Services {
+      style.stroke-dash: 4
+      billing: Billing Service { shape: hexagon }
+      inv: Inventory Service { shape: hexagon }
+      notify: Notification Service { shape: hexagon }
+    }
+    kafka -> consumers.billing: Consume
+    kafka -> consumers.inv: Consume
+    kafka -> consumers.notify: Consume
+  }
+}
+`
+    },
+
+    raft_consensus: {
+      title: 'Distributed Consensus — Raft Protocol',
+      desc: 'Visualizes Raft leader election, client writes, AppendEntries log replication, and majority quorum commit.',
+      source: `# @scene 1 | In a 3-node Raft cluster, one elected Leader coordinates all state changes for the group.
+direction: right
+
+client: Client { shape: person }
+cluster: Raft Cluster {
+  style.stroke-dash: 4
+  leader: Node 1 (Leader) { icon: net:server }
+  f1: Node 2 (Follower) { icon: net:server }
+  f2: Node 3 (Follower) { icon: net:server }
+}
+
+scenes: {
+  # @scene 2 | The client sends a write command to the Leader, which appends the entry to its local WAL.
+  2: {
+    client -> cluster.leader: Write(x = 42)
+    cluster: {
+      wal: Leader WAL { shape: document }
+      leader -> wal: Append Entry #7
+    }
+  }
+
+  # @scene 3 | The Leader broadcasts AppendEntries RPCs in parallel to replicate entry 7 to both Followers.
+  3: {
+    cluster: {
+      leader -> f1: AppendEntries(#7)
+      leader -> f2: AppendEntries(#7)
+    }
+  }
+
+  # @scene 4 | Once a majority quorum acknowledges persistence, the Leader commits and replies to the client.
+  4: {
+    cluster: {
+      f1 -> leader: Ack { style.stroke-dash: 4 }
+      f2 -> leader: Ack { style.stroke-dash: 4 }
+    }
+    cluster.leader -> client: Committed (OK)
+  }
+}
+`
+    },
+
+    data_pipeline: {
+      title: 'Real-Time Data & Analytics Pipeline',
+      desc: 'Streaming analytics flow from Event Sources into Kafka, Flink Stream Processing, S3 Lakehouse, and ClickHouse BI Dashboards.',
+      source: `# @scene 1 | Telemetry events arrive continuously from applications, IoT sensors, and edge gateways.
+direction: right
+
+sources: Data Sources {
+  style.stroke-dash: 4
+  apps: App Events { icon: net:server }
+  iot: Edge Telemetry { icon: net:host }
+}
+
+scenes: {
+  # @scene 2 | All raw events are ingested into Kafka topics for durable, ordered buffering.
+  2: {
+    kafka: Kafka Ingestion { shape: queue }
+    sources.apps -> kafka
+    sources.iot -> kafka
+  }
+
+  # @scene 3 | Apache Flink consumes the stream in real time to clean, enrich, and aggregate windows.
+  3: {
+    flink: Flink Stream Engine { shape: hexagon }
+    lake: Object Storage Lake { shape: cylinder; icon: net:cloud }
+    kafka -> flink: Stream
+    flink -> lake: Parquet Archive { style.stroke-dash: 4 }
+  }
+
+  # @scene 4 | Aggregated metrics land in ClickHouse, powering sub-second executive and ops dashboards.
+  4: {
+    olap: ClickHouse OLAP { shape: cylinder; icon: net:database }
+    bi: Live Dashboards { shape: document }
+    flink -> olap: Real-Time Rollups
+    olap -> bi: SQL Queries
+  }
+}
+`
+    },
+
+    erd_schema: {
+      title: 'Relational Database Schema (ERD)',
+      desc: 'Incremental entity-relationship schema built with D2 SQL tables: Users, Orders, and Order Items with foreign keys.',
+      sketch: false,
+      source: `# @scene 1 | Let's design our e-commerce relational schema starting with the core users table.
+direction: right
+
+users: {
+  shape: sql_table
+  id: bigint { constraint: primary_key }
+  email: varchar { constraint: unique }
+  full_name: varchar
+  created_at: timestamp
+}
+
+scenes: {
+  # @scene 2 | Next we add the orders table, referencing each customer via a user_id foreign key.
+  2: {
+    orders: {
+      shape: sql_table
+      id: bigint { constraint: primary_key }
+      user_id: bigint { constraint: foreign_key }
+      status: varchar
+      total_cents: int
+    }
+    orders.user_id -> users.id: N:1
+  }
+
+  # @scene 3 | Finally, order_items and products normalize line items for flexible multi-item carts.
+  3: {
+    order_items: {
+      shape: sql_table
+      id: bigint { constraint: primary_key }
+      order_id: bigint { constraint: foreign_key }
+      product_id: bigint { constraint: foreign_key }
+      qty: int
+    }
+    products: {
+      shape: sql_table
+      id: bigint { constraint: primary_key }
+      sku: varchar { constraint: unique }
+      price_cents: int
+    }
+    order_items.order_id -> orders.id: N:1
+    order_items.product_id -> products.id: N:1
+  }
+}
+`
+    },
+
+    c4_containers: {
+      title: 'C4 Container Architecture Overview',
+      desc: 'C4-style system boundary walkthrough: Customer Persona, Web/Mobile Apps, API & Worker Containers, and External Systems.',
+      source: `# @scene 1 | In our C4 Container view, customers interact with our platform via web and mobile clients.
+direction: down
+
+customer: Customer { shape: person }
+
+scenes: {
+  # @scene 2 | Inside the system boundary, a Single-Page App and Mobile App deliver the user experience.
+  2: {
+    sys: Platform System Boundary {
+      style.stroke-dash: 4
+      spa: Web SPA (React)
+      mob: Mobile App (iOS/Android)
+    }
+    customer -> sys.spa: HTTPS
+    customer -> sys.mob: HTTPS
+  }
+
+  # @scene 3 | Both clients call the Core API container, which delegates long-running tasks to background workers.
+  3: {
+    sys: {
+      api: Core API (Ruby / Go) { icon: net:server }
+      worker: Async Worker { shape: hexagon }
+      db: Primary Database { shape: cylinder; icon: net:database }
+      spa -> api: JSON / REST
+      mob -> api: JSON / REST
+      api -> db: Read / Write
+      api -> worker: Enqueue Jobs { style.stroke-dash: 4 }
+      worker -> db: Update State
+    }
+  }
+
+  # @scene 4 | External integrations like Stripe payments and Email providers sit clearly outside the boundary.
+  4: {
+    stripe: Payment Gateway (Stripe) { icon: net:cloud }
+    mail: Email Provider (SES) { icon: net:cloud }
+    sys.api -> stripe: Charge API
+    sys.worker -> mail: Send Receipt
+  }
+}
+`
+    },
+
+    decision_flowchart: {
+      title: 'Decision Flowchart & Routing',
+      desc: 'Clean operational flowchart with Start capsule, Validation diamond, Retry/Error branch, and Success completion.',
+      source: `# @scene 1 | Every incoming request enters the workflow and passes through payload validation first.
+direction: down
+
+start: Receive Request { shape: oval }
+validate: Schema Valid? { shape: diamond }
+start -> validate
+
+scenes: {
+  # @scene 2 | Invalid payloads are rejected immediately with a structured 400 error response.
+  2: {
+    reject: Return 400 Bad Request { shape: oval }
+    validate -> reject: No
+  }
+
+  # @scene 3 | Valid requests check the cache before executing the heavier compute step.
+  3: {
+    cache_chk: Cache Hit? { shape: diamond }
+    compute: Run Processing Step { shape: step }
+    validate -> cache_chk: Yes
+    cache_chk -> compute: Miss
+  }
+
+  # @scene 4 | Both cached and freshly computed results converge to emit metrics and return 200 OK.
+  4: {
+    done: Return 200 OK { shape: oval }
+    cache_chk -> done: Hit
+    compute -> done: Store & Reply
+  }
+}
+`
+    },
+
+    state_machine: {
+      title: 'State Transition Lifecycle (FSM)',
+      desc: 'Finite state machine illustrating job/order lifecycle: Pending, Running, Retrying, Completed, and Failed states.',
+      source: `# @scene 1 | A background job begins in the Pending state awaiting an available worker slot.
+direction: right
+
+pending: Pending { shape: oval }
+
+scenes: {
+  # @scene 2 | Once claimed by a worker, the job transitions into Running.
+  2: {
+    running: Running { shape: step }
+    pending -> running: Worker Claim
+  }
+
+  # @scene 3 | Transient errors move the job to Retrying with exponential backoff before re-entering Running.
+  3: {
+    retrying: Retrying { shape: diamond }
+    running -> retrying: Transient Error
+    retrying -> running: Backoff Elapsed { style.stroke-dash: 4 }
+  }
+
+  # @scene 4 | Finally, the job reaches a terminal state — either Completed on success or Failed after max attempts.
+  4: {
+    completed: Completed { shape: oval }
+    failed: Failed / DLQ { shape: oval }
+    running -> completed: Exit 0
+    retrying -> failed: Max Retries Exceeded
+  }
+}
+`
+    },
+
+    mindmap_tree: {
+      title: 'Mindmap — Topic Breakdown',
+      desc: 'Left-to-right mindmap expanding a central topic across Security, Reliability, and Performance pillars.',
+      source: `# @scene 1 | Let's map out the three core pillars of a production-ready platform.
+direction: right
+
+center: Platform Engineering {
+  shape: oval
+}
+
+scenes: {
+  # @scene 2 | First pillar: Security — built on zero-trust identity, secret rotation, and network policies.
+  2: {
+    sec: Security
+    sec_id: Zero-Trust IAM
+    sec_vault: Vault Secrets
+    center -> sec
+    sec -> sec_id
+    sec -> sec_vault
+  }
+
+  # @scene 3 | Second pillar: Reliability — automated failover, chaos drills, and clear SLO error budgets.
+  3: {
+    rel: Reliability
+    rel_ha: Multi-AZ Failover
+    rel_slo: SLOs & Alerting
+    center -> rel
+    rel -> rel_ha
+    rel -> rel_slo
+  }
+
+  # @scene 4 | Third pillar: Developer Velocity — self-service templates, fast CI, and golden paths.
+  4: {
+    devx: Developer Velocity
+    devx_ci: Fast CI/CD
+    devx_tpl: Golden Templates
+    center -> devx
+    devx -> devx_ci
+    devx -> devx_tpl
+  }
+}
+`
+    },
+
     security_attack: {
       title: 'Autonomous AI Agent Loop',
+      desc: 'Animated walkthrough of an autonomous AI agent loop: Operator Goal, Planner + LLM, Worker Probes, and SIEM Detection.',
       source: `# @scene 1 | Autonomous AI security tools start with a single high-level objective from an operator.
 direction: right
 
@@ -88,52 +771,267 @@ scenes: {
 }
 `
     },
-    k8s_traffic: {
-      title: 'Kubernetes Ingress Flow',
-      source: `# @scene 1 | External clients connect to the cluster using HTTPS over a standard domain name.
+
+    before_after: {
+      title: 'Before vs. After Architecture',
+      desc: 'Showcases the # @clear blank-board transition: presents a coupled legacy monolith, wipes the board, and draws the modernized architecture.',
+      source: `# @scene 1 | Here is our legacy architecture: every team deploys into one tightly coupled monolith sharing a single database.
 direction: right
 
-client: Browser Client {
-  shape: person
-}
+users: Users { shape: person }
+mono: Legacy Monolith { icon: net:server }
+db: Shared Single DB { shape: cylinder; icon: net:database }
+note: Slow releases & lock contention { shape: callout }
+users -> mono: All Traffic
+mono -> db: Tight Coupling
+mono -- note
 
 scenes: {
-  # @scene 2 | The Gateway API controller receives traffic and matches HTTP routes.
+  # @scene 2 | Now let's clear the board and look at the modernized target architecture with an API Gateway and dedicated services.
   2: {
-    gw: Traefik Gateway {
-      icon: net:loadbalancer
-    }
-    client -> gw: HTTPS :443
+    # @clear
+    users: Users { shape: person }
+    gw: API Gateway { icon: net:gateway }
+    svc_a: Orders Service { shape: hexagon }
+    svc_b: Billing Service { shape: hexagon }
+    users -> gw: HTTPS
+    gw -> svc_a
+    gw -> svc_b
   }
 
-  # @scene 3 | Matched routes forward requests to a Kubernetes Service backed by healthy application pods.
+  # @scene 3 | Each service owns its own datastore and communicates asynchronously over a message bus for independent deploys.
   3: {
-    svc: ClusterIP Service
-    p1: App Pod 1 { icon: net:k8s_pod }
-    p2: App Pod 2 { icon: net:k8s_pod }
-    gw -> svc: HTTPRoute
-    svc -> p1
-    svc -> p2
+    db_a: Orders DB { shape: cylinder; icon: net:database }
+    db_b: Billing DB { shape: cylinder; icon: net:database }
+    bus: Event Bus { shape: queue }
+    svc_a -> db_a
+    svc_b -> db_b
+    svc_a -> bus -> svc_b: Async Events { style.stroke-dash: 4 }
   }
 }
 `
     },
-    blank_scenes: {
-      title: 'Whiteboard Explainer',
-      source: `# @scene 1 | Introduce the first component on the whiteboard.
+
+    incident_timeline: {
+      title: 'Incident Response & Failover Drill',
+      desc: 'Operational story showing normal active-passive traffic, primary region outage alert, automated DNS failover, and post-incident recovery.',
+      source: `# @scene 1 | Under normal operation, global DNS routes all production traffic to our healthy Primary region.
 direction: right
 
-start: Starting Node
+dns: Global DNS { icon: net:cloud }
+r1: Region A (Primary) {
+  app: Web Cluster { icon: net:server }
+  db: Primary DB { shape: cylinder; icon: net:database }
+  app -> db
+}
+r2: Region B (Standby) {
+  app: Warm Standby { icon: net:server }
+  db: Read Replica { shape: cylinder; icon: net:database }
+  app -> db
+}
+dns -> r1.app: 100% Traffic
+r1.db -> r2.db: Replication { style.stroke-dash: 4 }
 
 scenes: {
-  # @scene 2 | Explain what gets added in scene 2.
+  # @scene 2 | Suddenly, Region A experiences a critical outage and health checks trigger PagerDuty alerts.
   2: {
-    next: Next Component
-    start -> next: Connects
+    alert: Health Check Failed! { shape: callout }
+    r1.app.style.stroke: "#ef4444"
+    r1.app.style.stroke-width: 3
+    r1.app -- alert
+  }
+
+  # @scene 3 | Automated failover promotes Region B's replica to primary and shifts Global DNS traffic within 30 seconds.
+  3: {
+    r2.db.style.stroke: "#10b981"
+    r2.db.style.stroke-width: 3
+    dns -> r2.app: Failover Traffic {
+      style.stroke: "#10b981"
+      style.stroke-width: 3
+    }
+  }
+
+  # @scene 4 | Service is restored for users while engineers capture metrics and begin root-cause analysis.
+  4: {
+    post: Postmortem & Timeline { shape: document }
+    r2.app -> post: Metrics & Logs { style.stroke-dash: 4 }
+  }
+}
+`
+    },
+
+    rag_llm_pipeline: {
+      title: 'LLM & RAG Retrieval Pipeline',
+      desc: 'AI architecture walkthrough: Document Ingestion & Embeddings, User Query Vector Search, Context Prompting, and Grounded LLM Answer.',
+      source: `# @scene 1 | In a Retrieval-Augmented Generation pipeline, knowledge documents are first chunked and converted into vector embeddings.
+direction: right
+
+docs: Knowledge Docs { shape: document }
+embed: Embedding Model { shape: hexagon }
+vdb: Vector Database { shape: cylinder; icon: net:database }
+docs -> embed: Chunk
+embed -> vdb: Store Vectors
+
+scenes: {
+  # @scene 2 | At runtime, a user submits a question which is embedded to search for top matching passages.
+  2: {
+    user: User Query { shape: person }
+    app: RAG Orchestrator { icon: net:server }
+    user -> app: Question
+    app -> vdb: Top-K Similarity Search
+  }
+
+  # @scene 3 | The retrieved passages are injected alongside the question into a grounded prompt sent to the LLM.
+  3: {
+    llm: Foundation LLM { shape: cloud }
+    vdb -> app: Top-K Context { style.stroke-dash: 4 }
+    app -> llm: Prompt + Retrieved Context
+  }
+
+  # @scene 4 | The LLM synthesizes an accurate answer with source citations and streams it back to the user.
+  4: {
+    llm -> app: Cited Answer
+    app -> user: Stream Response
+  }
+}
+`
+    },
+
+    zero_trust_auth: {
+      title: 'Zero-Trust OIDC / JWT Auth Flow',
+      desc: 'Modern security architecture showing Identity Provider login, short-lived OIDC token issuance, Policy Enforcement Point, and mTLS backend.',
+      source: `# @scene 1 | In a Zero-Trust architecture, no user or device is trusted by default — every session starts with strong authentication.
+direction: right
+
+user: User + Device { shape: person }
+idp: Identity Provider (OIDC) { icon: net:server }
+user <-> idp: MFA + Passkey
+
+scenes: {
+  # @scene 2 | After verifying identity and device posture, the IdP issues a short-lived signed JWT.
+  2: {
+    pep: Policy Enforcement Proxy { icon: net:firewall }
+    user -> pep: Request + Bearer JWT
+  }
+
+  # @scene 3 | The proxy verifies the token signature against the IdP JWKS keys and evaluates fine-grained RBAC rules.
+  3: {
+    opa: Policy Engine (OPA) { shape: diamond }
+    pep -> idp: Verify JWKS { style.stroke-dash: 4 }
+    pep <-> opa: Allow / Deny?
+  }
+
+  # @scene 4 | Only authorized requests proceed over mutual TLS to the internal protected service.
+  4: {
+    svc: Protected Service { icon: net:server }
+    pep -> svc: mTLS Verified {
+      style.stroke: "#10b981"
+      style.stroke-width: 2
+    }
+  }
+}
+`
+    },
+
+    two_col_comparison: {
+      title: 'Side-by-Side Comparison Grid',
+      desc: 'Two-column grid layout ideal for comparing Option A vs. Option B, trade-offs, or architectural alternatives.',
+      sketch: false,
+      source: `# @scene 1 | Let's compare two architectural approaches side by side using a structured grid layout.
+layout: grid {
+  map: |
+    opt_a  opt_b
+    verdict verdict
+  |
+}
+
+opt_a: Option A — Synchronous REST {
+  client: Caller -> api: Service: HTTP Request
+  note: Simple to debug, tight coupling { shape: callout }
+}
+
+scenes: {
+  # @scene 2 | On the right, Option B introduces a durable queue to decouple producers from workers.
+  2: {
+    opt_b: Option B — Async Event Queue {
+      pub: Producer -> mq: Queue { shape: queue }
+      mq -> sub: Worker
+      note: Resilient under spikes, eventual consistency { shape: callout }
+    }
+  }
+
+  # @scene 3 | Summarize the recommendation along the bottom banner to wrap up the comparison.
+  3: {
+    verdict: Recommendation {
+      rec: "Use REST for interactive reads; use Queues for heavy or retryable background work" { shape: callout }
+    }
   }
 }
 `
     }
+  };
+
+  const WB_SNIPPETS = {
+    // Whiteboard Scenes & Narration
+    wb_scene_continue: '__DYNAMIC_SCENE_PREV__',
+    wb_scene_clear: '__DYNAMIC_SCENE_CLEAR__',
+    wb_scene_from: '__DYNAMIC_SCENE_FROM__',
+    wb_narration: '# @scene 1 | Explain this scene clearly for voiceover narration.',
+    wb_title: `_title: "Whiteboard Title" {\n  near: top-center\n  shape: text\n  style.font-size: 22\n  style.bold: true\n}`,
+
+    // Layouts & Direction
+    wb_dir_right: 'direction: right',
+    wb_dir_down: 'direction: down',
+    wb_layout_grid: `layout: grid {\n  map: |\n    top_left  top_right\n    bottom    bottom\n  |\n}`,
+    wb_layout_seq: `seq: Sequence Flow {\n  shape: sequence_diagram\n  client -> api: Request\n  api -> db: Query\n  db -> api: Rows\n  api -> client: 200 OK\n}`,
+    wb_layout_cycle: `ring: Replica Ring {\n  layout: cycle\n  a -> b -> c -> a\n}`,
+    wb_layout_hier: `tree: Routing Tree {\n  layout: hierarchical\n  parent -> child_a\n  parent -> child_b\n}`,
+    wb_layout_ortho: `mesh: Network Mesh {\n  layout: orthogonal\n  a -> b\n  b -> c\n}`,
+
+    // Shapes & Data Blocks
+    wb_node: 'item: "Component Label"',
+    wb_person: `user: "User / Client" {\n  shape: person\n}`,
+    wb_diamond: `check: "Condition Met?" {\n  shape: diamond\n}`,
+    wb_cylinder: `store: "Data Store" {\n  shape: cylinder\n}`,
+    wb_queue: `mq: "Message Queue" {\n  shape: queue\n}`,
+    wb_hexagon: `svc: "Microservice" {\n  shape: hexagon\n}`,
+    wb_cloud: `cloud_net: "Cloud / Internet" {\n  shape: cloud\n}`,
+    wb_document: `doc: "Specification" {\n  shape: document\n}`,
+    wb_callout: `note: "Key takeaway callout" {\n  shape: callout\n}`,
+    wb_oval: `term: "Start / End" {\n  shape: oval\n}`,
+    wb_step: `proc: "Process Step" {\n  shape: step\n}`,
+    wb_sql_table: `users: {\n  shape: sql_table\n  id: bigint { constraint: primary_key }\n  email: varchar { constraint: unique }\n  created_at: timestamp\n}`,
+    wb_class: `Worker: {\n  shape: class\n  +id: string\n  +status: string\n  +run(job): Result\n}`,
+    wb_markdown: `summary: |md\n  ### Key Points\n  - Bullet one\n  - Bullet two\n|`,
+
+    // Network & Infra Icons
+    wb_host: `host1: "Host\\n10.0.0.10" {\n  icon: net:host\n}`,
+    wb_server: `srv1: "API Server" {\n  icon: net:server\n}`,
+    wb_router: `rtr1: "Core Router" {\n  icon: net:router\n}`,
+    wb_switch: `sw1: "Switch\\nVLAN 10" {\n  icon: net:switch\n}`,
+    wb_firewall: `fw1: "Firewall" {\n  icon: net:firewall\n}`,
+    wb_gateway: `gw1: "API Gateway" {\n  icon: net:gateway\n}`,
+    wb_lb: `lb1: "Load Balancer" {\n  icon: net:loadbalancer\n}`,
+    wb_cloud_net: `cdn: "Cloud / CDN" {\n  icon: net:cloud\n}`,
+    wb_db_net: `db1: "PostgreSQL" {\n  shape: cylinder\n  icon: net:database\n}`,
+    wb_k8s_pod: `pod1: "App Pod" {\n  icon: net:k8s_pod\n}`,
+
+    // Containers, Links & Styling
+    wb_container: `zone: "Zone Label" {\n  a: Service A\n  b: Service B\n  a -> b\n}`,
+    wb_container_dashed: `tier: "Application Tier" {\n  style.stroke-dash: 4\n  api1: API 1 { icon: net:server }\n  api2: API 2 { icon: net:server }\n}`,
+    wb_link: 'a -> b: "HTTPS"',
+    wb_link_bi: 'a <-> b: "Sync"',
+    wb_link_dashed: `a -> b: "Async" {\n  style.stroke-dash: 4\n}`,
+    wb_link_highlight: `a -> b: "Alert Path" {\n  style.stroke: "#f59e0b"\n  style.stroke-width: 3\n}`,
+    wb_style_highlight: `target.style.stroke: "#38bdf8"\ntarget.style.stroke-width: 3`,
+    wb_classes: `classes: {\n  highlight: {\n    style.stroke: "#38bdf8"\n    style.stroke-width: 3\n  }\n  alert: {\n    style.stroke: "#ef4444"\n    style.stroke-width: 3\n  }\n}`,
+
+    // D2 ERB / DSL Helpers
+    dsl_loop: `<% (1..3).each do |i| %>\n  <%= server("app0#{i}", name: "App 0#{i}") %>\n<% end %>`,
+    dsl_server: `<%= server("api", name: "API Server", subtitle: "Stateless") %>`,
+    dsl_container: `<% container("app", label: "Application", dashed: true) do %>\n  <%= server("api1", name: "API 1") %>\n<% end %>`,
+    dsl_chain: `<%= chain("client", "gw", "api") %>`,
+    dsl_links: `<%= links("lb", "api1", "api2") %>`
   };
 
   const BOARD_STYLES = {
@@ -1116,11 +2014,48 @@ scenes: {
     const triggerBtn = document.getElementById('record-whiteboard-btn');
     const closeBtn = document.getElementById('wb-close-btn');
     const titleInput = document.getElementById('wb-title-input');
-    const templateSelect = document.getElementById('wb-template-select');
+    const templatesBtn = document.getElementById('wb-templates-btn');
     const compileBtn = document.getElementById('wb-compile-btn');
     const saveBtn = document.getElementById('wb-save-btn');
     const recordSaveBtn = document.getElementById('wb-record-save-btn');
     const recordSaveLabel = document.getElementById('wb-record-save-label');
+
+    // Snippets & Icons toolbar elements
+    const snippetsWrapper = document.getElementById('wb-snippets-wrapper');
+    const snippetsBtn = document.getElementById('wb-snippets-btn');
+    const snippetsMenu = document.getElementById('wb-snippets-menu');
+    const snippetsSearch = document.getElementById('wb-snippets-search');
+    const snippetsList = document.getElementById('wb-snippets-list');
+    const iconsWrapper = document.getElementById('wb-icons-wrapper');
+    const iconsBtn = document.getElementById('wb-icons-btn');
+    const iconsMenu = document.getElementById('wb-icons-menu');
+    const iconsSearch = document.getElementById('wb-icons-search');
+    const iconsCats = document.getElementById('wb-icons-cats');
+    const iconsGrid = document.getElementById('wb-icons-grid');
+    const iconsFooterPreview = document.getElementById('wb-icons-footer-preview');
+
+    // New Whiteboard / Template Picker Modal elements
+    const wbNewModal = document.getElementById('wb-new-modal');
+    const wbNewModalTitle = document.getElementById('wb-new-modal-title');
+    const wbNewModalClose = document.getElementById('wb-new-modal-close');
+    const wbNewModalCancel = document.getElementById('wb-new-modal-cancel');
+    const wbNewModalCreate = document.getElementById('wb-new-modal-create');
+    const wbNewModalCreateLabel = document.getElementById('wb-new-modal-create-label');
+    const wbNewTitleInput = document.getElementById('wb-new-title-input');
+    const wbNewTemplateSelect = document.getElementById('wb-new-template-select');
+    const wbNewTemplateDesc = document.getElementById('wb-new-template-desc');
+    const wbNewThemeSelect = document.getElementById('wb-new-theme-select');
+    const wbNewLayoutSelect = document.getElementById('wb-new-layout-select');
+    const wbNewSketchToggle = document.getElementById('wb-new-sketch-toggle');
+    const wbNewError = document.getElementById('wb-new-error');
+    const wbNewDraftRow = document.getElementById('wb-new-draft-row');
+    const wbNewResumeDraftBtn = document.getElementById('wb-new-resume-draft-btn');
+    const wbNewPreviewContainer = document.getElementById('wb-new-preview-container');
+    const wbNewPreviewLoading = document.getElementById('wb-new-preview-loading');
+    const wbNewPreviewSvg = document.getElementById('wb-new-preview-svg');
+    const wbNewPreviewStatus = document.getElementById('wb-new-preview-status');
+    const wbNewPreviewScenes = document.getElementById('wb-new-preview-scenes');
+    const wbNewPreviewNarration = document.getElementById('wb-new-preview-narration');
 
     const tabScript = document.getElementById('wb-tab-script');
     const tabScenes = document.getElementById('wb-tab-scenes');
@@ -1230,6 +2165,9 @@ scenes: {
       hideStageCtxMenu();
       if (settingsMenu) settingsMenu.style.display = 'none';
       if (addSceneMenu) addSceneMenu.style.display = 'none';
+      if (snippetsMenu) snippetsMenu.style.display = 'none';
+      if (iconsMenu) iconsMenu.style.display = 'none';
+      if (wbNewModal) wbNewModal.style.display = 'none';
       modal.style.display = 'none';
       if (createdLiveStepId) {
         const targetId = createdLiveStepId;
@@ -2257,11 +3195,371 @@ scenes: {
       }
     };
 
+    // ---- Snippet & Icon Insertion Helpers ----
+    const escapeHtmlInline = (str) => String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+    const escapeAttrInline = (str) => escapeHtmlInline(str)
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+
+    const getNextSceneNumber = () => {
+      const maxNumericKey = compiledScenes.reduce((max, sc) => {
+        const n = /^\d+$/.test(String(sc.key || '')) ? parseInt(sc.key, 10) : 0;
+        return Math.max(max, n);
+      }, 0);
+      return Math.max(2, compiledScenes.length + 1, maxNumericKey + 1);
+    };
+
+    const insertTextAtCursor = (rawText) => {
+      if (!rawText) return;
+      const text = String(rawText).replace(/\n+$/, '');
+      if (panelScript && panelScript.style.display === 'none') {
+        switchTab('script');
+      }
+
+      if (cm) {
+        const doc = cm.getDoc();
+        const cursor = doc.getCursor();
+        const lineText = doc.getLine(cursor.line) || '';
+        const indentMatch = lineText.match(/^(\s*)/);
+        const baseIndent = indentMatch ? indentMatch[1] : '';
+        const indentedText = baseIndent
+          ? text.split('\n').map((ln, i) => (i === 0 ? ln : (ln ? baseIndent + ln : ''))).join('\n')
+          : text;
+        const hasNextLine = cursor.line < doc.lastLine();
+        const suffix = (lineText.trim() === '' && hasNextLine) ? '' : '\n';
+        doc.replaceRange(indentedText + suffix, cursor);
+        cm.focus();
+      } else if (d2Textarea) {
+        const start = d2Textarea.selectionStart || 0;
+        const end = d2Textarea.selectionEnd || 0;
+        const current = d2Textarea.value;
+        const after = current.substring(end);
+        const suffix = after.startsWith('\n') ? '' : '\n';
+        d2Textarea.value = current.substring(0, start) + text + suffix + after;
+        d2Textarea.selectionStart = d2Textarea.selectionEnd = start + text.length + suffix.length;
+        d2Textarea.focus();
+        scheduleAutoCompile();
+      }
+    };
+
+    const insertWbSnippet = (snippetKey) => {
+      const raw = WB_SNIPPETS[snippetKey];
+      if (!raw) return;
+      if (snippetsMenu) snippetsMenu.style.display = 'none';
+
+      if (raw === '__DYNAMIC_SCENE_PREV__') {
+        appendNewScene('prev');
+        return;
+      }
+      if (raw === '__DYNAMIC_SCENE_CLEAR__') {
+        appendNewScene('blank');
+        return;
+      }
+      if (raw === '__DYNAMIC_SCENE_FROM__') {
+        appendNewScene('root');
+        return;
+      }
+      insertTextAtCursor(raw);
+    };
+
+    const filterWbSnippets = () => {
+      if (!snippetsList) return;
+      const q = (snippetsSearch ? snippetsSearch.value.trim().toLowerCase() : '');
+      const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+      const items = Array.from(snippetsList.querySelectorAll('.wb-snippet-item'));
+      items.forEach((btn) => {
+        const hay = `${btn.textContent || ''} ${btn.dataset.snippet || ''}`.toLowerCase();
+        const match = tokens.length === 0 || tokens.every(t => hay.includes(t));
+        btn.style.display = match ? 'flex' : 'none';
+      });
+      // Hide empty category headers when filtering
+      const cats = Array.from(snippetsList.querySelectorAll('.wb-snippet-cat'));
+      cats.forEach((hdr) => {
+        let el = hdr.nextElementSibling;
+        let anyVisible = false;
+        while (el && !el.classList.contains('wb-snippet-cat')) {
+          if (el.classList.contains('wb-snippet-item') && el.style.display !== 'none') {
+            anyVisible = true;
+            break;
+          }
+          el = el.nextElementSibling;
+        }
+        hdr.style.display = anyVisible ? 'block' : 'none';
+      });
+    };
+
+    // ---- New Whiteboard / Template Picker Modal ----
+    const wbNewPreviewCache = new Map();
+    let wbNewPreviewSeq = 0;
+    let wbNewMode = 'create'; // 'create' | 'apply'
+    let wbNewUserEditedTitle = false;
+    let wbNewCachedScenes = [];
+
+    const renderWbNewPreviewScene = (idx) => {
+      if (!wbNewPreviewSvg || !wbNewCachedScenes.length) return;
+      const safeIdx = Math.max(0, Math.min(wbNewCachedScenes.length - 1, idx));
+      const sc = wbNewCachedScenes[safeIdx];
+      let cleanSvg = String(sc.svg || '');
+      cleanSvg = cleanSvg.replace(/<svg\b([^>]*)>/i, (_m, attrs) => {
+        return `<svg ${attrs} style="max-width: 100%; max-height: 100%; width: 100%; height: 100%; object-fit: contain; display: block; margin: auto;">`;
+      });
+      wbNewPreviewSvg.innerHTML = cleanSvg;
+      if (wbNewPreviewStatus) {
+        wbNewPreviewStatus.textContent = `Scene ${safeIdx + 1} / ${wbNewCachedScenes.length}`;
+      }
+      if (wbNewPreviewNarration) {
+        const narr = (sc.narration || '').trim();
+        wbNewPreviewNarration.innerHTML = narr
+          ? `<span style="color: #c084fc; font-weight: 600;">Scene ${safeIdx + 1}:</span> ${escapeHtmlInline(narr)}`
+          : `<span style="color: #64748b; font-style: italic;">Scene ${safeIdx + 1} (no narration)</span>`;
+      }
+      if (wbNewPreviewScenes) {
+        wbNewPreviewScenes.innerHTML = '';
+        wbNewCachedScenes.forEach((item, i) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          const isActive = i === safeIdx;
+          const badgeIcon = (!item.is_root && item.start_from === 'blank')
+            ? ' <i class="fas fa-eraser" style="font-size: 0.85em; color: #fbbf24;"></i>'
+            : ((!item.is_root && item.start_from && item.start_from !== 'prev')
+              ? ' <i class="fas fa-undo" style="font-size: 0.82em; color: #c084fc;"></i>'
+              : '');
+          btn.innerHTML = `Scene ${i + 1}${badgeIcon}`;
+          btn.style.cssText = `height: 22px; padding: 0 8px; border-radius: 999px; font-size: 0.72em; font-weight: 600; cursor: pointer; border: 1px solid ${isActive ? '#38bdf8' : '#475569'}; background: ${isActive ? '#0284c7' : '#0f172a'}; color: ${isActive ? '#ffffff' : '#cbd5e1'}; display: inline-flex; align-items: center; gap: 4px;`;
+          btn.addEventListener('click', () => renderWbNewPreviewScene(i));
+          wbNewPreviewScenes.appendChild(btn);
+        });
+      }
+    };
+
+    const updateWbNewTemplatePreview = async () => {
+      if (!wbNewModal || wbNewModal.style.display === 'none') return;
+      const tplKey = (wbNewTemplateSelect && wbNewTemplateSelect.value) || 'arch_explainer';
+      const tpl = WB_TEMPLATES[tplKey] || WB_TEMPLATES.arch_explainer;
+      const boardKey = (wbNewThemeSelect && wbNewThemeSelect.value) || 'slate';
+      const layoutKey = (wbNewLayoutSelect && wbNewLayoutSelect.value) || 'tala';
+      const sketchOn = wbNewSketchToggle ? wbNewSketchToggle.checked : true;
+      const style = BOARD_STYLES[boardKey] || BOARD_STYLES.slate;
+
+      if (wbNewTemplateDesc) {
+        wbNewTemplateDesc.textContent = tpl.desc || 'Multi-scene D2 whiteboard animation template.';
+      }
+      if (wbNewPreviewContainer) {
+        wbNewPreviewContainer.style.background = style.bg;
+      }
+
+      const cacheKey = `${tplKey}:${layoutKey}:${boardKey}:${sketchOn ? '1' : '0'}`;
+      if (wbNewPreviewCache.has(cacheKey)) {
+        if (wbNewPreviewLoading) wbNewPreviewLoading.style.display = 'none';
+        wbNewCachedScenes = wbNewPreviewCache.get(cacheKey);
+        renderWbNewPreviewScene(wbNewCachedScenes.length - 1);
+        return;
+      }
+
+      if (wbNewPreviewLoading) wbNewPreviewLoading.style.display = 'flex';
+      if (wbNewPreviewStatus) wbNewPreviewStatus.textContent = 'Rendering...';
+      const seq = ++wbNewPreviewSeq;
+
+      try {
+        const resp = await fetch('/recordings/whiteboard/compile', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            source: tpl.source,
+            layout: layoutKey,
+            theme: style.d2Theme,
+            sketch: sketchOn,
+            walkthrough: getActiveWalkthroughSlug()
+          })
+        });
+        const data = await resp.json();
+        if (seq !== wbNewPreviewSeq) return;
+        if (wbNewPreviewLoading) wbNewPreviewLoading.style.display = 'none';
+
+        const rawScenes = Array.isArray(data.scenes) ? data.scenes : (Array.isArray(data.steps) ? data.steps : []);
+        if (resp.ok && data.ok && rawScenes.length > 0) {
+          wbNewPreviewCache.set(cacheKey, rawScenes);
+          wbNewCachedScenes = rawScenes;
+          renderWbNewPreviewScene(rawScenes.length - 1);
+        } else {
+          if (wbNewPreviewStatus) wbNewPreviewStatus.textContent = 'Error';
+          if (wbNewPreviewScenes) wbNewPreviewScenes.innerHTML = '';
+          if (wbNewPreviewNarration) wbNewPreviewNarration.textContent = '';
+          if (wbNewPreviewSvg) {
+            wbNewPreviewSvg.innerHTML = `<div style="color: #ef4444; font-size: 0.8em; text-align: center; padding: 12px;"><i class="fas fa-exclamation-triangle" style="font-size: 1.4em; display: block; margin-bottom: 6px;"></i>${escapeHtmlInline(data.error || 'Preview failed')}</div>`;
+          }
+        }
+      } catch (err) {
+        if (seq !== wbNewPreviewSeq) return;
+        if (wbNewPreviewLoading) wbNewPreviewLoading.style.display = 'none';
+        if (wbNewPreviewStatus) wbNewPreviewStatus.textContent = 'Error';
+        if (wbNewPreviewSvg) {
+          wbNewPreviewSvg.innerHTML = `<div style="color: #ef4444; font-size: 0.8em; text-align: center; padding: 12px;">${escapeHtmlInline(err.message || 'Preview error')}</div>`;
+        }
+      }
+    };
+
+    const dismissWbNewModal = () => {
+      if (wbNewModal) wbNewModal.style.display = 'none';
+    };
+
+    const openNewModal = ({ mode = 'create' } = {}) => {
+      if (!wbNewModal) {
+        openModal();
+        return;
+      }
+      wbNewMode = mode === 'apply' ? 'apply' : 'create';
+      wbNewUserEditedTitle = (wbNewMode === 'apply' && titleInput && titleInput.value.trim().length > 0);
+
+      if (wbNewModalTitle) {
+        wbNewModalTitle.textContent = wbNewMode === 'apply'
+          ? 'Choose Whiteboard Template'
+          : 'Create New Whiteboard Animation';
+      }
+      if (wbNewModalCreateLabel) {
+        wbNewModalCreateLabel.textContent = wbNewMode === 'apply' ? 'Apply Template' : 'Create Whiteboard';
+      }
+      if (wbNewError) {
+        wbNewError.style.display = 'none';
+        wbNewError.textContent = '';
+      }
+
+      const defaultTplKey = (wbNewTemplateSelect && WB_TEMPLATES[wbNewTemplateSelect.value])
+        ? wbNewTemplateSelect.value
+        : 'arch_explainer';
+      if (wbNewTemplateSelect) wbNewTemplateSelect.value = defaultTplKey;
+      const tpl = WB_TEMPLATES[defaultTplKey] || WB_TEMPLATES.arch_explainer;
+
+      if (wbNewTitleInput) {
+        wbNewTitleInput.value = (wbNewMode === 'apply' && titleInput && titleInput.value.trim())
+          ? titleInput.value.trim()
+          : tpl.title;
+      }
+      if (wbNewThemeSelect) {
+        wbNewThemeSelect.value = (wbNewMode === 'apply' && boardStyleSel) ? boardStyleSel.value : 'slate';
+      }
+      if (wbNewLayoutSelect) {
+        wbNewLayoutSelect.value = (wbNewMode === 'apply' && layoutSel) ? layoutSel.value : (tpl.layout || 'tala');
+      }
+      if (wbNewSketchToggle) {
+        if (wbNewMode === 'apply' && sketchToggle) {
+          wbNewSketchToggle.checked = sketchToggle.checked;
+        } else {
+          wbNewSketchToggle.checked = (tpl.sketch !== undefined) ? !!tpl.sketch : true;
+        }
+      }
+
+      if (wbNewDraftRow) {
+        const hasDraft = (wbNewMode === 'create' && !!readDraft());
+        wbNewDraftRow.style.display = hasDraft ? 'flex' : 'none';
+      }
+
+      wbNewModal.style.display = 'block';
+      updateWbNewTemplatePreview();
+      setTimeout(() => {
+        if (wbNewTitleInput) {
+          wbNewTitleInput.focus();
+          wbNewTitleInput.select();
+        }
+      }, 40);
+    };
+
+    const confirmWbNewModal = () => {
+      const tplKey = (wbNewTemplateSelect && wbNewTemplateSelect.value) || 'arch_explainer';
+      const tpl = WB_TEMPLATES[tplKey] || WB_TEMPLATES.arch_explainer;
+      const chosenTitle = (wbNewTitleInput && wbNewTitleInput.value.trim()) || tpl.title || 'Whiteboard Explainer';
+      const chosenTheme = (wbNewThemeSelect && wbNewThemeSelect.value) || 'slate';
+      const chosenLayout = (wbNewLayoutSelect && wbNewLayoutSelect.value) || 'tala';
+      const chosenSketch = wbNewSketchToggle ? wbNewSketchToggle.checked : true;
+
+      dismissWbNewModal();
+
+      if (wbNewMode === 'apply') {
+        if (titleInput) titleInput.value = chosenTitle;
+        if (boardStyleSel) boardStyleSel.value = chosenTheme;
+        if (layoutSel) layoutSel.value = chosenLayout;
+        if (sketchToggle) sketchToggle.checked = chosenSketch;
+        setCode(tpl.source);
+        compileScenes();
+      } else {
+        openModal({
+          title: chosenTitle,
+          source: tpl.source,
+          config: {
+            boardStyle: chosenTheme,
+            layout: chosenLayout,
+            sketch: chosenSketch,
+            showPen: true,
+            showCaptions: true,
+            showSceneBadge: true
+          }
+        });
+      }
+    };
+
     // Event bindings
     if (triggerBtn) {
       triggerBtn.addEventListener('click', () => {
         const dd = document.getElementById('record-dropdown-menu');
         if (dd) dd.style.display = 'none';
+        openNewModal({ mode: 'create' });
+      });
+    }
+
+    if (templatesBtn) {
+      templatesBtn.addEventListener('click', () => {
+        openNewModal({ mode: 'apply' });
+      });
+    }
+
+    if (wbNewTitleInput) {
+      wbNewTitleInput.addEventListener('input', () => {
+        wbNewUserEditedTitle = true;
+      });
+      wbNewTitleInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          confirmWbNewModal();
+        }
+      });
+    }
+
+    if (wbNewTemplateSelect) {
+      wbNewTemplateSelect.addEventListener('change', () => {
+        const tpl = WB_TEMPLATES[wbNewTemplateSelect.value];
+        if (tpl) {
+          if (!wbNewUserEditedTitle && wbNewTitleInput) {
+            wbNewTitleInput.value = tpl.title;
+          }
+          if (wbNewSketchToggle && tpl.sketch !== undefined) {
+            wbNewSketchToggle.checked = !!tpl.sketch;
+          }
+          if (wbNewLayoutSelect && tpl.layout) {
+            wbNewLayoutSelect.value = tpl.layout;
+          }
+        }
+        updateWbNewTemplatePreview();
+      });
+    }
+
+    [wbNewThemeSelect, wbNewLayoutSelect, wbNewSketchToggle].forEach((el) => {
+      if (el) el.addEventListener('change', updateWbNewTemplatePreview);
+    });
+
+    if (wbNewModalCreate) wbNewModalCreate.addEventListener('click', confirmWbNewModal);
+    if (wbNewModalCancel) wbNewModalCancel.addEventListener('click', dismissWbNewModal);
+    if (wbNewModalClose) wbNewModalClose.addEventListener('click', dismissWbNewModal);
+    if (wbNewModal) {
+      wbNewModal.addEventListener('click', (e) => {
+        if (e.target === wbNewModal) dismissWbNewModal();
+      });
+    }
+    if (wbNewResumeDraftBtn) {
+      wbNewResumeDraftBtn.addEventListener('click', () => {
+        dismissWbNewModal();
         openModal();
       });
     }
@@ -2270,15 +3568,197 @@ scenes: {
       closeBtn.addEventListener('click', closeModal);
     }
 
-    // Modal-level Ctrl+S / Cmd+S capture (prevents browser Save dialog & prevents underlying Markdown editor intercept)
+    // Modal-level Ctrl+S / Ctrl+Shift+S / Esc capture
     window.addEventListener('keydown', (e) => {
+      if (wbNewModal && wbNewModal.style.display === 'block') {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          dismissWbNewModal();
+        }
+        return;
+      }
       if (modal.style.display !== 'block') return;
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === 's' || e.key === 'S')) {
         e.preventDefault();
         e.stopPropagation();
         saveScript();
+      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 's' || e.key === 'S')) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (snippetsMenu) {
+          if (iconsMenu) iconsMenu.style.display = 'none';
+          const isOpen = snippetsMenu.style.display === 'block';
+          snippetsMenu.style.display = isOpen ? 'none' : 'block';
+          if (!isOpen && snippetsSearch) {
+            snippetsSearch.value = '';
+            filterWbSnippets();
+            setTimeout(() => snippetsSearch.focus(), 20);
+          }
+        }
+      } else if (e.key === 'Escape') {
+        if (snippetsMenu && snippetsMenu.style.display === 'block') {
+          e.preventDefault();
+          e.stopPropagation();
+          snippetsMenu.style.display = 'none';
+        } else if (iconsMenu && iconsMenu.style.display === 'block') {
+          e.preventDefault();
+          e.stopPropagation();
+          iconsMenu.style.display = 'none';
+        }
       }
     }, true);
+
+    // Snippets Dropdown bindings
+    if (snippetsBtn && snippetsMenu) {
+      snippetsBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (iconsMenu) iconsMenu.style.display = 'none';
+        const isOpen = snippetsMenu.style.display === 'block';
+        snippetsMenu.style.display = isOpen ? 'none' : 'block';
+        if (!isOpen && snippetsSearch) {
+          snippetsSearch.value = '';
+          filterWbSnippets();
+          setTimeout(() => snippetsSearch.focus(), 20);
+        }
+      });
+      document.addEventListener('mousedown', (e) => {
+        if (snippetsMenu.style.display === 'block' && snippetsWrapper && !snippetsWrapper.contains(e.target)) {
+          snippetsMenu.style.display = 'none';
+        }
+      }, true);
+      if (snippetsSearch) {
+        snippetsSearch.addEventListener('input', filterWbSnippets);
+        snippetsSearch.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            const firstVis = snippetsList && Array.from(snippetsList.querySelectorAll('.wb-snippet-item')).find(b => b.style.display !== 'none');
+            if (firstVis) insertWbSnippet(firstVis.dataset.snippet);
+          }
+        });
+      }
+      if (snippetsList) {
+        snippetsList.addEventListener('click', (e) => {
+          const item = e.target.closest('.wb-snippet-item');
+          if (!item) return;
+          e.stopPropagation();
+          insertWbSnippet(item.dataset.snippet);
+        });
+      }
+    }
+
+    // D2 Icons Picker bindings
+    if (iconsBtn && iconsMenu) {
+      let wbIconsList = null;
+      let wbIconsCategory = 'all';
+
+      const renderWbIconsGrid = () => {
+        if (!iconsGrid) return;
+        if (!wbIconsList) {
+          iconsGrid.innerHTML = '<div style="grid-column: 1 / -1; padding: 18px; text-align: center; color: #94a3b8; font-size: 0.8em;">Loading icons...</div>';
+          return;
+        }
+        const q = (iconsSearch ? iconsSearch.value.trim().toLowerCase() : '');
+        const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+        const filtered = wbIconsList.filter((ic) => {
+          if (wbIconsCategory !== 'all' && ic.category !== wbIconsCategory) return false;
+          if (tokens.length === 0) return true;
+          const hay = `${ic.name} ${ic.subcategory} ${ic.category}`.toLowerCase();
+          return tokens.every(t => hay.includes(t));
+        });
+        if (filtered.length === 0) {
+          iconsGrid.innerHTML = '<div style="grid-column: 1 / -1; padding: 18px; text-align: center; color: #94a3b8; font-size: 0.8em;">No matching D2 icons</div>';
+          return;
+        }
+        const slice = filtered.slice(0, 150);
+        iconsGrid.innerHTML = slice.map((ic) => {
+          const url = `https://icons.d2lang.com/${ic.path}`;
+          const title = `${ic.subcategory} — ${ic.name}`;
+          return `<button type="button" class="wb-icon-cell" data-url="${escapeAttrInline(url)}" data-name="${escapeAttrInline(ic.name)}" data-sub="${escapeAttrInline(ic.subcategory)}" title="${escapeAttrInline(title)}" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 5px 3px; background: rgba(255,255,255,0.92); border: 1px solid #475569; border-radius: 5px; cursor: pointer; min-width: 0; transition: border-color 0.12s, transform 0.1s;"><img loading="lazy" src="${escapeAttrInline(url)}" alt="${escapeAttrInline(ic.name)}" style="width: 26px; height: 26px; object-fit: contain; pointer-events: none;" /><span style="font-size: 0.65em; color: #0f172a; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; pointer-events: none;">${escapeHtmlInline(ic.name)}</span></button>`;
+        }).join('') + (filtered.length > slice.length ? `<div style="grid-column: 1 / -1; text-align: center; font-size: 0.72em; color: #94a3b8; padding: 4px;">Showing ${slice.length} of ${filtered.length} icons — refine search</div>` : '');
+      };
+
+      const ensureWbIconsLoaded = async () => {
+        if (wbIconsList) return;
+        try {
+          const res = await fetch('/recordings/d2/icons', { credentials: 'same-origin' });
+          const data = await res.json();
+          if (Array.isArray(data)) {
+            wbIconsList = data;
+            renderWbIconsGrid();
+          }
+        } catch (_) {
+          if (iconsGrid) {
+            iconsGrid.innerHTML = '<div style="grid-column: 1 / -1; padding: 16px; text-align: center; color: #fca5a5; font-size: 0.8em;">Failed to load icon catalog</div>';
+          }
+        }
+      };
+
+      iconsBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (snippetsMenu) snippetsMenu.style.display = 'none';
+        const isOpen = iconsMenu.style.display === 'block';
+        iconsMenu.style.display = isOpen ? 'none' : 'block';
+        if (!isOpen) {
+          renderWbIconsGrid();
+          ensureWbIconsLoaded();
+          setTimeout(() => { if (iconsSearch) iconsSearch.focus(); }, 20);
+        }
+      });
+
+      document.addEventListener('mousedown', (e) => {
+        if (iconsMenu.style.display === 'block' && iconsWrapper && !iconsWrapper.contains(e.target)) {
+          iconsMenu.style.display = 'none';
+        }
+      }, true);
+
+      if (iconsSearch) iconsSearch.addEventListener('input', renderWbIconsGrid);
+
+      if (iconsCats) {
+        iconsCats.addEventListener('click', (e) => {
+          const btn = e.target.closest('.wb-icon-cat-btn');
+          if (!btn) return;
+          e.stopPropagation();
+          wbIconsCategory = btn.dataset.cat || 'all';
+          iconsCats.querySelectorAll('.wb-icon-cat-btn').forEach((b) => {
+            const active = b === btn;
+            b.style.background = active ? '#0284c7' : '#0f172a';
+            b.style.borderColor = active ? '#38bdf8' : '#475569';
+            b.style.color = active ? '#ffffff' : '#cbd5e1';
+            b.style.fontWeight = active ? '600' : '400';
+          });
+          renderWbIconsGrid();
+        });
+      }
+
+      if (iconsGrid) {
+        iconsGrid.addEventListener('mouseover', (e) => {
+          const cell = e.target.closest('.wb-icon-cell');
+          if (cell && iconsFooterPreview) {
+            iconsFooterPreview.textContent = `${cell.dataset.sub} / ${cell.dataset.name}`;
+          }
+        });
+        const insertWbIcon = (cell, rawUrlOnly) => {
+          const url = cell.dataset.url;
+          if (!url) return;
+          iconsMenu.style.display = 'none';
+          insertTextAtCursor(rawUrlOnly ? url : `icon: "${url}"`);
+        };
+        iconsGrid.addEventListener('click', (e) => {
+          const cell = e.target.closest('.wb-icon-cell');
+          if (!cell) return;
+          e.stopPropagation();
+          insertWbIcon(cell, false);
+        });
+        iconsGrid.addEventListener('contextmenu', (e) => {
+          const cell = e.target.closest('.wb-icon-cell');
+          if (!cell) return;
+          e.preventDefault();
+          e.stopPropagation();
+          insertWbIcon(cell, true);
+        });
+      }
+    }
 
     if (settingsBtn && settingsMenu) {
       settingsBtn.addEventListener('click', (e) => {
@@ -2379,24 +3859,9 @@ scenes: {
       });
     }
 
-    if (templateSelect) {
-      templateSelect.addEventListener('change', () => {
-        const tpl = WB_TEMPLATES[templateSelect.value];
-        if (!tpl) return;
-        if (titleInput) titleInput.value = tpl.title;
-        setCode(tpl.source);
-        templateSelect.value = '';
-        compileScenes();
-      });
-    }
-
     const appendNewScene = (mode = 'prev') => {
       const cur = getCode();
-      const maxNumericKey = compiledScenes.reduce((max, sc) => {
-        const n = /^\d+$/.test(String(sc.key || '')) ? parseInt(sc.key, 10) : 0;
-        return Math.max(max, n);
-      }, 0);
-      const nextNum = Math.max(2, compiledScenes.length + 1, maxNumericKey + 1);
+      const nextNum = getNextSceneNumber();
       const rootKey = (compiledScenes[0] && compiledScenes[0].key) ? compiledScenes[0].key : '1';
 
       let directiveLine = '';
@@ -2534,6 +3999,7 @@ scenes: {
 
     window.WhiteboardAnimator = {
       open: openModal,
+      openNew: openNewModal,
       openFromVideo: openFromVideo,
       close: closeModal,
       compile: compileScenes,

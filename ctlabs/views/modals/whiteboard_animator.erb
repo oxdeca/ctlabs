@@ -27,13 +27,10 @@
             <input type="text" id="wb-title-input" placeholder="Animation title..." value="Whiteboard Explainer" spellcheck="false" autocomplete="off" style="flex: 1; min-width: 160px; box-sizing: border-box; background: #0f172a; border: 1px solid #475569; color: #f8fafc; padding: 4px 10px; border-radius: 4px; font-size: 0.86em; height: 32px; outline: none;" />
           </div>
 
-          <select id="wb-template-select" title="Load starter whiteboard template" style="height: 32px; background: #0f172a; border: 1px solid #475569; color: #cbd5e1; border-radius: 4px; padding: 0 10px; font-size: 0.82em; cursor: pointer;">
-            <option value="">Templates...</option>
-            <option value="arch_explainer">System Architecture (4 Scenes)</option>
-            <option value="security_attack">AI Agent Attack Loop (4 Scenes)</option>
-            <option value="k8s_traffic">Kubernetes Ingress Flow (3 Scenes)</option>
-            <option value="blank_scenes">Blank Multi-Scene Canvas</option>
-          </select>
+          <button type="button" id="wb-templates-btn" title="Browse &amp; preview whiteboard templates" style="height: 32px; background: #0f172a; border: 1px solid #475569; color: #cbd5e1; border-radius: 4px; padding: 0 11px; font-size: 0.82em; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: background 0.15s, border-color 0.15s;" onmouseover="this.style.background='#1e293b'; this.style.borderColor='#64748b'" onmouseout="this.style.background='#0f172a'; this.style.borderColor='#475569'">
+            <i class="fas fa-layer-group" style="color: #c084fc;"></i>
+            <span>Templates...</span>
+          </button>
         </div>
 
         <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
@@ -176,8 +173,8 @@
       <div style="flex: 1; display: flex; gap: 12px; min-height: 0; overflow: hidden;">
 
         <!-- Left Pane: Authoring (D2 Script + Per-Scene Narration) -->
-        <div style="width: 42%; min-width: 340px; max-width: 680px; border: 1px solid #334155; border-radius: 6px; display: flex; flex-direction: column; min-height: 0; background: #0f172a; overflow: hidden;">
-          <div style="display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; background: #131d31; border-bottom: 1px solid #334155; flex-shrink: 0;">
+        <div style="width: 42%; min-width: 340px; max-width: 680px; border: 1px solid #334155; border-radius: 6px; display: flex; flex-direction: column; min-height: 0; background: #0f172a; overflow: visible; position: relative; z-index: 20;">
+          <div style="display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; background: #131d31; border-bottom: 1px solid #334155; border-radius: 5px 5px 0 0; flex-shrink: 0;">
             <div style="display: inline-flex; align-items: center; background: #0f172a; border: 1px solid #475569; border-radius: 4px; padding: 2px; height: 28px; box-sizing: border-box;">
               <button type="button" id="wb-tab-script" class="wb-pane-tab active" style="padding: 2px 10px; border-radius: 3px; border: none; background: #0284c7; color: #ffffff; font-size: 0.78em; font-weight: 600; cursor: pointer; height: 22px; display: inline-flex; align-items: center; gap: 5px;">
                 <i class="fas fa-code"></i> D2 Script
@@ -212,8 +209,120 @@
 
           <!-- Tab 1: D2 CodeMirror Editor -->
           <div id="wb-panel-script" style="flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative;">
-            <textarea id="wb-d2-textarea" style="width: 100%; height: 100%; background: #0f172a; color: #e2e8f0; border: none; padding: 10px; font-family: ui-monospace, monospace; font-size: 13px; resize: none; outline: none;"></textarea>
-            <div style="padding: 5px 10px; background: #131d31; border-top: 1px solid #334155; font-size: 0.72em; color: #94a3b8; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+            <!-- Script Authoring Toolbar (Snippets + D2 Icons) -->
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 5px 8px; background: #0d1526; border-bottom: 1px solid #334155; flex-shrink: 0; position: relative; z-index: 35;">
+              <div style="display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                <!-- Snippets Dropdown -->
+                <div id="wb-snippets-wrapper" style="position: relative; display: inline-block;">
+                  <button type="button" id="wb-snippets-btn" title="Insert D2 / Whiteboard snippet (Ctrl+Shift+S)" style="height: 26px; padding: 0 9px; border-radius: 4px; border: 1px solid #0284c7; background: #0369a1; color: #ffffff; font-size: 0.76em; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; font-weight: 600; transition: background 0.15s;">
+                    <i class="fas fa-cubes"></i>
+                    <span>Snippets</span>
+                    <i class="fas fa-caret-down" style="font-size: 0.78em;"></i>
+                  </button>
+                  <div id="wb-snippets-menu" style="display: none; position: absolute; left: 0; top: calc(100% + 4px); width: 320px; max-width: calc(100vw - 32px); background: #0f172a; border: 1px solid #475569; border-radius: 6px; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.75); z-index: 950; overflow: hidden; font-size: 0.8em;">
+                    <div style="padding: 6px 8px; border-bottom: 1px solid #334155; background: #1e293b;">
+                      <div style="display: flex; align-items: center; gap: 6px; background: #0f172a; border: 1px solid #475569; border-radius: 4px; padding: 3px 8px;">
+                        <i class="fas fa-search" style="color: #94a3b8; font-size: 0.85em;"></i>
+                        <input type="text" id="wb-snippets-search" placeholder="Filter snippets (scene, grid, sql, firewall...)" autocomplete="off" style="background: transparent; border: none; outline: none; color: #f8fafc; font-size: 0.92em; width: 100%;" />
+                      </div>
+                    </div>
+                    <div id="wb-snippets-list" style="max-height: 390px; overflow-y: auto; padding: 4px 0;">
+                      <div class="wb-snippet-cat" style="padding: 4px 10px; font-size: 0.74em; text-transform: uppercase; letter-spacing: 0.5px; color: #c084fc; font-weight: 700; background: #1e293b;">Whiteboard Scenes &amp; Narration</div>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_scene_continue" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>New Scene (Incremental)</span><code style="font-size:0.85em; color:#94a3b8;"># @scene N | ...</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_scene_clear" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Blank Board Scene</span><code style="font-size:0.85em; color:#fbbf24;"># @clear</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_scene_from" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Reset to Earlier Scene</span><code style="font-size:0.85em; color:#c084fc;"># @from 1</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_narration" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Narration Directive</span><code style="font-size:0.85em; color:#38bdf8;"># @scene 1 | ...</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_title" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Board Title Banner</span><code style="font-size:0.85em; color:#94a3b8;">near: top-center</code></button>
+
+                      <div class="wb-snippet-cat" style="padding: 4px 10px; font-size: 0.74em; text-transform: uppercase; letter-spacing: 0.5px; color: #38bdf8; font-weight: 700; background: #1e293b; margin-top: 2px;">Layouts &amp; Direction</div>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_dir_right" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Left-to-Right Flow</span><code style="font-size:0.85em; color:#94a3b8;">direction: right</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_dir_down" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Top-to-Bottom Flow</span><code style="font-size:0.85em; color:#94a3b8;">direction: down</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_layout_grid" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Grid Layout (Map)</span><code style="font-size:0.85em; color:#94a3b8;">layout: grid</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_layout_seq" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Sequence Diagram</span><code style="font-size:0.85em; color:#94a3b8;">shape: sequence_diagram</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_layout_cycle" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Cycle / Ring Layout</span><code style="font-size:0.85em; color:#94a3b8;">layout: cycle</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_layout_hier" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Hierarchical Layout</span><code style="font-size:0.85em; color:#94a3b8;">layout: hierarchical</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_layout_ortho" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Orthogonal Layout</span><code style="font-size:0.85em; color:#94a3b8;">layout: orthogonal</code></button>
+
+                      <div class="wb-snippet-cat" style="padding: 4px 10px; font-size: 0.74em; text-transform: uppercase; letter-spacing: 0.5px; color: #38bdf8; font-weight: 700; background: #1e293b; margin-top: 2px;">Shapes &amp; Data Blocks</div>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_node" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Rectangle Node</span><code style="font-size:0.85em; color:#94a3b8;">id: "Label"</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_person" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Client / Person</span><code style="font-size:0.85em; color:#94a3b8;">shape: person</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_diamond" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Decision (Diamond)</span><code style="font-size:0.85em; color:#94a3b8;">shape: diamond</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_cylinder" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Database Cylinder</span><code style="font-size:0.85em; color:#94a3b8;">shape: cylinder</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_queue" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Message Queue</span><code style="font-size:0.85em; color:#94a3b8;">shape: queue</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_hexagon" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Microservice (Hexagon)</span><code style="font-size:0.85em; color:#94a3b8;">shape: hexagon</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_cloud" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Cloud Shape</span><code style="font-size:0.85em; color:#94a3b8;">shape: cloud</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_document" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Document</span><code style="font-size:0.85em; color:#94a3b8;">shape: document</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_callout" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Callout Annotation</span><code style="font-size:0.85em; color:#94a3b8;">shape: callout</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_oval" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Oval / Terminal Pill</span><code style="font-size:0.85em; color:#94a3b8;">shape: oval</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_step" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Process Step</span><code style="font-size:0.85em; color:#94a3b8;">shape: step</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_sql_table" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>SQL Table (ERD)</span><code style="font-size:0.85em; color:#94a3b8;">shape: sql_table</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_class" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Class / Struct Block</span><code style="font-size:0.85em; color:#94a3b8;">shape: class</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_markdown" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Markdown Card</span><code style="font-size:0.85em; color:#94a3b8;">|md ... |</code></button>
+
+                      <div class="wb-snippet-cat" style="padding: 4px 10px; font-size: 0.74em; text-transform: uppercase; letter-spacing: 0.5px; color: #38bdf8; font-weight: 700; background: #1e293b; margin-top: 2px;">Network &amp; Infrastructure</div>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_host" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span style="display:inline-flex;align-items:center;gap:6px;"><img src="/net-icons/host.svg" style="width:15px;height:15px;"> Host</span><code style="font-size:0.85em; color:#94a3b8;">icon: net:host</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_server" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span style="display:inline-flex;align-items:center;gap:6px;"><img src="/net-icons/server.svg" style="width:15px;height:15px;"> Server</span><code style="font-size:0.85em; color:#94a3b8;">icon: net:server</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_router" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span style="display:inline-flex;align-items:center;gap:6px;"><img src="/net-icons/router.svg" style="width:15px;height:15px;"> Router</span><code style="font-size:0.85em; color:#94a3b8;">icon: net:router</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_switch" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span style="display:inline-flex;align-items:center;gap:6px;"><img src="/net-icons/switch.svg" style="width:15px;height:15px;"> Switch</span><code style="font-size:0.85em; color:#94a3b8;">icon: net:switch</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_firewall" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span style="display:inline-flex;align-items:center;gap:6px;"><img src="/net-icons/firewall.svg" style="width:15px;height:15px;"> Firewall</span><code style="font-size:0.85em; color:#94a3b8;">icon: net:firewall</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_gateway" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span style="display:inline-flex;align-items:center;gap:6px;"><img src="/net-icons/gateway.svg" style="width:15px;height:15px;"> Gateway</span><code style="font-size:0.85em; color:#94a3b8;">icon: net:gateway</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_lb" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span style="display:inline-flex;align-items:center;gap:6px;"><img src="/net-icons/loadbalancer.svg" style="width:15px;height:15px;"> Load Balancer</span><code style="font-size:0.85em; color:#94a3b8;">icon: net:loadbalancer</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_cloud_net" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span style="display:inline-flex;align-items:center;gap:6px;"><img src="/net-icons/cloud.svg" style="width:15px;height:15px;"> Cloud / CDN</span><code style="font-size:0.85em; color:#94a3b8;">icon: net:cloud</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_db_net" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span style="display:inline-flex;align-items:center;gap:6px;"><img src="/net-icons/database.svg" style="width:15px;height:15px;"> Database</span><code style="font-size:0.85em; color:#94a3b8;">icon: net:database</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_k8s_pod" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span style="display:inline-flex;align-items:center;gap:6px;"><img src="/gv-icons/k8s_pod.svg" style="width:15px;height:15px;"> K8s Pod</span><code style="font-size:0.85em; color:#94a3b8;">icon: net:k8s_pod</code></button>
+
+                      <div class="wb-snippet-cat" style="padding: 4px 10px; font-size: 0.74em; text-transform: uppercase; letter-spacing: 0.5px; color: #38bdf8; font-weight: 700; background: #1e293b; margin-top: 2px;">Containers, Links &amp; Styling</div>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_container" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Group Container</span><code style="font-size:0.85em; color:#94a3b8;">zone: "Label" { ... }</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_container_dashed" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Dashed Boundary</span><code style="font-size:0.85em; color:#94a3b8;">style.stroke-dash: 4</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_link" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Directed Link</span><code style="font-size:0.85em; color:#94a3b8;">a -&gt; b: "Label"</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_link_bi" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Bidirectional Link</span><code style="font-size:0.85em; color:#94a3b8;">a &lt;-&gt; b: "Sync"</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_link_dashed" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Dashed Async Link</span><code style="font-size:0.85em; color:#94a3b8;">stroke-dash: 4</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_link_highlight" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Highlighted Alert Link</span><code style="font-size:0.85em; color:#f59e0b;">stroke: "#f59e0b"</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_style_highlight" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Highlight Existing Node</span><code style="font-size:0.85em; color:#38bdf8;">node.style.stroke</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="wb_classes" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Reusable Style Classes</span><code style="font-size:0.85em; color:#94a3b8;">classes: { ... }</code></button>
+
+                      <div class="wb-snippet-cat" style="padding: 4px 10px; font-size: 0.74em; text-transform: uppercase; letter-spacing: 0.5px; color: #4ade80; font-weight: 700; background: #1e293b; margin-top: 2px;">D2 ERB / DSL Helpers</div>
+                      <button type="button" class="wb-snippet-item" data-snippet="dsl_loop" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Ruby Loop (.each)</span><code style="font-size:0.85em; color:#94a3b8;">&lt;% (1..3).each %&gt;</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="dsl_server" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>DSL Server</span><code style="font-size:0.85em; color:#94a3b8;">&lt;%= server(...) %&gt;</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="dsl_container" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>DSL Container</span><code style="font-size:0.85em; color:#94a3b8;">container(...) do</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="dsl_chain" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>DSL Chain</span><code style="font-size:0.85em; color:#94a3b8;">chain(a, b, c)</code></button>
+                      <button type="button" class="wb-snippet-item" data-snippet="dsl_links" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>DSL Multi-Links</span><code style="font-size:0.85em; color:#94a3b8;">links(from, *to)</code></button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- D2 Icon Library Picker -->
+                <div id="wb-icons-wrapper" style="position: relative; display: inline-block;">
+                  <button type="button" id="wb-icons-btn" title="Browse &amp; insert D2 icons (icons.d2lang.com)" style="height: 26px; padding: 0 9px; border-radius: 4px; border: 1px solid #475569; background: #1e293b; color: #f8fafc; font-size: 0.76em; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; font-weight: 600; transition: background 0.15s;">
+                    <i class="fas fa-icons" style="color: #38bdf8;"></i>
+                    <span>Icons</span>
+                    <i class="fas fa-caret-down" style="font-size: 0.75em; color: #94a3b8;"></i>
+                  </button>
+                  <div id="wb-icons-menu" style="display: none; position: absolute; left: 0; top: calc(100% + 4px); width: 340px; max-width: calc(100vw - 32px); background: #0f172a; border: 1px solid #475569; border-radius: 7px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.75); z-index: 950; overflow: hidden;">
+                    <div style="padding: 8px; border-bottom: 1px solid #334155; background: #1e293b;">
+                      <input type="text" id="wb-icons-search" placeholder="Search 1,480 icons (aws, k8s, redis, server...)" autocomplete="off" style="width: 100%; box-sizing: border-box; background: #0f172a; border: 1px solid #475569; color: #f8fafc; padding: 5px 8px; border-radius: 4px; font-size: 0.8em; outline: none;" />
+                      <div id="wb-icons-cats" style="display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap;">
+                        <button type="button" class="wb-icon-cat-btn active" data-cat="all" style="padding: 2px 8px; font-size: 0.74em; border-radius: 999px; border: 1px solid #38bdf8; background: #0284c7; color: #ffffff; cursor: pointer; font-weight: 600;">All</button>
+                        <button type="button" class="wb-icon-cat-btn" data-cat="Cloud" style="padding: 2px 8px; font-size: 0.74em; border-radius: 999px; border: 1px solid #475569; background: #0f172a; color: #cbd5e1; cursor: pointer;">Cloud</button>
+                        <button type="button" class="wb-icon-cat-btn" data-cat="Graphics" style="padding: 2px 8px; font-size: 0.74em; border-radius: 999px; border: 1px solid #475569; background: #0f172a; color: #cbd5e1; cursor: pointer;">Graphics</button>
+                        <button type="button" class="wb-icon-cat-btn" data-cat="Emojis" style="padding: 2px 8px; font-size: 0.74em; border-radius: 999px; border: 1px solid #475569; background: #0f172a; color: #cbd5e1; cursor: pointer;">Emojis</button>
+                      </div>
+                    </div>
+                    <div id="wb-icons-grid" style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; padding: 8px; max-height: 290px; overflow-y: auto; background: #0f172a;"></div>
+                    <div style="padding: 5px 8px; border-top: 1px solid #334155; background: #1e293b; display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 0.72em;">
+                      <span id="wb-icons-footer-preview" style="color: #cbd5e1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Select an icon</span>
+                      <span style="color: #64748b; white-space: nowrap;">Click: icon: URL &middot; Right: URL</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <span style="color: #64748b; font-size: 0.72em; white-space: nowrap;">Ctrl+Shift+S snippets</span>
+            </div>
+
+            <div id="wb-d2-editor-wrap" style="flex: 1 1 0%; min-height: 0; position: relative; overflow: hidden;">
+              <textarea id="wb-d2-textarea" style="width: 100%; height: 100%; background: #0f172a; color: #e2e8f0; border: none; padding: 10px; font-family: ui-monospace, monospace; font-size: 13px; resize: none; outline: none;"></textarea>
+            </div>
+            <div style="padding: 5px 10px; background: #131d31; border-top: 1px solid #334155; border-radius: 0 0 5px 5px; font-size: 0.72em; color: #94a3b8; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-shrink: 0;">
               <span><code style="color: #38bdf8;"># @scene 1 | Narration</code> &middot; <code style="color: #fbbf24;"># @clear</code> / <code style="color: #c084fc;"># @from 1</code></span>
               <span id="wb-vim-mode" style="color: #f59e0b; font-weight: 700;"></span>
             </div>
@@ -285,4 +394,137 @@
     <i class="fas fa-code" style="color: #c084fc; width: 14px; text-align: center;"></i>
     <span>Download Script (.wb.json)</span>
   </button>
+</div>
+
+<!-- New Whiteboard Animation Modal (Choose title, starting template with live scene preview, board theme & D2 layout) -->
+<div id="wb-new-modal" class="w3-modal" style="z-index: 10060; background: rgba(0, 0, 0, 0.75); display: none;">
+  <div class="w3-modal-content w3-round-large" style="background: #1e293b; color: #f8fafc; border: 1px solid #475569; max-width: 900px; width: 94%; margin: 5vh auto; overflow: hidden; box-shadow: 0 20px 40px rgba(0,0,0,0.85); display: flex; flex-direction: column;">
+    <div style="padding: 12px 18px; background: #0f172a; border-bottom: 1px solid #334155; display: flex; align-items: center; justify-content: space-between; flex: none;">
+      <span style="font-weight: 600; font-size: 1em; color: #c084fc; display: flex; align-items: center; gap: 8px;">
+        <i class="fas fa-chalkboard"></i> <span id="wb-new-modal-title">Create New Whiteboard Animation</span>
+      </span>
+      <button type="button" id="wb-new-modal-close" style="background: transparent; border: none; color: #94a3b8; font-size: 1.2em; cursor: pointer;" title="Close">&times;</button>
+    </div>
+
+    <div style="padding: 16px 18px; display: flex; gap: 18px; flex-wrap: wrap;">
+      <!-- Left Column: Settings -->
+      <div style="flex: 1 1 330px; min-width: 280px; display: flex; flex-direction: column; gap: 12px;">
+        <div id="wb-new-draft-row" style="display: none; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 10px; background: rgba(168, 85, 247, 0.12); border: 1px solid rgba(168, 85, 247, 0.35); border-radius: 5px; font-size: 0.8em; color: #e9d5ff;">
+          <span style="display: inline-flex; align-items: center; gap: 6px;">
+            <i class="fas fa-history" style="color: #c084fc;"></i> Unsaved local draft available
+          </span>
+          <button type="button" id="wb-new-resume-draft-btn" style="background: #7e22ce; border: 1px solid #a855f7; color: #ffffff; border-radius: 4px; padding: 3px 9px; font-size: 0.92em; font-weight: 600; cursor: pointer; white-space: nowrap;">Resume Draft</button>
+        </div>
+
+        <div>
+          <label for="wb-new-title-input" style="display: block; font-size: 0.85em; font-weight: 600; color: #cbd5e1; margin-bottom: 6px;">
+            <i class="fas fa-tag" style="color: #c084fc;"></i> Animation Title
+          </label>
+          <input type="text" id="wb-new-title-input" placeholder="e.g. System Architecture Walkthrough" spellcheck="false" autocomplete="off" style="width: 100%; box-sizing: border-box; background: #0f172a; border: 1px solid #475569; border-radius: 4px; padding: 7px 10px; color: #f8fafc; font-size: 0.9em;" />
+        </div>
+
+        <div>
+          <label for="wb-new-template-select" style="display: block; font-size: 0.85em; font-weight: 600; color: #cbd5e1; margin-bottom: 6px;">
+            <i class="fas fa-layer-group" style="color: #c084fc;"></i> Starting Template
+          </label>
+          <select id="wb-new-template-select" style="width: 100%; box-sizing: border-box; background: #0f172a; border: 1px solid #475569; border-radius: 4px; padding: 7px 10px; color: #f8fafc; font-size: 0.9em; cursor: pointer;">
+            <option value="blank_scenes">Blank Multi-Scene Canvas (2 Scenes)</option>
+            <optgroup label="D2 Multi-Layout &amp; Sequences">
+              <option value="arch_explainer" selected>System Design Architecture (4 Scenes)</option>
+              <option value="mixed_layouts">Mixed Layouts Grid — Tree + Cycle + Sequence (4 Scenes)</option>
+              <option value="api_sequence">API Request &amp; Auth Sequence (4 Scenes)</option>
+            </optgroup>
+            <optgroup label="Cloud &amp; Infrastructure">
+              <option value="enterprise_tiers">Enterprise Multi-Tier Architecture (4 Scenes)</option>
+              <option value="cloud_vpc">Cloud VPC &amp; Subnets (4 Scenes)</option>
+              <option value="k8s_traffic">Kubernetes Ingress &amp; Cluster Flow (4 Scenes)</option>
+              <option value="cicd_pipeline">Automated CI/CD Delivery Pipeline (4 Scenes)</option>
+              <option value="network_dmz">Multi-Tier Network &amp; DMZ Topology (4 Scenes)</option>
+            </optgroup>
+            <optgroup label="Systems &amp; Software Architecture">
+              <option value="microservices_kafka">Event-Driven Microservices &amp; Kafka (4 Scenes)</option>
+              <option value="raft_consensus">Distributed Consensus / Raft Protocol (4 Scenes)</option>
+              <option value="data_pipeline">Real-Time Data &amp; Analytics Pipeline (4 Scenes)</option>
+              <option value="erd_schema">Relational Database Schema / ERD (3 Scenes)</option>
+              <option value="c4_containers">C4 Container Architecture Overview (4 Scenes)</option>
+            </optgroup>
+            <optgroup label="Processes, Flowcharts &amp; Lifecycle">
+              <option value="decision_flowchart">Decision Flowchart &amp; Routing (4 Scenes)</option>
+              <option value="state_machine">State Transition Lifecycle / FSM (4 Scenes)</option>
+            </optgroup>
+            <optgroup label="Mindmaps &amp; Brainstorming">
+              <option value="mindmap_tree">Mindmap — Topic Breakdown (4 Scenes)</option>
+            </optgroup>
+            <optgroup label="Whiteboard Explainers &amp; Storytelling">
+              <option value="security_attack">Autonomous AI Agent Attack Loop (4 Scenes)</option>
+              <option value="before_after">Before vs. After Architecture (# @clear, 3 Scenes)</option>
+              <option value="incident_timeline">Incident Response &amp; Failover Drill (4 Scenes)</option>
+              <option value="rag_llm_pipeline">LLM &amp; RAG Retrieval Pipeline (4 Scenes)</option>
+              <option value="zero_trust_auth">Zero-Trust OIDC / JWT Auth Flow (4 Scenes)</option>
+              <option value="two_col_comparison">Side-by-Side Comparison Grid (3 Scenes)</option>
+            </optgroup>
+          </select>
+          <div id="wb-new-template-desc" style="margin-top: 6px; font-size: 0.78em; color: #94a3b8; line-height: 1.4; background: rgba(15, 23, 42, 0.5); padding: 6px 10px; border-radius: 4px; border: 1px solid #334155; min-height: 44px; box-sizing: border-box;">
+            Layered system architecture revealed progressively across 4 narrated scenes.
+          </div>
+        </div>
+
+        <div>
+          <label for="wb-new-theme-select" style="display: block; font-size: 0.85em; font-weight: 600; color: #cbd5e1; margin-bottom: 6px;">
+            <i class="fas fa-palette" style="color: #c084fc;"></i> Board Theme
+          </label>
+          <select id="wb-new-theme-select" style="width: 100%; box-sizing: border-box; background: #0f172a; border: 1px solid #475569; border-radius: 4px; padding: 7px 10px; color: #f8fafc; font-size: 0.9em; cursor: pointer;">
+            <option value="slate" selected>Dark Slate (CTLABS)</option>
+            <option value="whiteboard">Whiteboard (Clean)</option>
+            <option value="dotgrid">Whiteboard (Dot Grid)</option>
+            <option value="chalkboard">Chalkboard</option>
+          </select>
+        </div>
+
+        <div style="display: flex; gap: 12px; align-items: flex-end;">
+          <div style="flex: 1;">
+            <label for="wb-new-layout-select" style="display: block; font-size: 0.85em; font-weight: 600; color: #cbd5e1; margin-bottom: 6px;">
+              <i class="fas fa-cogs" style="color: #c084fc;"></i> D2 Layout Engine
+            </label>
+            <select id="wb-new-layout-select" style="width: 100%; box-sizing: border-box; background: #0f172a; border: 1px solid #475569; border-radius: 4px; padding: 7px 10px; color: #f8fafc; font-size: 0.9em; cursor: pointer;">
+              <option value="tala" selected>tala (native)</option>
+              <option value="dagre">dagre</option>
+              <option value="elk">elk (layered)</option>
+            </select>
+          </div>
+          <label style="display: inline-flex; align-items: center; gap: 7px; height: 35px; padding: 0 10px; background: #0f172a; border: 1px solid #475569; border-radius: 4px; color: #e2e8f0; font-size: 0.84em; cursor: pointer; user-select: none; flex-shrink: 0;">
+            <input type="checkbox" id="wb-new-sketch-toggle" checked style="cursor: pointer; accent-color: #38bdf8; width: 15px; height: 15px;" />
+            <span>Sketch</span>
+          </label>
+        </div>
+
+        <div id="wb-new-error" style="display: none; color: #fca5a5; background: #450a0a; border: 1px solid #7f1d1d; border-radius: 4px; padding: 6px 10px; font-size: 0.82em;"></div>
+      </div>
+
+      <!-- Right Column: Live Multi-Scene Template Preview -->
+      <div style="flex: 1 1 400px; min-width: 280px; display: flex; flex-direction: column;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+          <label style="font-size: 0.85em; font-weight: 600; color: #cbd5e1; display: flex; align-items: center; gap: 6px; margin: 0;">
+            <i class="fas fa-eye" style="color: #c084fc;"></i> Template Preview
+          </label>
+          <span id="wb-new-preview-status" style="font-size: 0.74em; color: #94a3b8;">Live preview</span>
+        </div>
+        <div id="wb-new-preview-container" style="flex: 1; min-height: 250px; max-height: 310px; background: #1e293b; border: 1px solid #334155; border-radius: 6px; display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden; padding: 8px; box-sizing: border-box;">
+          <div id="wb-new-preview-loading" style="display: none; position: absolute; inset: 0; background: rgba(15, 23, 42, 0.72); z-index: 5; align-items: center; justify-content: center; color: #38bdf8; font-size: 0.85em; gap: 8px;">
+            <i class="fas fa-spinner fa-spin"></i> Rendering preview...
+          </div>
+          <div id="wb-new-preview-svg" style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden;"></div>
+        </div>
+        <div id="wb-new-preview-scenes" style="display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-top: 8px; min-height: 24px;"></div>
+        <div id="wb-new-preview-narration" style="margin-top: 5px; font-size: 0.76em; color: #cbd5e1; background: rgba(15, 23, 42, 0.55); border: 1px solid #334155; border-radius: 4px; padding: 5px 9px; min-height: 32px; line-height: 1.35; box-sizing: border-box;"></div>
+      </div>
+    </div>
+
+    <div style="padding: 12px 18px; background: #0f172a; border-top: 1px solid #334155; display: flex; justify-content: flex-end; gap: 8px; flex: none;">
+      <button type="button" id="wb-new-modal-cancel" style="background: #1e293b; border: 1px solid #475569; color: #cbd5e1; border-radius: 4px; padding: 7px 16px; font-size: 0.85em; cursor: pointer;">Cancel</button>
+      <button type="button" id="wb-new-modal-create" style="background: #0284c7; border: 1px solid #38bdf8; color: #ffffff; border-radius: 4px; padding: 7px 18px; font-size: 0.85em; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
+        <i class="fas fa-plus"></i> <span id="wb-new-modal-create-label">Create Whiteboard</span>
+      </button>
+    </div>
+  </div>
 </div>
