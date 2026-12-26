@@ -766,6 +766,9 @@
                     <button type="button" class="annotator-tool-btn video-ann-tool-btn" data-tool="text" title="Text Label (T)">
                       <i class="fas fa-font"></i><span>Text</span>
                     </button>
+                    <button type="button" class="annotator-tool-btn video-ann-tool-btn" data-tool="tts" title="Add TTS Voiceover Narration at playhead (O)">
+                      <i class="fas fa-microphone-alt" style="color: #c084fc;"></i><span>TTS</span>
+                    </button>
                   </div>
 
                   <div class="annotator-divider"></div>
@@ -841,9 +844,70 @@
                         </span>
                         <input type="checkbox" id="video-setting-audio-lane-checkbox" style="cursor: pointer; accent-color: #10b981; width: 15px; height: 15px;" />
                       </label>
+                      <div style="border-top: 1px solid #334155; margin: 4px 0;"></div>
+                      <label style="display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; cursor: pointer; color: #f8fafc; font-size: 0.84em; user-select: none; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
+                        <span style="display: flex; align-items: center; gap: 8px;">
+                          <i class="fas fa-microphone-alt" style="color: #c084fc; width: 14px; text-align: center;"></i> Play TTS Voiceover
+                        </span>
+                        <input type="checkbox" id="video-setting-tts-enabled-checkbox" checked style="cursor: pointer; accent-color: #c084fc; width: 15px; height: 15px;" />
+                      </label>
+                      <label style="display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; cursor: pointer; color: #f8fafc; font-size: 0.84em; user-select: none; transition: background 0.15s;" onmouseover="this.style.background='#334155'" onmouseout="this.style.background='transparent'">
+                        <span style="display: flex; align-items: center; gap: 8px;">
+                          <i class="fas fa-closed-captioning" style="color: #38bdf8; width: 14px; text-align: center;"></i> Show TTS Subtitles
+                        </span>
+                        <input type="checkbox" id="video-setting-tts-captions-checkbox" checked style="cursor: pointer; accent-color: #38bdf8; width: 15px; height: 15px;" />
+                      </label>
                     </div>
                   </div>
                 </div>
+              </div>
+
+              <!-- Row 2: TTS Narration Editor Bar (shown when a TTS segment is selected in edit mode) -->
+              <div id="video-ann-tts-bar" style="display: none; flex-direction: column; gap: 6px; padding: 7px 14px; background: #0f172a; border-top: 1px solid #334155; width: 100%; box-sizing: border-box;">
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%;">
+                  <span style="display: inline-flex; align-items: center; gap: 5px; font-size: 0.76em; font-weight: 700; color: #c084fc; text-transform: uppercase; letter-spacing: 0.4px; flex-shrink: 0;">
+                    <i class="fas fa-microphone-alt"></i> TTS Voiceover
+                  </span>
+                  <select id="video-ann-tts-voice" title="TTS Voice" style="height: 26px; background: #1e293b; border: 1px solid #475569; border-radius: 4px; color: #e2e8f0; padding: 0 7px; font-size: 0.78em; cursor: pointer; outline: none; max-width: 240px;">
+                    <optgroup label="Local Neural (Kokoro-82M &middot; Offline)">
+                      <option value="kokoro:am_michael" selected>Michael (US Male &middot; Local HD)</option>
+                      <option value="kokoro:af_heart">Heart (US Female &middot; Local HD)</option>
+                      <option value="kokoro:af_bella">Bella (US Female &middot; Local HD)</option>
+                      <option value="kokoro:am_fenrir">Fenrir (US Male &middot; Local HD)</option>
+                      <option value="kokoro:bm_george">George (UK Male &middot; Local HD)</option>
+                      <option value="kokoro:bm_daniel">Daniel (UK Male &middot; Local HD)</option>
+                      <option value="kokoro:bf_emma">Emma (UK Female &middot; Local HD)</option>
+                      <option value="kokoro:bf_alice">Alice (UK Female &middot; Local HD)</option>
+                    </optgroup>
+                    <optgroup label="Edge Neural (German &middot; Online)">
+                      <option value="de-DE-FlorianMultilingualNeural">Florian (DE Male &middot; Multilingual HD)</option>
+                      <option value="de-DE-SeraphinaMultilingualNeural">Seraphina (DE Female &middot; Multilingual HD)</option>
+                    </optgroup>
+                  </select>
+                  <select id="video-ann-tts-rate" title="Speech Rate" style="height: 26px; background: #1e293b; border: 1px solid #475569; border-radius: 4px; color: #e2e8f0; padding: 0 6px; font-size: 0.78em; cursor: pointer; outline: none;">
+                    <option value="-15%">0.85x</option>
+                    <option value="+0%" selected>1.0x</option>
+                    <option value="+12%">1.12x</option>
+                    <option value="+25%">1.25x</option>
+                  </select>
+                  <label title="Show subtitle caption on video while speaking" style="display: inline-flex; align-items: center; gap: 4px; font-size: 0.76em; color: #cbd5e1; cursor: pointer; user-select: none;">
+                    <input type="checkbox" id="video-ann-tts-caption" checked style="cursor: pointer; accent-color: #38bdf8;" />
+                    <span>CC</span>
+                  </label>
+                  <label title="Audio ducking: automatically lowers the video's original audio volume to 20% while TTS speaks, then restores it" style="display: inline-flex; align-items: center; gap: 4px; font-size: 0.76em; color: #cbd5e1; cursor: pointer; user-select: none;">
+                    <input type="checkbox" id="video-ann-tts-duck" checked style="cursor: pointer; accent-color: #c084fc;" />
+                    <span>Duck video audio</span>
+                  </label>
+                  <div style="margin-left: auto; display: inline-flex; align-items: center; gap: 6px;">
+                    <button type="button" id="video-ann-tts-test-btn" title="Synthesize, preview voice, and auto-fit segment duration (Ctrl+Enter)" style="height: 26px; padding: 0 10px; border-radius: 4px; border: 1px solid #a855f7; background: rgba(168, 85, 247, 0.2); color: #e9d5ff; font-size: 0.78em; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;">
+                      <i class="fas fa-volume-up"></i> <span>Test &amp; Fit</span>
+                    </button>
+                    <button type="button" id="video-ann-tts-fit-btn" title="Synthesize silently and snap segment end time to exact speech duration" style="height: 26px; padding: 0 8px; border-radius: 4px; border: 1px solid #475569; background: #1e293b; color: #cbd5e1; font-size: 0.76em; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;">
+                      <i class="fas fa-ruler-horizontal" style="color: #38bdf8;"></i> <span>Fit</span>
+                    </button>
+                  </div>
+                </div>
+                <textarea id="video-ann-tts-text" rows="2" placeholder="Type voiceover narration (Enter = new line & natural pause · Ctrl+Enter = Test & Fit)..." style="width: 100%; min-height: 44px; max-height: 160px; box-sizing: border-box; background: #1e293b; border: 1px solid #475569; border-radius: 4px; color: #f8fafc; padding: 6px 9px; font-size: 0.83em; line-height: 1.4; font-family: inherit; resize: vertical; outline: none;"></textarea>
               </div>
 
             </div>
@@ -922,6 +986,12 @@
                     </button>
                     <button type="button" id="video-tl-vol-btn" class="video-tl-btn" title="Mute/Unmute (M)" style="background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.35); color: #34d399; border-radius: 4px; padding: 2px 7px; cursor: pointer; height: 24px; font-size: 0.8em; display: flex; align-items: center; justify-content: center; margin-left: 2px;">
                       <i class="fas fa-volume-up" id="video-tl-vol-icon"></i>
+                    </button>
+                    <button type="button" id="video-tl-tts-btn" class="video-tl-btn" title="TTS Voiceover ON — Click to mute TTS narration" style="display: none; background: rgba(168, 85, 247, 0.15); border: 1px solid rgba(168, 85, 247, 0.45); color: #d8b4fe; border-radius: 4px; padding: 2px 7px; cursor: pointer; height: 24px; font-size: 0.76em; font-weight: 600; align-items: center; gap: 4px; margin-left: 2px;">
+                      <i class="fas fa-microphone-alt"></i> <span>TTS</span>
+                    </button>
+                    <button type="button" id="video-tl-cc-btn" class="video-tl-btn" title="TTS Subtitles ON — Click to hide captions" style="display: none; background: rgba(56, 189, 248, 0.15); border: 1px solid rgba(56, 189, 248, 0.45); color: #38bdf8; border-radius: 4px; padding: 2px 7px; cursor: pointer; height: 24px; font-size: 0.76em; font-weight: 600; align-items: center; gap: 4px;">
+                      <i class="fas fa-closed-captioning"></i> <span>CC</span>
                     </button>
                   </div>
 
@@ -1935,7 +2005,7 @@
                   <i class="fas fa-highlighter"></i> Burn-in Annotations into Video (.webm)
                 </div>
                 <div id="export-video-ann-hint" style="color: #94a3b8; font-size: 0.8em; margin-top: 2px;">
-                  Renders callouts, arrows, boxes, highlights, badges, and text overlays directly into the video frames.
+                  Renders callouts, arrows, boxes, highlights, badges, text overlays, and TTS voiceover audio + subtitles directly into the exported video.
                 </div>
               </div>
             </label>

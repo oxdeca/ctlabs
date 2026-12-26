@@ -58,7 +58,6 @@ PKGS=(
   'graphviz'
   'pandoc'
   'weasyprint'
-  'espeak-ng'
   'epel-release'
   'htop'
   'ruby'
@@ -150,6 +149,17 @@ packages() {
     ${CURL} -fsSL https://d2lang.com/install.sh | sh -s -- --prefix=/usr/local > /dev/null 2>&1
   fi
   ${PIP} install -q edge-tts > /dev/null 2>&1 || true
+
+  # Local open-source Kokoro-82M neural TTS (24 kHz ONNX, Apache-2.0)
+  ${DNF} install -y -q python3.12 > /dev/null 2>&1 || true
+  if command -v python3.12 >/dev/null 2>&1; then
+    ${MKDIR} -p /opt/kokoro-tts/models
+    [ -x /opt/kokoro-tts/venv/bin/python ] || python3.12 -m venv /opt/kokoro-tts/venv
+    /opt/kokoro-tts/venv/bin/pip install -q kokoro-onnx > /dev/null 2>&1 || true
+    KOKORO_BASE="https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0"
+    [ -s /opt/kokoro-tts/models/kokoro-v1.0.onnx ] || ${CURL} -fsSL "${KOKORO_BASE}/kokoro-v1.0.onnx" -o /opt/kokoro-tts/models/kokoro-v1.0.onnx || true
+    [ -s /opt/kokoro-tts/models/voices-v1.0.bin ] || ${CURL} -fsSL "${KOKORO_BASE}/voices-v1.0.bin" -o /opt/kokoro-tts/models/voices-v1.0.bin || true
+  fi
 }
 
 config() {

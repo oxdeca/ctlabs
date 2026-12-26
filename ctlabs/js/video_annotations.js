@@ -76,11 +76,38 @@
   let tlSettingsMenuEl = null;
   let tlSettingTimelineCheckboxEl = null;
   let tlSettingAudioLaneCheckboxEl = null;
+  let tlSettingTtsEnabledCheckboxEl = null;
+  let tlSettingTtsCaptionsCheckboxEl = null;
+  let tlTtsBtnEl = null;
+  let tlCcBtnEl = null;
+  let ttsBarEl = null;
+  let ttsTextEl = null;
+  let ttsVoiceEl = null;
+  let ttsRateEl = null;
+  let ttsCaptionEl = null;
+  let ttsDuckEl = null;
+  let ttsTestBtnEl = null;
+  let ttsFitBtnEl = null;
   let tlAudioLaneEl = null;
   let tlAudioCanvasEl = null;
   let tlAudioPlayheadEl = null;
   let audioWaveformCache = new Map();
   let audioWaveformLoadingId = null;
+
+  // TTS Voiceover state & cache
+  const DEFAULT_TTS_VOICE = 'kokoro:am_michael';
+  const DEFAULT_TTS_RATE = '+0%';
+  let ttsFallbackDefaultVoice = DEFAULT_TTS_VOICE;
+  const ttsAudioCache = new Map(); // cacheKey -> Promise<{ bytes: ArrayBuffer, duration: number }>
+  const ttsDurationMap = new Map(); // cacheKey -> number (seconds)
+  let ttsMeasureCtx = null;
+  let ttsAudioCtx = null;
+  const ttsActiveSources = new Map(); // annId -> { srcNode, key, duck }
+  const ttsTriggeredIds = new Set();
+  let ttsLastSyncTime = -1;
+  let ttsPreDuckVolume = null;
+  let ttsPreviewAudio = null;
+  let ttsPreviewUrl = null;
   let tlScrollEl = null;
   let tlZoomInnerEl = null;
   let tlZoomOutBtnEl = null;
@@ -180,6 +207,324 @@
     const div = document.createElement('div');
     div.textContent = str || '';
     return div.innerHTML;
+  }
+
+  // ---- TTS Voiceover Preferences, Synthesis Cache & Synchronized Playback ----
+  function isTtsEnabled() {
+    try { return localStorage.getItem('ctlabs_video_tts_enabled') !== 'false'; } catch (_) { return true; }
+  }
+
+  function isTtsCaptionsEnabled() {
+    try { return localStorage.getItem('ctlabs_video_tts_captions') !== 'false'; } catch (_) { return true; }
+  }
+
+  function getDefaultTtsVoice() {
+    try {
+      const saved = localStorage.getItem('ctlabs_video_tts_voice');
+      if (saved) return saved;
+    } catch (_) {}
+    return ttsFallbackDefaultVoice || DEFAULT_TTS_VOICE;
+  }
+
+  function getDefaultTtsRate() {
+    try {
+      const saved = localStorage.getItem('ctlabs_video_tts_rate');
+      if (saved) return saved;
+    } catch (_) {}
+    return DEFAULT_TTS_RATE;
+  }
+
+  function getTtsCacheKey(text, voice, rate) {
+    return `${voice || getDefaultTtsVoice()}|${rate || getDefaultTtsRate()}|${String(text || '').trim()}`;
+  }
+
+  function ensureTtsAudioContext() {
+    const AudioCtxClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtxClass) return null;
+    if (!ttsAudioCtx || ttsAudioCtx.state === 'closed') {
+      ttsAudioCtx = new AudioCtxClass();
+    }
+    if (ttsAudioCtx.state === 'suspended') {
+      ttsAudioCtx.resume().catch(() => {});
+    }
+    return ttsAudioCtx;
+  }
+
+  function decodeDurationFromBytes(arrayBuffer) {
+    const AudioCtxClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtxClass) return Promise.resolve(0);
+    const ctx = ensureTtsAudioContext();
+    if (!ctx) return Promise.resolve(0);
+    return ctx.decodeAudioData(arrayBuffer.slice(0))
+      .then(buf => (buf && isFinite(buf.duration)) ? buf.duration : 0)
+      .catch(() => 0);
+  }
+
+  function fetchTtsClip(text, voice, rate) {
+    const cleanText = String(text || '').trim();
+    if (!cleanText) return Promise.reject(new Error('Narration text is empty'));
+    const v = voice || getDefaultTtsVoice();
+    const r = rate || getDefaultTtsRate();
+    const key = getTtsCacheKey(cleanText, v, r);
+    if (ttsAudioCache.has(key)) {
+      return ttsAudioCache.get(key);
+    }
+
+    const p = fetch('/recordings/tts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: cleanText, voice: v, rate: r })
+    })
+      .then(async (resp) => {
+        if (!resp.ok) {
+          let msg = `TTS HTTP ${resp.status}`;
+          try {
+            const j = await resp.json();
+            if (j && j.error) msg = j.error;
+          } catch (_) {}
+          throw new Error(msg);
+        }
+        const bytes = await resp.arrayBuffer();
+        const contentType = resp.headers.get('Content-Type') || (v.startsWith('kokoro:') ? 'audio/wav' : 'audio/mpeg');
+        const engine = resp.headers.get('X-TTS-Engine') || '';
+        const duration = await decodeDurationFromBytes(bytes);
+        if (duration > 0) ttsDurationMap.set(key, duration);
+        return { bytes, duration, key, contentType, engine };
+      })
+      .catch((err) => {
+        ttsAudioCache.delete(key);
+        throw err;
+      });
+
+    ttsAudioCache.set(key, p);
+    return p;
+  }
+
+  function prefetchTtsAnnotations() {
+    if (!isTtsEnabled()) return;
+    const ttsAnns = annotations.filter(a => a.type === 'tts' && String(a.text || '').trim().length > 0);
+    ttsAnns.forEach((ann) => {
+      fetchTtsClip(ann.text, ann.voice || getDefaultTtsVoice(), ann.rate || getDefaultTtsRate()).catch(() => {});
+    });
+  }
+
+  function stopTtsPreview() {
+    if (ttsPreviewAudio) {
+      try { ttsPreviewAudio.pause(); } catch (_) {}
+      ttsPreviewAudio = null;
+    }
+    if (ttsPreviewUrl) {
+      try { URL.revokeObjectURL(ttsPreviewUrl); } catch (_) {}
+      ttsPreviewUrl = null;
+    }
+  }
+
+  function updateVideoDucking() {
+    if (!videoEl || (nativeVideoEl && videoEl !== nativeVideoEl)) return;
+    let shouldDuck = false;
+    ttsActiveSources.forEach((entry) => {
+      if (entry && entry.duck) shouldDuck = true;
+    });
+    if (shouldDuck && !videoEl.paused && !videoEl.muted) {
+      if (ttsPreDuckVolume === null) {
+        ttsPreDuckVolume = typeof videoEl.volume === 'number' ? videoEl.volume : 1;
+      }
+      const ducked = Math.min(ttsPreDuckVolume, 0.2);
+      if (Math.abs(videoEl.volume - ducked) > 0.01) {
+        try { videoEl.volume = ducked; } catch (_) {}
+      }
+    } else if (ttsPreDuckVolume !== null) {
+      const restore = ttsPreDuckVolume;
+      ttsPreDuckVolume = null;
+      try { videoEl.volume = restore; } catch (_) {}
+    }
+  }
+
+  function stopAllTtsPlayback(clearTriggers = true) {
+    ttsActiveSources.forEach((entry) => {
+      try { entry.srcNode.onended = null; } catch (_) {}
+      try { entry.srcNode.stop(); } catch (_) {}
+      try { entry.srcNode.disconnect(); } catch (_) {}
+    });
+    ttsActiveSources.clear();
+    if (clearTriggers) {
+      ttsTriggeredIds.clear();
+      ttsLastSyncTime = -1;
+    }
+    updateVideoDucking();
+  }
+
+  function syncTtsPlayback() {
+    if (!videoEl || videoEl.paused || videoEl.ended || videoEl.muted || !isTtsEnabled()) {
+      if (ttsActiveSources.size > 0 || ttsPreDuckVolume !== null) {
+        stopAllTtsPlayback(true);
+      }
+      return;
+    }
+
+    const curTime = videoEl.currentTime || 0;
+    const rateNow = (typeof videoEl.playbackRate === 'number' && videoEl.playbackRate > 0) ? videoEl.playbackRate : 1;
+
+    // Reset triggers on backward seek or large forward jump
+    if (ttsLastSyncTime >= 0 && (curTime < ttsLastSyncTime - 0.12 || curTime - ttsLastSyncTime > 0.65)) {
+      stopAllTtsPlayback(true);
+    }
+    ttsLastSyncTime = curTime;
+
+    // Clear trigger flags for clips whose startTime is now ahead of playhead
+    const byId = new Map();
+    annotations.forEach(a => byId.set(a.id, a));
+
+    for (const id of Array.from(ttsTriggeredIds)) {
+      const ann = byId.get(id);
+      if (!ann || curTime < ann.startTime - 0.1 || curTime > ann.endTime + 0.3) {
+        ttsTriggeredIds.delete(id);
+      }
+    }
+
+    // Stop any playing source whose annotation disappeared, changed, or left active range
+    for (const [id, entry] of Array.from(ttsActiveSources.entries())) {
+      const ann = byId.get(id);
+      const expectedKey = ann ? getTtsCacheKey(ann.text, ann.voice, ann.rate) : '';
+      if (!ann || ann.type !== 'tts' || expectedKey !== entry.key || curTime < ann.startTime - 0.15 || curTime > ann.endTime + 0.35) {
+        try { entry.srcNode.onended = null; } catch (_) {}
+        try { entry.srcNode.stop(); } catch (_) {}
+        try { entry.srcNode.disconnect(); } catch (_) {}
+        ttsActiveSources.delete(id);
+      } else if (entry.srcNode && entry.srcNode.playbackRate && Math.abs(entry.srcNode.playbackRate.value - rateNow) > 0.01) {
+        try { entry.srcNode.playbackRate.value = rateNow; } catch (_) {}
+      }
+    }
+
+    // Launch any newly active TTS annotation clips
+    const activeTts = annotations.filter(a =>
+      a.type === 'tts' &&
+      String(a.text || '').trim().length > 0 &&
+      curTime >= a.startTime &&
+      curTime < a.endTime - 0.06
+    );
+
+    activeTts.forEach((ann) => {
+      if (ttsActiveSources.has(ann.id) || ttsTriggeredIds.has(ann.id)) return;
+      ttsTriggeredIds.add(ann.id);
+      const voice = ann.voice || getDefaultTtsVoice();
+      const rate = ann.rate || getDefaultTtsRate();
+      const clipKey = getTtsCacheKey(ann.text, voice, rate);
+      const recIdAtStart = currentRecordingId;
+
+      fetchTtsClip(ann.text, voice, rate)
+        .then(async (clip) => {
+          if (currentRecordingId !== recIdAtStart) return;
+          if (!videoEl || videoEl.paused || videoEl.ended || videoEl.muted || !isTtsEnabled()) {
+            ttsTriggeredIds.delete(ann.id);
+            return;
+          }
+          const latestAnn = annotations.find(a => a.id === ann.id);
+          if (!latestAnn || getTtsCacheKey(latestAnn.text, latestAnn.voice, latestAnn.rate) !== clipKey) {
+            ttsTriggeredIds.delete(ann.id);
+            return;
+          }
+          const nowT = videoEl.currentTime || 0;
+          if (nowT < latestAnn.startTime - 0.1 || nowT > latestAnn.endTime - 0.05) {
+            ttsTriggeredIds.delete(ann.id);
+            return;
+          }
+
+          const ctx = ensureTtsAudioContext();
+          if (!ctx) return;
+          const audioBuf = await ctx.decodeAudioData(clip.bytes.slice(0));
+          if (!videoEl || videoEl.paused || videoEl.ended || videoEl.muted || !isTtsEnabled()) return;
+
+          const offset = Math.max(0, (videoEl.currentTime || 0) - latestAnn.startTime);
+          if (offset >= audioBuf.duration - 0.05) return;
+
+          const srcNode = ctx.createBufferSource();
+          srcNode.buffer = audioBuf;
+          srcNode.playbackRate.value = (typeof videoEl.playbackRate === 'number' && videoEl.playbackRate > 0) ? videoEl.playbackRate : 1;
+          srcNode.connect(ctx.destination);
+
+          const remainingWindow = Math.max(0.1, latestAnn.endTime - (videoEl.currentTime || 0) + 0.25);
+          const playDur = Math.min(audioBuf.duration - offset, remainingWindow * srcNode.playbackRate.value);
+
+          const entry = { srcNode, key: clipKey, duck: latestAnn.duckVideo !== false };
+          ttsActiveSources.set(latestAnn.id, entry);
+          srcNode.onended = () => {
+            if (ttsActiveSources.get(latestAnn.id) === entry) {
+              ttsActiveSources.delete(latestAnn.id);
+              updateVideoDucking();
+            }
+          };
+          srcNode.start(0, offset, Math.max(0.05, playDur));
+          updateVideoDucking();
+        })
+        .catch(() => {
+          ttsTriggeredIds.delete(ann.id);
+        });
+    });
+
+    updateVideoDucking();
+  }
+
+  function updateTtsTimelineButtonsUI() {
+    const hasTts = annotations.some(a => a.type === 'tts');
+    const ttsOn = isTtsEnabled();
+    const ccOn = isTtsCaptionsEnabled();
+
+    if (tlSettingTtsEnabledCheckboxEl) tlSettingTtsEnabledCheckboxEl.checked = ttsOn;
+    if (tlSettingTtsCaptionsCheckboxEl) tlSettingTtsCaptionsCheckboxEl.checked = ccOn;
+
+    if (tlTtsBtnEl) {
+      tlTtsBtnEl.style.display = hasTts ? 'inline-flex' : 'none';
+      tlTtsBtnEl.style.color = ttsOn ? '#d8b4fe' : '#64748b';
+      tlTtsBtnEl.style.borderColor = ttsOn ? 'rgba(168, 85, 247, 0.45)' : '#334155';
+      tlTtsBtnEl.style.background = ttsOn ? 'rgba(168, 85, 247, 0.15)' : '#1e293b';
+      tlTtsBtnEl.title = ttsOn ? 'TTS Voiceover ON — Click to mute TTS narration' : 'TTS Voiceover OFF — Click to enable TTS narration';
+    }
+    if (tlCcBtnEl) {
+      tlCcBtnEl.style.display = hasTts ? 'inline-flex' : 'none';
+      tlCcBtnEl.style.color = ccOn ? '#38bdf8' : '#64748b';
+      tlCcBtnEl.style.borderColor = ccOn ? 'rgba(56, 189, 248, 0.45)' : '#334155';
+      tlCcBtnEl.style.background = ccOn ? 'rgba(56, 189, 248, 0.15)' : '#1e293b';
+      tlCcBtnEl.title = ccOn ? 'TTS Subtitles ON — Click to hide captions' : 'TTS Subtitles OFF — Click to show captions';
+    }
+  }
+
+  async function fitTtsAnnotationDuration(ann, { playPreview = false } = {}) {
+    if (!ann || ann.type !== 'tts') return false;
+    const text = String(ann.text || '').trim();
+    if (!text) {
+      showToast('Enter narration text first', 'fas fa-exclamation-circle', '#f59e0b');
+      return false;
+    }
+    const voice = ann.voice || getDefaultTtsVoice();
+    const rate = ann.rate || getDefaultTtsRate();
+    stopTtsPreview();
+
+    try {
+      const clip = await fetchTtsClip(text, voice, rate);
+      if (clip.duration > 0) {
+        ann.audioDuration = Math.round(clip.duration * 100) / 100;
+        const vDur = getVideoDuration();
+        const targetEnd = Math.round((ann.startTime + Math.max(0.6, clip.duration + 0.15)) * 10) / 10;
+        ann.endTime = (vDur > 0 && vDur > ann.startTime + 0.5) ? Math.min(vDur, targetEnd) : targetEnd;
+        resolveLaneCollision(ann);
+        render(true);
+        scheduleAutosave();
+      }
+      if (playPreview) {
+        const blob = new Blob([clip.bytes], { type: clip.contentType || (voice.startsWith('kokoro:') ? 'audio/wav' : 'audio/mpeg') });
+        ttsPreviewUrl = URL.createObjectURL(blob);
+        ttsPreviewAudio = new Audio(ttsPreviewUrl);
+        ttsPreviewAudio.onended = () => stopTtsPreview();
+        await ttsPreviewAudio.play();
+      }
+      const engineTag = clip.engine ? ` \u00B7 ${clip.engine}` : '';
+      showToast(`TTS ready (${clip.duration > 0 ? clip.duration.toFixed(1) + 's' : 'synthesized'}${engineTag})`, 'fas fa-microphone-alt', '#c084fc');
+      return true;
+    } catch (err) {
+      showToast(`TTS error: ${err.message || 'failed'}`, 'fas fa-exclamation-triangle', '#ef4444');
+      return false;
+    }
   }
 
   // Calculate and align overlay bounds with the video's active content rectangle
@@ -287,8 +632,8 @@
       return isEditMode ? (inRange || isSelected) : inRange;
     });
 
-    const activeKey = `${isEditMode ? '1' : '0'}|${selectedId || ''}|` + 
-      activeAnns.map(a => `${a.id}:${a.x}:${a.y}:${a.x2 !== undefined ? a.x2 : ''}:${a.y2 !== undefined ? a.y2 : ''}:${a.w}:${a.h}:${a.color}:${a.title || ''}:${a.text}:${a.fontSize || 13}:${a.strokeWidth || 4}:${a.badge || ''}:${a.targetStepId || ''}:${a.startTime}:${a.endTime}`).join(';');
+    const activeKey = `${isEditMode ? '1' : '0'}|${isTtsCaptionsEnabled() ? '1' : '0'}|${selectedId || ''}|` + 
+      activeAnns.map(a => `${a.id}:${a.x}:${a.y}:${a.x2 !== undefined ? a.x2 : ''}:${a.y2 !== undefined ? a.y2 : ''}:${a.w}:${a.h}:${a.color}:${a.title || ''}:${a.text}:${a.fontSize || 13}:${a.strokeWidth || 4}:${a.badge || ''}:${a.targetStepId || ''}:${a.showCaption !== false ? '1' : '0'}:${a.voice || ''}:${a.rate || ''}:${a.duckVideo !== false ? '1' : '0'}:${a.startTime}:${a.endTime}`).join(';');
 
     if (!force && activeKey === lastActiveKey) {
       return; // DOM already matches current state, avoid destroying nodes mid-click!
@@ -330,7 +675,252 @@
       case 'text':
         renderText(ann, color, isSelected, isEditing);
         break;
+      case 'tts':
+        renderTtsCaption(ann, color, isSelected, isEditing);
+        break;
     }
+  }
+
+  function estimateTtsWordSyllables(word) {
+    const clean = String(word || '').replace(/[^a-zA-Z0-9]/g, '');
+    if (!clean) return 1;
+    if (/^[A-Z0-9]{2,6}$/.test(clean)) return Math.max(1.5, clean.length * 1.15);
+    const lower = clean.toLowerCase().replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, '').replace(/^y/, '');
+    const groups = lower.match(/[aeiouy]{1,2}/g);
+    return Math.max(1, groups ? groups.length : 1);
+  }
+
+  function buildTtsCaptionTokens(captionText) {
+    const raw = String(captionText || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+    if (!raw) return [];
+
+    const tokens = [];
+    const paras = raw.split(/\n{2,}/);
+    let idx = 0;
+
+    paras.forEach((para, pIdx) => {
+      const lines = para.split('\n');
+      lines.forEach((line, lIdx) => {
+        const words = line.trim().split(/\s+/).filter(Boolean);
+        words.forEach((w, wIdx) => {
+          const isLastWordInLine = (wIdx === words.length - 1);
+          const isLastLineInPara = (lIdx === lines.length - 1);
+          const isLastPara = (pIdx === paras.length - 1);
+
+          let weight = Math.max(1.2, estimateTtsWordSyllables(w) + Math.min(2.5, w.length * 0.12));
+          if (/[,;:]$/.test(w)) weight += 1.7;
+          else if (/[.!?…]$/.test(w)) weight += 3.6;
+          if (/[\)\]\}]/.test(w)) weight += 1.0;
+
+          if (isLastWordInLine && !(isLastLineInPara && isLastPara)) {
+            weight += isLastLineInPara ? 5.2 : 3.0;
+          }
+
+          tokens.push({
+            idx: idx++,
+            text: w,
+            weight,
+            breakAfter: isLastWordInLine && !(isLastLineInPara && isLastPara)
+          });
+        });
+      });
+    });
+
+    const totalWeight = tokens.reduce((sum, t) => sum + t.weight, 0) || 1;
+    let acc = 0;
+    tokens.forEach((t) => {
+      t.startFrac = acc / totalWeight;
+      acc += t.weight;
+      t.endFrac = acc / totalWeight;
+    });
+    return tokens;
+  }
+
+  function getTtsSpeechFrac(ann, curTime) {
+    const key = getTtsCacheKey(ann.text, ann.voice || getDefaultTtsVoice(), ann.rate || getDefaultTtsRate());
+    const knownDur = ttsDurationMap.get(key) || (ann.audioDuration > 0 ? ann.audioDuration : 0);
+    const spanDur = Math.max(0.25, (ann.endTime || 0) - (ann.startTime || 0));
+    const speechDur = (knownDur > 0) ? Math.min(knownDur, spanDur + 0.25) : spanDur;
+    const elapsed = curTime - (ann.startTime || 0);
+    return Math.max(0, Math.min(1, elapsed / Math.max(0.25, speechDur)));
+  }
+
+  function wrapTtsCaptionLines(tokens, measureCtx, maxTextW) {
+    const spaceW = measureCtx.measureText(' ').width;
+    const wrapped = [];
+    let curLine = [];
+    let curW = 0;
+    tokens.forEach((tok) => {
+      const wW = measureCtx.measureText(tok.text).width;
+      const needed = curLine.length > 0 ? (curW + spaceW + wW) : wW;
+      if (curLine.length > 0 && needed > maxTextW) {
+        wrapped.push({ tokens: curLine, width: curW });
+        curLine = [tok];
+        curW = wW;
+      } else {
+        curLine.push(tok);
+        curW = needed;
+      }
+      if (tok.breakAfter) {
+        wrapped.push({ tokens: curLine, width: curW });
+        curLine = [];
+        curW = 0;
+      }
+    });
+    if (curLine.length > 0) wrapped.push({ tokens: curLine, width: curW });
+    return wrapped;
+  }
+
+  function getTtsCaptionPageState(tokens, wrappedLines, speechFrac, maxLinesPerPage = 2) {
+    let activeWordIdx = -1;
+    if (typeof speechFrac === 'number' && isFinite(speechFrac)) {
+      if (speechFrac >= 0.998) {
+        activeWordIdx = tokens.length;
+      } else {
+        const clamped = Math.max(0, Math.min(0.9999, speechFrac));
+        const hit = tokens.find(t => clamped >= t.startFrac && clamped < t.endFrac);
+        activeWordIdx = hit ? hit.idx : (tokens.length - 1);
+      }
+    }
+
+    let visibleLines = wrappedLines;
+    let pageIdx = 0;
+    let totalPages = 1;
+    if (wrappedLines.length > maxLinesPerPage) {
+      totalPages = Math.ceil(wrappedLines.length / maxLinesPerPage);
+      const lookupIdx = activeWordIdx >= 0 ? Math.min(tokens.length - 1, Math.max(0, activeWordIdx)) : 0;
+      let activeLineIdx = wrappedLines.findIndex(ln => ln.tokens.some(t => t.idx === lookupIdx));
+      if (activeLineIdx < 0) activeLineIdx = 0;
+      pageIdx = Math.floor(activeLineIdx / maxLinesPerPage);
+      visibleLines = wrappedLines.slice(pageIdx * maxLinesPerPage, pageIdx * maxLinesPerPage + maxLinesPerPage);
+    }
+
+    return { activeWordIdx, pageIdx, totalPages, visibleLines };
+  }
+
+  function populateTtsCaptionDom(bar, ann, isSelected, isEditing, curTime) {
+    const showGlobal = isTtsCaptionsEnabled();
+    const showClip = ann.showCaption !== false;
+    const hiddenNote = (!showGlobal || !showClip);
+    const text = String(ann.text || '').trim();
+    const tokens = buildTtsCaptionTokens(text);
+
+    const prefix = isEditing
+      ? `<span style="display:inline-flex;align-items:center;gap:4px;margin-right:7px;padding:1px 6px;border-radius:4px;background:rgba(168,85,247,0.22);border:1px solid rgba(168,85,247,0.45);color:#d8b4fe;font-size:0.75em;font-weight:700;vertical-align:middle;"><i class="fas fa-microphone-alt"></i>${hiddenNote ? ' TTS (CC off)' : ' TTS'}</span>`
+      : '';
+
+    if (tokens.length === 0) {
+      bar.dataset.ttsStateKey = 'empty';
+      bar.innerHTML = `${prefix}<span>${escapeHtml('Type TTS narration in toolbar above...')}</span>`;
+      return;
+    }
+
+    // While paused & selected in Edit Mode, show the full editable script cleanly (scrollable if huge)
+    const isPausedEditingSelected = isEditing && isSelected && (!videoEl || videoEl.paused);
+    if (isPausedEditingSelected) {
+      const editKey = `edit:${text}`;
+      if (bar.dataset.ttsStateKey === editKey) return;
+      bar.dataset.ttsStateKey = editKey;
+      bar.style.maxHeight = '36%';
+      bar.style.overflowY = 'auto';
+      bar.innerHTML = `${prefix}<span>${escapeHtml(text)}</span>`;
+      return;
+    }
+
+    bar.style.maxHeight = '';
+    bar.style.overflowY = '';
+
+    // Measure wrapped lines against active overlay width so paging matches Burn-in Canvas
+    if (!ttsMeasureCtx) {
+      const c = document.createElement('canvas');
+      ttsMeasureCtx = c.getContext('2d');
+    }
+    const overlayW = (overlayEl && overlayEl.clientWidth > 120) ? overlayEl.clientWidth : 960;
+    const overlayH = (overlayEl && overlayEl.clientHeight > 80) ? overlayEl.clientHeight : 540;
+    const fontPx = Math.max(12, Math.min(18, Math.round(overlayH * 0.028)));
+    ttsMeasureCtx.font = `500 ${fontPx}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+    const maxTextW = Math.max(200, overlayW * 0.78 - 36);
+    const wrappedLines = wrapTtsCaptionLines(tokens, ttsMeasureCtx, maxTextW);
+
+    const isPlayingOrInSpan = !!(videoEl && curTime >= ann.startTime && curTime <= ann.endTime);
+    const speechFrac = isPlayingOrInSpan ? getTtsSpeechFrac(ann, curTime) : null;
+    const { pageIdx, totalPages, visibleLines } = getTtsCaptionPageState(tokens, wrappedLines, speechFrac, 2);
+
+    const stateKey = `${pageIdx}|${totalPages}|${hiddenNote ? '1' : '0'}|${overlayW}|${text}`;
+    if (bar.dataset.ttsStateKey === stateKey) return;
+    bar.dataset.ttsStateKey = stateKey;
+
+    const pageBadge = totalPages > 1
+      ? `<span style="float:right;margin-left:10px;font-family:ui-monospace,monospace;font-size:0.72em;color:#94a3b8;font-weight:600;line-height:1.6;">${pageIdx + 1}/${totalPages}</span>`
+      : '';
+
+    const linesHtml = visibleLines.map((ln, rowIdx) => {
+      const lineText = ln.tokens.map(tok => tok.text).join(' ');
+      return `<div>${rowIdx === 0 ? prefix : ''}${escapeHtml(lineText)}</div>`;
+    }).join('');
+
+    bar.innerHTML = `${pageBadge}${linesHtml}`;
+  }
+
+  function updateTtsCaptionHighlights(curTime) {
+    if (!domEl) return;
+    const bars = domEl.querySelectorAll('.video-ann-tts-caption');
+    if (!bars.length) return;
+    bars.forEach((bar) => {
+      const id = bar.getAttribute('data-id');
+      const ann = annotations.find(a => a.id === id);
+      if (ann && ann.type === 'tts') {
+        populateTtsCaptionDom(bar, ann, ann.id === selectedId, isEditMode, curTime);
+      }
+    });
+  }
+
+  function renderTtsCaption(ann, color, isSelected, isEditing) {
+    const showGlobal = isTtsCaptionsEnabled();
+    const showClip = ann.showCaption !== false;
+    if (!((showGlobal && showClip) || (isEditing && isSelected))) return;
+
+    const text = String(ann.text || '').trim();
+    if (!text && !(isEditing && isSelected)) return;
+
+    const bar = document.createElement('div');
+    bar.className = 'video-ann-tts-caption';
+    bar.setAttribute('data-id', ann.id);
+    const accent = color || '#c084fc';
+    const hiddenNote = (!showGlobal || !showClip);
+    bar.style.cssText = `
+      position: absolute;
+      left: 50%;
+      bottom: 4.5%;
+      transform: translateX(-50%);
+      max-width: 84%;
+      padding: 8px 16px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, ${hiddenNote ? 0.72 : 0.90});
+      border: ${isSelected && isEditing ? `1.5px solid ${accent}` : '1px solid rgba(148, 163, 184, 0.28)'};
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+      color: ${hiddenNote ? '#94a3b8' : '#f8fafc'};
+      font-size: clamp(12px, 2.2vh, 18px);
+      line-height: 1.45;
+      text-align: center;
+      pointer-events: ${isEditing ? 'auto' : 'none'};
+      cursor: ${isEditing ? 'pointer' : 'default'};
+      z-index: ${isSelected ? 40 : 30};
+      box-sizing: border-box;
+      word-break: break-word;
+    `;
+
+    const curTime = videoEl ? (videoEl.currentTime || 0) : 0;
+    populateTtsCaptionDom(bar, ann, isSelected, isEditing, curTime);
+
+    if (isEditing) {
+      bar.addEventListener('mousedown', (e) => {
+        e.stopPropagation();
+        selectAnnotation(ann.id);
+      });
+    }
+
+    domEl.appendChild(bar);
   }
 
   function buildStepLinkSelect(ann, isSelected, maxWidth = 'none') {
@@ -1547,6 +2137,8 @@
         return;
       }
       updatePlayheadUI(videoEl.currentTime, getVideoDuration());
+      syncTtsPlayback();
+      updateTtsCaptionHighlights(videoEl.currentTime);
       playheadRafId = requestAnimationFrame(tick);
     };
     playheadRafId = requestAnimationFrame(tick);
@@ -1619,6 +2211,7 @@
     pendingSeekTarget = clampedTime;
     updatePlayheadUI(clampedTime, dur);
     render();
+    updateTtsCaptionHighlights(clampedTime);
 
     if (seekIdleTimer) clearTimeout(seekIdleTimer);
     seekIdleTimer = setTimeout(() => {
@@ -1986,6 +2579,7 @@
     if (tlCountNumEl) {
       tlCountNumEl.textContent = annotations.length;
     }
+    updateTtsTimelineButtonsUI();
 
     // Update lanes badge in timeline header
     if (tlLanesBadgeEl) {
@@ -2040,6 +2634,7 @@
         if (selAnn.type === 'highlight') icon = 'fas fa-highlighter';
         if (selAnn.type === 'badge') icon = 'fas fa-certificate';
         if (selAnn.type === 'text') icon = 'fas fa-font';
+        if (selAnn.type === 'tts') icon = 'fas fa-microphone-alt';
 
         if (tlSelLabelEl) {
           const title = selAnn.text || selAnn.type;
@@ -2083,8 +2678,9 @@
       if (ann.type === 'highlight') icon = 'fas fa-highlighter';
       if (ann.type === 'badge') icon = 'fas fa-certificate';
       if (ann.type === 'text') icon = 'fas fa-font';
+      if (ann.type === 'tts') icon = 'fas fa-microphone-alt';
 
-      const labelText = ann.text ? (ann.text.length > 18 ? ann.text.substring(0, 16) + '..' : ann.text) : (ann.type === 'badge' ? `#${ann.badge || 1}` : ann.type);
+      const labelText = ann.text ? (ann.text.length > 18 ? ann.text.substring(0, 16) + '..' : ann.text) : (ann.type === 'badge' ? `#${ann.badge || 1}` : (ann.type === 'tts' ? 'TTS Voiceover' : ann.type));
 
       seg.style.cssText = `
         position: absolute;
@@ -2263,6 +2859,31 @@
       }
     });
 
+    // TTS Narration Editor Bar (Row 2 of toolbar)
+    if (ttsBarEl) {
+      const isTtsSel = !!(ann && ann.type === 'tts' && isEditMode);
+      ttsBarEl.style.display = isTtsSel ? 'flex' : 'none';
+      if (isTtsSel) {
+        if (ttsTextEl && document.activeElement !== ttsTextEl) {
+          ttsTextEl.value = ann.text || '';
+        }
+        if (ttsVoiceEl) {
+          const v = ann.voice || getDefaultTtsVoice();
+          if (Array.from(ttsVoiceEl.options).some(o => o.value === v)) {
+            ttsVoiceEl.value = v;
+          }
+        }
+        if (ttsRateEl) {
+          const r = ann.rate || getDefaultTtsRate();
+          if (Array.from(ttsRateEl.options).some(o => o.value === r)) {
+            ttsRateEl.value = r;
+          }
+        }
+        if (ttsCaptionEl) ttsCaptionEl.checked = (ann.showCaption !== false);
+        if (ttsDuckEl) ttsDuckEl.checked = (ann.duckVideo !== false);
+      }
+    }
+
     if (!propsEl) return;
     if (!ann || !isEditMode) {
       propsEl.style.display = 'none';
@@ -2412,7 +3033,12 @@
 
   // Tool Selection
   function selectTool(tool) {
-    activeTool = tool || 'select';
+    if (tool === 'tts') {
+      addAnnotation('tts');
+      activeTool = 'select';
+    } else {
+      activeTool = tool || 'select';
+    }
     const toolBtns = document.querySelectorAll('.video-ann-tool-btn');
     toolBtns.forEach(b => {
       b.classList.toggle('active', b.getAttribute('data-tool') === activeTool);
@@ -2473,7 +3099,7 @@
     const newAnn = {
       id: `ann_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       type: actualType,
-      color: activeColor,
+      color: actualType === 'tts' ? '#c084fc' : activeColor,
       fontSize: activeFontSize,
       strokeWidth: activeStrokeWidth,
       startTime: startTime,
@@ -2487,6 +3113,10 @@
       x2: customProps.x2 !== undefined ? customProps.x2 : (actualType === 'arrow' ? Math.min(95, posX + 20) : (actualType === 'callout' ? Math.min(95, posX + 15) : undefined)),
       y2: customProps.y2 !== undefined ? customProps.y2 : (actualType === 'arrow' ? Math.max(5, posY - 15) : (actualType === 'callout' ? Math.min(95, posY + 15) : undefined)),
       badge: actualType === 'badge' ? String(nextBadge) : undefined,
+      voice: actualType === 'tts' ? getDefaultTtsVoice() : undefined,
+      rate: actualType === 'tts' ? getDefaultTtsRate() : undefined,
+      showCaption: actualType === 'tts' ? true : undefined,
+      duckVideo: actualType === 'tts' ? true : undefined,
       ...customProps
     };
 
@@ -2506,8 +3136,15 @@
     render();
     scheduleAutosave();
 
-    // Auto-focus inline editable element for callout note or text
-    if (actualType === 'callout' || actualType === 'text') {
+    // Auto-focus inline editable element for callout note, text, or TTS bar
+    if (actualType === 'tts') {
+      setTimeout(() => {
+        if (ttsTextEl) {
+          ttsTextEl.focus();
+          ttsTextEl.select();
+        }
+      }, 40);
+    } else if (actualType === 'callout' || actualType === 'text') {
       setTimeout(() => {
         const el = domEl ? domEl.querySelector(`[data-id="${newAnn.id}"] .video-ann-note-body, [data-id="${newAnn.id}"] .video-ann-text-body`) : null;
         if (el) {
@@ -2864,7 +3501,12 @@
   function deleteAnnotation(id) {
     const idx = annotations.findIndex(a => a.id === id);
     if (idx === -1) return;
+    const removed = annotations[idx];
     annotations.splice(idx, 1);
+    if (removed && removed.type === 'tts') {
+      stopTtsPreview();
+      stopAllTtsPlayback(false);
+    }
     if (selectedId === id) selectedId = null;
     render();
     scheduleAutosave();
@@ -2877,6 +3519,7 @@
 
     if (!isEditMode) {
       hideTimelineContextMenu();
+      stopTtsPreview();
     }
     if (toolbarEl) {
       toolbarEl.style.display = isEditMode ? 'flex' : 'none';
@@ -2950,13 +3593,16 @@
       });
   }
 
-  // Load annotations for a recording
+    // Load annotations for a recording
   function loadForRecording(id) {
+    stopAllTtsPlayback(true);
+    stopTtsPreview();
     currentRecordingId = id;
     selectedId = null;
     annotations = [];
 
     if (!id) {
+      updateTtsTimelineButtonsUI();
       render();
       return;
     }
@@ -2968,6 +3614,8 @@
         const parsed = JSON.parse(recBtn.getAttribute('data-annotations'));
         if (Array.isArray(parsed)) {
           annotations = parsed;
+          updateTtsTimelineButtonsUI();
+          prefetchTtsAnnotations();
           render();
         }
       } catch (e) {}
@@ -2985,6 +3633,8 @@
             const badgeNumInput = document.getElementById('video-ann-badge-num');
             if (badgeNumInput) badgeNumInput.value = getNextBadgeNumber();
           }
+          updateTtsTimelineButtonsUI();
+          prefetchTtsAnnotations();
           render();
         }
       })
@@ -2994,6 +3644,8 @@
   // Clear state when switching away from video
   function clear() {
     stopPlayheadRaf();
+    stopAllTtsPlayback(true);
+    stopTtsPreview();
     hideTimelineContextMenu();
     currentRecordingId = null;
     annotations = [];
@@ -3003,6 +3655,7 @@
     lastWaveformKey = '';
     lastOverlayRectKey = '';
     setTimelineZoom(1);
+    updateTtsTimelineButtonsUI();
     if (isEditMode) toggleEditMode(false);
     if (overlayEl) {
       if (svgEl) svgEl.innerHTML = '';
@@ -3092,6 +3745,18 @@
     tlSettingsMenuEl = document.getElementById('video-settings-menu');
     tlSettingTimelineCheckboxEl = document.getElementById('video-setting-timeline-checkbox');
     tlSettingAudioLaneCheckboxEl = document.getElementById('video-setting-audio-lane-checkbox');
+    tlSettingTtsEnabledCheckboxEl = document.getElementById('video-setting-tts-enabled-checkbox');
+    tlSettingTtsCaptionsCheckboxEl = document.getElementById('video-setting-tts-captions-checkbox');
+    tlTtsBtnEl = document.getElementById('video-tl-tts-btn');
+    tlCcBtnEl = document.getElementById('video-tl-cc-btn');
+    ttsBarEl = document.getElementById('video-ann-tts-bar');
+    ttsTextEl = document.getElementById('video-ann-tts-text');
+    ttsVoiceEl = document.getElementById('video-ann-tts-voice');
+    ttsRateEl = document.getElementById('video-ann-tts-rate');
+    ttsCaptionEl = document.getElementById('video-ann-tts-caption');
+    ttsDuckEl = document.getElementById('video-ann-tts-duck');
+    ttsTestBtnEl = document.getElementById('video-ann-tts-test-btn');
+    ttsFitBtnEl = document.getElementById('video-ann-tts-fit-btn');
     tlAudioLaneEl = document.getElementById('video-tl-audio-lane');
     tlAudioCanvasEl = document.getElementById('video-tl-audio-canvas');
     tlAudioPlayheadEl = document.getElementById('video-tl-audio-playhead');
@@ -3188,6 +3853,11 @@
     const applyPlaybackSpeed = (spd) => {
       playbackSpeed = spd;
       if (videoEl) videoEl.playbackRate = spd;
+      ttsActiveSources.forEach((entry) => {
+        if (entry && entry.srcNode && entry.srcNode.playbackRate) {
+          try { entry.srcNode.playbackRate.value = spd; } catch (_) {}
+        }
+      });
       if (tlSpeedTextEl) {
         tlSpeedTextEl.textContent = `${spd}x`;
       }
@@ -3347,6 +4017,190 @@
         toggleAudioLane(!!tlSettingAudioLaneCheckboxEl.checked);
       });
     }
+
+    const setTtsEnabled = (enabled) => {
+      try { localStorage.setItem('ctlabs_video_tts_enabled', enabled ? 'true' : 'false'); } catch (_) {}
+      if (!enabled) {
+        stopAllTtsPlayback(true);
+      } else {
+        prefetchTtsAnnotations();
+        syncTtsPlayback();
+      }
+      updateTtsTimelineButtonsUI();
+    };
+
+    const setTtsCaptionsEnabled = (enabled) => {
+      try { localStorage.setItem('ctlabs_video_tts_captions', enabled ? 'true' : 'false'); } catch (_) {}
+      updateTtsTimelineButtonsUI();
+      render(true);
+    };
+
+    if (tlSettingTtsEnabledCheckboxEl) {
+      tlSettingTtsEnabledCheckboxEl.checked = isTtsEnabled();
+      tlSettingTtsEnabledCheckboxEl.addEventListener('change', (e) => {
+        e.stopPropagation();
+        setTtsEnabled(!!tlSettingTtsEnabledCheckboxEl.checked);
+      });
+    }
+
+    if (tlSettingTtsCaptionsCheckboxEl) {
+      tlSettingTtsCaptionsCheckboxEl.checked = isTtsCaptionsEnabled();
+      tlSettingTtsCaptionsCheckboxEl.addEventListener('change', (e) => {
+        e.stopPropagation();
+        setTtsCaptionsEnabled(!!tlSettingTtsCaptionsCheckboxEl.checked);
+      });
+    }
+
+    if (tlTtsBtnEl) {
+      tlTtsBtnEl.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setTtsEnabled(!isTtsEnabled());
+      });
+    }
+
+    if (tlCcBtnEl) {
+      tlCcBtnEl.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setTtsCaptionsEnabled(!isTtsCaptionsEnabled());
+      });
+    }
+
+    // TTS Narration Editor Bar listeners
+    if (ttsTextEl) {
+      ttsTextEl.addEventListener('input', () => {
+        const ann = annotations.find(a => a.id === selectedId);
+        if (ann && ann.type === 'tts') {
+          ann.text = ttsTextEl.value;
+          render();
+          scheduleAutosave();
+        }
+      });
+      ttsTextEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+          e.preventDefault();
+          const ann = annotations.find(a => a.id === selectedId);
+          if (ann && ann.type === 'tts') fitTtsAnnotationDuration(ann, { playPreview: true });
+        }
+      });
+    }
+
+    if (ttsVoiceEl) {
+      ttsVoiceEl.addEventListener('change', () => {
+        try { localStorage.setItem('ctlabs_video_tts_voice', ttsVoiceEl.value); } catch (_) {}
+        const ann = annotations.find(a => a.id === selectedId);
+        if (ann && ann.type === 'tts') {
+          ann.voice = ttsVoiceEl.value;
+          render();
+          scheduleAutosave();
+        }
+      });
+    }
+
+    if (ttsRateEl) {
+      ttsRateEl.addEventListener('change', () => {
+        try { localStorage.setItem('ctlabs_video_tts_rate', ttsRateEl.value); } catch (_) {}
+        const ann = annotations.find(a => a.id === selectedId);
+        if (ann && ann.type === 'tts') {
+          ann.rate = ttsRateEl.value;
+          render();
+          scheduleAutosave();
+        }
+      });
+    }
+
+    if (ttsCaptionEl) {
+      ttsCaptionEl.addEventListener('change', () => {
+        const ann = annotations.find(a => a.id === selectedId);
+        if (ann && ann.type === 'tts') {
+          ann.showCaption = !!ttsCaptionEl.checked;
+          render(true);
+          scheduleAutosave();
+        }
+      });
+    }
+
+    if (ttsDuckEl) {
+      ttsDuckEl.addEventListener('change', () => {
+        const ann = annotations.find(a => a.id === selectedId);
+        if (ann && ann.type === 'tts') {
+          ann.duckVideo = !!ttsDuckEl.checked;
+          scheduleAutosave();
+        }
+      });
+    }
+
+    if (ttsTestBtnEl) {
+      ttsTestBtnEl.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const ann = annotations.find(a => a.id === selectedId);
+        if (!ann || ann.type !== 'tts') return;
+        ttsTestBtnEl.disabled = true;
+        const origHtml = ttsTestBtnEl.innerHTML;
+        ttsTestBtnEl.innerHTML = '<i class="fas fa-spinner fa-spin"></i> <span>Synthesizing...</span>';
+        try {
+          await fitTtsAnnotationDuration(ann, { playPreview: true });
+        } finally {
+          ttsTestBtnEl.disabled = false;
+          ttsTestBtnEl.innerHTML = origHtml;
+        }
+      });
+    }
+
+    if (ttsFitBtnEl) {
+      ttsFitBtnEl.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const ann = annotations.find(a => a.id === selectedId);
+        if (!ann || ann.type !== 'tts') return;
+        ttsFitBtnEl.disabled = true;
+        const origHtml = ttsFitBtnEl.innerHTML;
+        ttsFitBtnEl.innerHTML = '<i class="fas fa-spinner fa-spin" style="color: #38bdf8;"></i>';
+        try {
+          await fitTtsAnnotationDuration(ann, { playPreview: false });
+        } finally {
+          ttsFitBtnEl.disabled = false;
+          ttsFitBtnEl.innerHTML = origHtml;
+        }
+      });
+    }
+
+    // Populate TTS voice picker dynamically from server (Kokoro local + Edge DE)
+    fetch('/recordings/tts/voices')
+      .then(r => r.ok ? r.json() : null)
+      .then((info) => {
+        if (!info) return;
+        if (info.default_voice) {
+          ttsFallbackDefaultVoice = info.default_voice;
+        }
+        if (ttsVoiceEl && Array.isArray(info.voices) && info.voices.length > 0) {
+          const prevVal = ttsVoiceEl.value;
+          const groups = [
+            { engine: 'kokoro', label: 'Local Neural (Kokoro-82M \u00B7 Offline)' },
+            { engine: 'edge-tts', label: 'Edge Neural (German \u00B7 Online)' }
+          ];
+          ttsVoiceEl.innerHTML = '';
+          groups.forEach((g) => {
+            const items = info.voices.filter(v => v.engine === g.engine);
+            if (items.length === 0) return;
+            const og = document.createElement('optgroup');
+            og.label = g.label;
+            items.forEach((v) => {
+              const opt = document.createElement('option');
+              opt.value = v.id;
+              opt.textContent = v.label;
+              og.appendChild(opt);
+            });
+            ttsVoiceEl.appendChild(og);
+          });
+          const savedVoice = localStorage.getItem('ctlabs_video_tts_voice');
+          const desired = savedVoice || prevVal || ttsFallbackDefaultVoice;
+          if (desired && Array.from(ttsVoiceEl.options).some(o => o.value === desired)) {
+            ttsVoiceEl.value = desired;
+          } else if (ttsFallbackDefaultVoice && Array.from(ttsVoiceEl.options).some(o => o.value === ttsFallbackDefaultVoice)) {
+            ttsVoiceEl.value = ttsFallbackDefaultVoice;
+          }
+        }
+      })
+      .catch(() => {});
 
     if (tlCollapseBtnEl) {
       updateTimelineCollapsedUI(isTimelineCollapsed());
@@ -3722,6 +4576,10 @@
             e.preventDefault();
             e.stopPropagation();
             selectTool('text');
+          } else if (k === 'o') {
+            e.preventDefault();
+            e.stopPropagation();
+            selectTool('tts');
           }
         }
       }
@@ -3812,7 +4670,9 @@
       el.addEventListener('timeupdate', () => {
         if (el !== videoEl) return;
         updatePlayheadUI(videoEl.currentTime, getVideoDuration());
+        syncTtsPlayback();
         render();
+        updateTtsCaptionHighlights(videoEl.currentTime);
       });
       el.addEventListener('seeked', () => {
         if (el !== videoEl) return;
@@ -3824,12 +4684,20 @@
           flushPendingSeek(false);
           return;
         }
+        stopAllTtsPlayback(true);
         updatePlayheadUI(videoEl.currentTime, getVideoDuration());
+        if (!videoEl.paused) syncTtsPlayback();
         render();
+        updateTtsCaptionHighlights(videoEl.currentTime);
       });
       el.addEventListener('volumechange', () => {
         if (el !== videoEl) return;
         updateVolumeUI();
+        if (videoEl.muted) {
+          stopAllTtsPlayback(true);
+        } else if (!videoEl.paused) {
+          syncTtsPlayback();
+        }
       });
       el.addEventListener('loadedmetadata', () => {
         if (el !== videoEl) return;
@@ -3846,19 +4714,23 @@
       });
       el.addEventListener('play', () => {
         if (el !== videoEl) return;
+        ensureTtsAudioContext();
         updatePlayheadUI(videoEl.currentTime, getVideoDuration());
         startPlayheadRaf();
+        syncTtsPlayback();
         render();
       });
       el.addEventListener('pause', () => {
         if (el !== videoEl) return;
         stopPlayheadRaf();
+        stopAllTtsPlayback(true);
         updatePlayheadUI(videoEl.currentTime, getVideoDuration());
         render();
       });
       el.addEventListener('ended', () => {
         if (el !== videoEl) return;
         stopPlayheadRaf();
+        stopAllTtsPlayback(true);
         updatePlayheadUI(videoEl.currentTime, getVideoDuration());
         render();
       });
@@ -4044,6 +4916,71 @@
         lines.forEach((line, idx) => {
           ctx.fillText(line, x + padX, y + padY + idx * (fSize * 1.35));
         });
+      } else if (ann.type === 'tts') {
+        if (isTtsCaptionsEnabled() && ann.showCaption !== false) {
+          const tokens = buildTtsCaptionTokens(ann.text);
+          if (tokens.length > 0) {
+            const fSize = Math.max(14, Math.round(18 * scale));
+            const baseFont = `500 ${fSize}px system-ui, -apple-system, sans-serif`;
+            const boldFont = `700 ${fSize}px system-ui, -apple-system, sans-serif`;
+            ctx.font = baseFont;
+            const maxBarW = w * 0.84;
+            const padX = Math.round(20 * scale);
+            const padY = Math.round(10 * scale);
+            const maxTextW = Math.max(160, maxBarW - padX * 2 - Math.round(36 * scale));
+            const wrappedLines = wrapTtsCaptionLines(tokens, ctx, maxTextW);
+            const speechFrac = getTtsSpeechFrac(ann, curTime);
+            const { activeWordIdx, pageIdx, totalPages, visibleLines } = getTtsCaptionPageState(tokens, wrappedLines, speechFrac, 2);
+
+            const lineH = Math.round(fSize * 1.44);
+            const maxLineW = Math.max(...visibleLines.map(ln => ln.width), 60);
+            const pageExtra = totalPages > 1 ? Math.round(34 * scale) : 0;
+            const boxW = Math.min(maxBarW, maxLineW + padX * 2 + pageExtra);
+            const boxH = visibleLines.length * lineH + padY * 2;
+            const bx = (w - boxW) / 2;
+            const by = h - boxH - Math.round(h * 0.045);
+            const rad = Math.round(8 * scale);
+
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.90)';
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.32)';
+            ctx.lineWidth = Math.max(1, 1.5 * scale);
+            ctx.beginPath();
+            ctx.moveTo(bx + rad, by);
+            ctx.lineTo(bx + boxW - rad, by);
+            ctx.quadraticCurveTo(bx + boxW, by, bx + boxW, by + rad);
+            ctx.lineTo(bx + boxW, by + boxH - rad);
+            ctx.quadraticCurveTo(bx + boxW, by + boxH, bx + boxW - rad, by + boxH);
+            ctx.lineTo(bx + rad, by + boxH);
+            ctx.quadraticCurveTo(bx, by + boxH, bx, by + boxH - rad);
+            ctx.lineTo(bx, by + rad);
+            ctx.quadraticCurveTo(bx, by, bx + rad, by);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            if (totalPages > 1) {
+              ctx.save();
+              ctx.font = `600 ${Math.max(10, Math.round(11 * scale))}px ui-monospace, monospace`;
+              ctx.fillStyle = 'rgba(148, 163, 184, 0.85)';
+              ctx.textAlign = 'right';
+              ctx.textBaseline = 'top';
+              ctx.fillText(`${pageIdx + 1}/${totalPages}`, bx + boxW - Math.round(9 * scale), by + Math.round(6 * scale));
+              ctx.restore();
+            }
+
+            const textCenterX = bx + (boxW - (totalPages > 1 ? Math.round(12 * scale) : 0)) / 2;
+            ctx.font = baseFont;
+            ctx.fillStyle = '#f8fafc';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+
+            visibleLines.forEach((ln, rowIdx) => {
+              const cy = by + padY + lineH * (rowIdx + 0.5);
+              const lineStr = ln.tokens.map(t => t.text).join(' ');
+              ctx.fillText(lineStr, textCenterX, cy);
+            });
+          }
+        }
       }
       ctx.restore();
     });
@@ -4058,14 +4995,21 @@
       const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : () => {};
       const signal = opts.signal || null;
 
+      const ttsAnns = isTtsEnabled()
+        ? annotations.filter(a => a.type === 'tts' && String(a.text || '').trim().length > 0).sort((a, b) => a.startTime - b.startTime)
+        : [];
+
       const offVideo = document.createElement('video');
       offVideo.crossOrigin = 'anonymous';
       offVideo.playsInline = true;
-      offVideo.muted = true;
+      offVideo.muted = ttsAnns.length === 0;
       offVideo.src = videoEl.currentSrc || videoEl.src;
 
       let recorder = null;
       let combinedStream = null;
+      let exportAudioCtx = null;
+      let exportKeepAliveOsc = null;
+      const exportTtsNodes = [];
       let rafId = null;
       let stopFallbackTimer = null;
       let aborted = false;
@@ -4079,6 +5023,19 @@
         if (stopFallbackTimer) {
           clearTimeout(stopFallbackTimer);
           stopFallbackTimer = null;
+        }
+        exportTtsNodes.forEach((n) => {
+          try { n.stop(); } catch (_) {}
+          try { n.disconnect(); } catch (_) {}
+        });
+        exportTtsNodes.length = 0;
+        if (exportKeepAliveOsc) {
+          try { exportKeepAliveOsc.stop(); } catch (_) {}
+          exportKeepAliveOsc = null;
+        }
+        if (exportAudioCtx) {
+          try { exportAudioCtx.close(); } catch (_) {}
+          exportAudioCtx = null;
         }
         if (combinedStream) {
           try { combinedStream.getTracks().forEach(t => t.stop()); } catch (_) {}
@@ -4103,7 +5060,7 @@
         reject(new Error('Failed to load video for export.'));
       }, { once: true });
 
-      offVideo.addEventListener('loadedmetadata', () => {
+      offVideo.addEventListener('loadedmetadata', async () => {
         if (aborted) return;
         const w = offVideo.videoWidth || 1280;
         const h = offVideo.videoHeight || 720;
@@ -4117,16 +5074,66 @@
         const canvasStream = canvas.captureStream(30);
         const tracks = [...canvasStream.getVideoTracks()];
 
-        // Preserve audio track if supported and present
         let hasAudio = false;
-        try {
-          const cap = offVideo.captureStream ? offVideo.captureStream() : (offVideo.mozCaptureStream ? offVideo.mozCaptureStream() : null);
-          if (cap) {
-            const aTracks = cap.getAudioTracks().filter(t => t.readyState === 'live');
-            aTracks.forEach(t => tracks.push(t));
-            hasAudio = aTracks.length > 0;
+        let videoGainNode = null;
+        let mixDest = null;
+        const preparedTts = [];
+
+        if (ttsAnns.length > 0 && (window.AudioContext || window.webkitAudioContext)) {
+          try {
+            const AudioCtxClass = window.AudioContext || window.webkitAudioContext;
+            exportAudioCtx = new AudioCtxClass();
+            if (exportAudioCtx.state === 'suspended') {
+              await exportAudioCtx.resume().catch(() => {});
+            }
+
+            for (let i = 0; i < ttsAnns.length; i++) {
+              if (aborted) return;
+              const ann = ttsAnns[i];
+              onProgress(0, 0, dur);
+              const clip = await fetchTtsClip(ann.text, ann.voice || getDefaultTtsVoice(), ann.rate || getDefaultTtsRate());
+              const decoded = await exportAudioCtx.decodeAudioData(clip.bytes.slice(0));
+              preparedTts.push({ ann, buffer: decoded, triggered: false, activeUntil: -1 });
+            }
+
+            mixDest = exportAudioCtx.createMediaStreamDestination();
+            // Keep-alive silent tone ensures Opus audio stream never stalls during silent spans
+            exportKeepAliveOsc = exportAudioCtx.createOscillator();
+            const keepGain = exportAudioCtx.createGain();
+            keepGain.gain.value = 0.00001;
+            exportKeepAliveOsc.connect(keepGain);
+            keepGain.connect(mixDest);
+            exportKeepAliveOsc.start();
+
+            // Route original video audio into mixDest without playing through user speakers
+            try {
+              const vidSrc = exportAudioCtx.createMediaElementSource(offVideo);
+              videoGainNode = exportAudioCtx.createGain();
+              videoGainNode.gain.value = 1.0;
+              vidSrc.connect(videoGainNode);
+              videoGainNode.connect(mixDest);
+            } catch (_) {}
+
+            mixDest.stream.getAudioTracks().forEach(t => tracks.push(t));
+            hasAudio = mixDest.stream.getAudioTracks().length > 0;
+          } catch (ttsErr) {
+            cleanup();
+            reject(new Error(`TTS export failed: ${ttsErr.message || 'synthesis error'}`));
+            return;
           }
-        } catch (_) {}
+        } else {
+          // Preserve original audio track if supported and present
+          try {
+            const cap = offVideo.captureStream ? offVideo.captureStream() : (offVideo.mozCaptureStream ? offVideo.mozCaptureStream() : null);
+            if (cap) {
+              const aTracks = cap.getAudioTracks().filter(t => t.readyState === 'live');
+              aTracks.forEach(t => tracks.push(t));
+              hasAudio = aTracks.length > 0;
+            }
+          } catch (_) {}
+        }
+
+        if (aborted) return;
 
         combinedStream = new MediaStream(tracks);
         const mimeCandidates = hasAudio
@@ -4202,10 +5209,38 @@
 
         const renderFrame = () => {
           if (aborted || finalizing || finished) return;
+          const cur = offVideo.currentTime || 0;
+
+          if (exportAudioCtx && mixDest && preparedTts.length > 0) {
+            let duckingActive = false;
+            preparedTts.forEach((item) => {
+              if (!item.triggered && cur >= item.ann.startTime) {
+                item.triggered = true;
+                const srcNode = exportAudioCtx.createBufferSource();
+                srcNode.buffer = item.buffer;
+                srcNode.connect(mixDest);
+                const maxPlay = Math.max(0.1, item.ann.endTime - cur + 0.25);
+                const playDur = Math.min(item.buffer.duration, maxPlay);
+                item.activeUntil = cur + playDur;
+                srcNode.start();
+                exportTtsNodes.push(srcNode);
+              }
+              if (item.triggered && item.ann.duckVideo !== false && cur < item.activeUntil) {
+                duckingActive = true;
+              }
+            });
+            if (videoGainNode) {
+              const targetGain = duckingActive ? 0.2 : 1.0;
+              if (Math.abs(videoGainNode.gain.value - targetGain) > 0.01) {
+                videoGainNode.gain.setTargetAtTime(targetGain, exportAudioCtx.currentTime, 0.05);
+              }
+            }
+          }
+
           ctx.drawImage(offVideo, 0, 0, w, h);
-          drawAnnotationsOnCanvas(ctx, w, h, offVideo.currentTime || 0);
-          const pct = Math.min(99, Math.round(((offVideo.currentTime || 0) / (dur > 0 ? dur : 1)) * 100));
-          onProgress(pct, offVideo.currentTime || 0, dur);
+          drawAnnotationsOnCanvas(ctx, w, h, cur);
+          const pct = Math.min(99, Math.round((cur / (dur > 0 ? dur : 1)) * 100));
+          onProgress(pct, cur, dur);
           if (offVideo.ended) {
             finalizeExport();
             return;
@@ -4389,6 +5424,8 @@
 
   function setMediaElement(customEl) {
     stopPlayheadRaf();
+    stopAllTtsPlayback(true);
+    stopTtsPreview();
     videoEl = customEl || nativeVideoEl;
     if (videoEl && bindMediaEventsFn) {
       bindMediaEventsFn(videoEl);

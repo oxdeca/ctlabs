@@ -1877,7 +1877,63 @@ scenes: {
     ctx.restore();
   }
 
-  function drawOverlayHud(ctx, W, H, stepIdx, totalSteps, captionText, showCaptions, style, showSceneBadge = true) {
+  function estimateWordSyllables(word) {
+    const clean = String(word || '').replace(/[^a-zA-Z0-9]/g, '');
+    if (!clean) return 1;
+    // Acronyms & numbers are typically spoken character/digit by character
+    if (/^[A-Z0-9]{2,6}$/.test(clean)) return Math.max(1.5, clean.length * 1.15);
+    const lower = clean.toLowerCase().replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, '').replace(/^y/, '');
+    const groups = lower.match(/[aeiouy]{1,2}/g);
+    return Math.max(1, groups ? groups.length : 1);
+  }
+
+  function buildCaptionWordTimings(captionText) {
+    const raw = String(captionText || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+    if (!raw) return [];
+
+    const tokens = [];
+    const paras = raw.split(/\n{2,}/);
+    let idx = 0;
+
+    paras.forEach((para, pIdx) => {
+      const lines = para.split('\n');
+      lines.forEach((line, lIdx) => {
+        const words = line.trim().split(/\s+/).filter(Boolean);
+        words.forEach((w, wIdx) => {
+          const isLastWordInLine = (wIdx === words.length - 1);
+          const isLastLineInPara = (lIdx === lines.length - 1);
+          const isLastPara = (pIdx === paras.length - 1);
+
+          let weight = Math.max(1.2, estimateWordSyllables(w) + Math.min(2.5, w.length * 0.12));
+          if (/[,;:]$/.test(w)) weight += 1.7;
+          else if (/[.!?…]$/.test(w)) weight += 3.6;
+          if (/[\)\]\}]/.test(w)) weight += 1.0;
+
+          if (isLastWordInLine && !(isLastLineInPara && isLastPara)) {
+            weight += isLastLineInPara ? 5.2 : 3.0;
+          }
+
+          tokens.push({
+            idx: idx++,
+            text: w,
+            weight,
+            breakAfter: isLastWordInLine && !(isLastLineInPara && isLastPara)
+          });
+        });
+      });
+    });
+
+    const totalWeight = tokens.reduce((sum, t) => sum + t.weight, 0) || 1;
+    let acc = 0;
+    tokens.forEach((t) => {
+      t.startFrac = acc / totalWeight;
+      acc += t.weight;
+      t.endFrac = acc / totalWeight;
+    });
+    return tokens;
+  }
+
+  function drawOverlayHud(ctx, W, H, stepIdx, totalSteps, captionText, showCaptions, style, showSceneBadge = true, speechFrac = null) {
     // Top-right subtle scene indicator (optional)
     if (showSceneBadge && totalSteps > 1) {
       const label = `Scene ${stepIdx + 1} / ${totalSteps}`;
@@ -1899,49 +1955,120 @@ scenes: {
     }
 
     if (!showCaptions || !captionText) return;
+    const tokens = buildCaptionWordTimings(captionText);
+    if (tokens.length === 0) return;
 
     ctx.save();
-    ctx.font = '500 20px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-    const maxTextW = W - 140;
-    const words = captionText.split(/\s+/);
-    const lines = [];
-    let cur = '';
-    words.forEach((word) => {
-      const test = cur ? `${cur} ${word}` : word;
-      if (ctx.measureText(test).width > maxTextW && cur) {
-        lines.push(cur);
-        cur = word;
+    const baseFont = '500 20px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    const boldFont = '700 20px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    ctx.font = baseFont;
+    const maxTextW = W - 150;
+    const spaceW = ctx.measureText(' ').width;
+
+    // Wrap token objects into lines preserving explicit newlines
+    const wrappedLines = [];
+    let curLine = [];
+    let curW = 0;
+    tokens.forEach((tok) => {
+      const wW = ctx.measureText(tok.text).width;
+      const needed = curLine.length > 0 ? (curW + spaceW + wW) : wW;
+      if (curLine.length > 0 && needed > maxTextW) {
+        wrappedLines.push({ tokens: curLine, width: curW });
+        curLine = [tok];
+        curW = wW;
       } else {
-        cur = test;
+        curLine.push(tok);
+        curW = needed;
+      }
+      if (tok.breakAfter) {
+        wrappedLines.push({ tokens: curLine, width: curW });
+        curLine = [];
+        curW = 0;
       }
     });
-    if (cur) lines.push(cur);
-    const visibleLines = lines.slice(0, 2);
+    if (curLine.length > 0) {
+      wrappedLines.push({ tokens: curLine, width: curW });
+    }
 
-    const lineH = 26;
-    const maxW = Math.max(...visibleLines.map(l => ctx.measureText(l).width));
-    const padX = 24;
-    const padY = 11;
-    const boxW = Math.min(W - 60, maxW + padX * 2);
+    // Determine currently spoken word & active 2-line rolling page
+    const isTrackingSpeech = (typeof speechFrac === 'number' && isFinite(speechFrac));
+    let activeWordIdx = -1;
+    if (isTrackingSpeech) {
+      if (speechFrac >= 0.998) {
+        activeWordIdx = tokens.length; // Finished speaking: show final page cleanly
+      } else {
+        const clamped = Math.max(0, Math.min(0.9999, speechFrac));
+        const hit = tokens.find(t => clamped >= t.startFrac && clamped < t.endFrac);
+        activeWordIdx = hit ? hit.idx : (tokens.length - 1);
+      }
+    }
+
+    let visibleLines = wrappedLines;
+    let pageIdx = 0;
+    let totalPages = 1;
+    const maxLinesPerPage = isTrackingSpeech ? 2 : 3;
+
+    if (wrappedLines.length > maxLinesPerPage) {
+      totalPages = Math.ceil(wrappedLines.length / maxLinesPerPage);
+      if (isTrackingSpeech) {
+        const lookupIdx = Math.min(tokens.length - 1, Math.max(0, activeWordIdx));
+        let activeLineIdx = wrappedLines.findIndex(ln => ln.tokens.some(t => t.idx === lookupIdx));
+        if (activeLineIdx < 0) activeLineIdx = wrappedLines.length - 1;
+        pageIdx = Math.floor(activeLineIdx / maxLinesPerPage);
+        const startLine = pageIdx * maxLinesPerPage;
+        visibleLines = wrappedLines.slice(startLine, startLine + maxLinesPerPage);
+      } else {
+        visibleLines = wrappedLines.slice(0, maxLinesPerPage);
+      }
+    }
+
+    const lineH = 28;
+    const maxW = Math.max(...visibleLines.map(ln => ln.width), 80);
+    const padX = 26;
+    const padY = 10;
+    const pageBadgeExtra = totalPages > 1 ? 38 : 0;
+    const boxW = Math.min(W - 56, maxW + padX * 2 + pageBadgeExtra);
     const boxH = visibleLines.length * lineH + padY * 2;
     const boxX = (W - boxW) / 2;
-    const boxY = H - boxH - 18;
+    const boxY = H - boxH - 16;
 
     ctx.fillStyle = style.captionBg;
     ctx.beginPath();
     ctx.roundRect ? ctx.roundRect(boxX, boxY, boxW, boxH, 10) : ctx.rect(boxX, boxY, boxW, boxH);
     ctx.fill();
 
+    // Subtle border for readability
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Optional compact page badge when caption spans multiple 2-line pages
+    if (totalPages > 1) {
+      ctx.save();
+      ctx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.85)';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'top';
+      ctx.fillText(`${pageIdx + 1}/${totalPages}`, boxX + boxW - 10, boxY + 7);
+      ctx.restore();
+    }
+
+    const textCenterX = boxX + (boxW - (totalPages > 1 ? 14 : 0)) / 2;
+    ctx.font = baseFont;
     ctx.fillStyle = style.captionFg;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    visibleLines.forEach((ln, i) => {
-      ctx.fillText(ln, W / 2, boxY + padY + lineH * (i + 0.5));
+
+    visibleLines.forEach((ln, lineRowIdx) => {
+      const cy = boxY + padY + lineH * (lineRowIdx + 0.5);
+      const lineStr = ln.tokens.map(t => t.text).join(' ');
+      ctx.fillText(lineStr, textCenterX, cy);
     });
+
     ctx.restore();
   }
 
-  function renderSceneFrame(ctx, W, H, scene, stepIdx, totalSteps, drawFrac, opts, penState = null) {
+  function renderSceneFrame(ctx, W, H, scene, stepIdx, totalSteps, drawFrac, opts, penState = null, speechFrac = null) {
     const style = BOARD_STYLES[opts.boardStyle] || BOARD_STYLES.whiteboard;
     drawBoardBackground(ctx, W, H, style);
     if (!scene || !scene.primitives) return;
@@ -2003,7 +2130,7 @@ scenes: {
       drawMarkerPen(ctx, drawTip, style);
     }
     const showSceneBadge = opts.showSceneBadge !== false;
-    drawOverlayHud(ctx, W, H, stepIdx, totalSteps, scene.narration, showCaptions, style, showSceneBadge);
+    drawOverlayHud(ctx, W, H, stepIdx, totalSteps, scene.narration, showCaptions, style, showSceneBadge, speechFrac);
   }
 
   // ---- Main Studio Controller ----
@@ -2213,7 +2340,7 @@ scenes: {
 
     const getStageOpts = () => ({
       boardStyle: boardStyleSel ? boardStyleSel.value : 'slate',
-      voice: voiceSel ? voiceSel.value : 'en-US-AndrewNeural',
+      voice: voiceSel ? voiceSel.value : 'kokoro:am_michael',
       rate: rateSel ? rateSel.value : '+0%',
       layout: layoutSel ? layoutSel.value : 'tala',
       sketch: sketchToggle ? sketchToggle.checked : true,
@@ -2922,7 +3049,9 @@ scenes: {
             }
             const elapsedSec = (now - t0) / 1000;
             const drawFrac = Math.min(1, elapsedSec / Math.max(0.25, drawDurSec));
-            renderSceneFrame(ctx, canvas.width, canvas.height, sc, idx, compiledScenes.length, drawFrac, opts, penState);
+            const speechDur = buf ? Math.max(0.25, buf.duration) : Math.max(0.25, sceneDurSec - 0.35);
+            const speechFrac = Math.min(1, elapsedSec / speechDur);
+            renderSceneFrame(ctx, canvas.width, canvas.height, sc, idx, compiledScenes.length, drawFrac, opts, penState, speechFrac);
             if (elapsedSec >= sceneDurSec) {
               resolve();
             } else {
@@ -2940,7 +3069,7 @@ scenes: {
           const t0 = performance.now();
           const holdTick = (now) => {
             if (stopFlag || (now - t0) >= 800) { resolve(); return; }
-            renderSceneFrame(ctx, canvas.width, canvas.height, compiledScenes[lastIdx], lastIdx, compiledScenes.length, 1, opts);
+            renderSceneFrame(ctx, canvas.width, canvas.height, compiledScenes[lastIdx], lastIdx, compiledScenes.length, 1, opts, null, 1);
             activeRafId = requestAnimationFrame(holdTick);
           };
           activeRafId = requestAnimationFrame(holdTick);
@@ -3986,13 +4115,43 @@ scenes: {
       }
     });
 
-    // Load live voice availability from server (disables neural voices only if unavailable)
+    // Populate TTS voice dropdown dynamically from server (Kokoro local + Edge DE)
     fetch('/recordings/tts/voices')
       .then(r => r.ok ? r.json() : null)
       .then((info) => {
         if (!info || !voiceSel) return;
-        if (!info.edge_tts && info.espeak) {
-          voiceSel.value = 'espeak';
+        const prevVal = voiceSel.value;
+        const voices = Array.isArray(info.voices) ? info.voices : [];
+        if (voices.length > 0) {
+          const groups = [
+            { engine: 'kokoro', label: 'Local Neural (Kokoro-82M \u00B7 Offline)' },
+            { engine: 'edge-tts', label: 'Edge Neural (German \u00B7 Online)' }
+          ];
+          voiceSel.innerHTML = '';
+          groups.forEach((g) => {
+            const items = voices.filter(v => v.engine === g.engine);
+            if (items.length === 0) return;
+            const og = document.createElement('optgroup');
+            og.label = g.label;
+            items.forEach((v) => {
+              const opt = document.createElement('option');
+              opt.value = v.id;
+              opt.textContent = v.label;
+              og.appendChild(opt);
+            });
+            voiceSel.appendChild(og);
+          });
+          const silentOpt = document.createElement('option');
+          silentOpt.value = 'none';
+          silentOpt.textContent = 'Silent (No TTS)';
+          voiceSel.appendChild(silentOpt);
+
+          const hasPrev = prevVal && Array.from(voiceSel.options).some(o => o.value === prevVal);
+          if (hasPrev) {
+            voiceSel.value = prevVal;
+          } else if (info.default_voice && Array.from(voiceSel.options).some(o => o.value === info.default_voice)) {
+            voiceSel.value = info.default_voice;
+          }
         }
       })
       .catch(() => {});
@@ -4035,7 +4194,7 @@ scenes: {
     let liveActiveSceneIdx = 0;
     let liveOpts = {
       boardStyle: 'slate',
-      voice: 'en-US-AndrewNeural',
+      voice: 'kokoro:am_michael',
       rate: '+0%',
       layout: 'tala',
       sketch: true,
@@ -4194,12 +4353,16 @@ scenes: {
       if (!seg) return;
       const localSec = Math.max(0, t - seg.startTime);
       const drawFrac = Math.min(1, localSec / Math.max(0.25, seg.drawDurSec));
+      const speechDur = (seg.audioBuf && seg.audioBuf.duration > 0)
+        ? seg.audioBuf.duration
+        : Math.max(0.25, (seg.duration || seg.drawDurSec || 2.5) - 0.35);
+      const speechFrac = Math.min(1, localSec / Math.max(0.25, speechDur));
 
       const scaleX = liveCanvas.width / 1280;
       const scaleY = liveCanvas.height / 720;
       liveCtx.save();
       liveCtx.scale(scaleX, scaleY);
-      renderSceneFrame(liveCtx, 1280, 720, seg.scene, seg.idx, liveSegments.length, drawFrac, liveOpts, penState);
+      renderSceneFrame(liveCtx, 1280, 720, seg.scene, seg.idx, liveSegments.length, drawFrac, liveOpts, penState, speechFrac);
       liveCtx.restore();
 
       if (seg.idx !== liveActiveSceneIdx) {
@@ -4448,7 +4611,7 @@ scenes: {
         liveStepTitle = data.title || 'Whiteboard Animation';
         liveOpts = {
           boardStyle: cfg.boardStyle || 'slate',
-          voice: cfg.voice || 'en-US-AndrewNeural',
+          voice: cfg.voice || 'kokoro:am_michael',
           rate: cfg.rate || '+0%',
           layout: cfg.layout || 'tala',
           sketch: typeof cfg.sketch === 'boolean' ? cfg.sketch : true,
@@ -4821,7 +4984,11 @@ scenes: {
               }
               const localSec = Math.max(0, t - seg.startTime);
               const drawFrac = Math.min(1, localSec / Math.max(0.25, seg.drawDurSec));
-              renderSceneFrame(offCtx, 1280, 720, seg.scene, seg.idx, liveSegments.length, drawFrac, liveOpts, penState);
+              const speechDur = (seg.audioBuf && seg.audioBuf.duration > 0)
+                ? seg.audioBuf.duration
+                : Math.max(0.25, (seg.duration || seg.drawDurSec || 2.5) - 0.35);
+              const speechFrac = Math.min(1, localSec / Math.max(0.25, speechDur));
+              renderSceneFrame(offCtx, 1280, 720, seg.scene, seg.idx, liveSegments.length, drawFrac, liveOpts, penState, speechFrac);
               if (drawAnns) {
                 try { drawAnns(offCtx, 1280, 720, t); } catch (_) {}
               }

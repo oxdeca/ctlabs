@@ -85,16 +85,20 @@
                   <i class="fas fa-volume-up" style="color: #38bdf8; width: 14px; text-align: center;"></i> TTS Voice
                 </div>
                 <select id="wb-voice-select" style="width: 100%; box-sizing: border-box; background: #0f172a; border: 1px solid #475569; color: #f8fafc; padding: 5px 8px; border-radius: 4px; font-size: 0.82em; cursor: pointer; margin-bottom: 8px;">
-                  <option value="en-US-AndrewNeural">Andrew (US Male · Neural)</option>
-                  <option value="en-US-BrianNeural">Brian (US Male · Documentary)</option>
-                  <option value="en-US-GuyNeural">Guy (US Male · Broadcast)</option>
-                  <option value="en-US-AriaNeural">Aria (US Female · Neural)</option>
-                  <option value="en-US-JennyNeural">Jenny (US Female · Friendly)</option>
-                  <option value="en-GB-RyanNeural">Ryan (UK Male · Neural)</option>
-                  <option value="en-GB-SoniaNeural">Sonia (UK Female · Neural)</option>
-                  <option value="de-DE-ConradNeural">Conrad (DE Male · Neural)</option>
-                  <option value="de-DE-KatjaNeural">Katja (DE Female · Neural)</option>
-                  <option value="espeak">Offline (espeak-ng)</option>
+                  <optgroup label="Local Neural (Kokoro-82M &middot; Offline)">
+                    <option value="kokoro:am_michael" selected>Michael (US Male &middot; Local HD)</option>
+                    <option value="kokoro:af_heart">Heart (US Female &middot; Local HD)</option>
+                    <option value="kokoro:af_bella">Bella (US Female &middot; Local HD)</option>
+                    <option value="kokoro:am_fenrir">Fenrir (US Male &middot; Local HD)</option>
+                    <option value="kokoro:bm_george">George (UK Male &middot; Local HD)</option>
+                    <option value="kokoro:bm_daniel">Daniel (UK Male &middot; Local HD)</option>
+                    <option value="kokoro:bf_emma">Emma (UK Female &middot; Local HD)</option>
+                    <option value="kokoro:bf_alice">Alice (UK Female &middot; Local HD)</option>
+                  </optgroup>
+                  <optgroup label="Edge Neural (German &middot; Online)">
+                    <option value="de-DE-FlorianMultilingualNeural">Florian (DE Male &middot; Multilingual HD)</option>
+                    <option value="de-DE-SeraphinaMultilingualNeural">Seraphina (DE Female &middot; Multilingual HD)</option>
+                  </optgroup>
                   <option value="none">Silent (No TTS)</option>
                 </select>
 

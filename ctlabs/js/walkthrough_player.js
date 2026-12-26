@@ -2479,9 +2479,17 @@ if (metaForm) {
         : 'Bundles the video and its metadata sidecar (.json) into a portable .zip.';
     }
     if (exportVideoAnnHint) {
-      exportVideoAnnHint.textContent = annCount > 0
-        ? `Renders ${annCount} annotation${annCount === 1 ? '' : 's'} (callouts, arrows, boxes, highlights, badges, text) directly into the .webm video frames.`
-        : 'No annotations added to this video yet.';
+      const ttsCount = anns.filter(a => a && a.type === 'tts').length;
+      const visualCount = annCount - ttsCount;
+      if (annCount === 0) {
+        exportVideoAnnHint.textContent = 'No annotations added to this video yet.';
+      } else if (ttsCount > 0 && visualCount > 0) {
+        exportVideoAnnHint.textContent = `Renders ${visualCount} visual annotation${visualCount === 1 ? '' : 's'} and mixes ${ttsCount} TTS voiceover clip${ttsCount === 1 ? '' : 's'} (audio & subtitles) into the .webm video.`;
+      } else if (ttsCount > 0) {
+        exportVideoAnnHint.textContent = `Mixes ${ttsCount} TTS voiceover clip${ttsCount === 1 ? '' : 's'} (audio & subtitles) directly into the .webm video.`;
+      } else {
+        exportVideoAnnHint.textContent = `Renders ${annCount} annotation${annCount === 1 ? '' : 's'} (callouts, arrows, boxes, highlights, badges, text) directly into the .webm video frames.`;
+      }
     }
     if (exportVideoProgressWrap) exportVideoProgressWrap.style.display = 'none';
     if (confirmExportVideoBtn) confirmExportVideoBtn.disabled = false;
