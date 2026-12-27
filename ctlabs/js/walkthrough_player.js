@@ -4725,6 +4725,7 @@ if (metaForm) {
       if (wbLiveCanvas) wbLiveCanvas.style.display = 'none';
       if (wbLiveSceneBar) wbLiveSceneBar.style.display = 'none';
       if (window.WhiteboardLivePlayer && typeof window.WhiteboardLivePlayer.stop === 'function') window.WhiteboardLivePlayer.stop();
+      if (window.CastLivePlayer && typeof window.CastLivePlayer.stop === 'function') window.CastLivePlayer.stop();
       if (window.VideoAnnotations && typeof window.VideoAnnotations.setMediaElement === 'function') window.VideoAnnotations.setMediaElement(null);
       if (videoPlayer) { videoPlayer.style.display = 'block'; videoPlayer.pause(); videoPlayer.src = ''; }
       const fcTabEditMd = document.getElementById('fc-tab-edit');
@@ -4779,6 +4780,7 @@ if (metaForm) {
       if (wbLiveCanvas) wbLiveCanvas.style.display = 'none';
       if (wbLiveSceneBar) wbLiveSceneBar.style.display = 'none';
       if (window.WhiteboardLivePlayer && typeof window.WhiteboardLivePlayer.stop === 'function') window.WhiteboardLivePlayer.stop();
+      if (window.CastLivePlayer && typeof window.CastLivePlayer.stop === 'function') window.CastLivePlayer.stop();
       if (window.VideoAnnotations && typeof window.VideoAnnotations.setMediaElement === 'function') window.VideoAnnotations.setMediaElement(null);
       if (videoPlayer) { videoPlayer.style.display = 'block'; videoPlayer.pause(); videoPlayer.src = ''; }
       if (fcContainer) fcContainer.style.display = 'flex';
@@ -4823,6 +4825,7 @@ if (metaForm) {
       if (mdContainer) mdContainer.style.display = 'none';
       if (fcContainer) fcContainer.style.display = 'none';
       if (videoContainer) videoContainer.style.display = 'flex';
+      if (window.CastLivePlayer && typeof window.CastLivePlayer.stop === 'function') window.CastLivePlayer.stop();
       if (videoPlayer) { videoPlayer.pause(); videoPlayer.src = ''; videoPlayer.style.display = 'none'; }
       if (wbLiveCanvas) wbLiveCanvas.style.display = 'block';
       if (wbLiveSceneBar) wbLiveSceneBar.style.display = 'flex';
@@ -4846,7 +4849,10 @@ if (metaForm) {
       if (fcQuizHistBtnWb) fcQuizHistBtnWb.style.display = 'none';
       if (fcEditorToolbarWb) fcEditorToolbarWb.style.display = 'none';
       const videoAnnBtn = document.getElementById('video-annotate-toggle-btn');
-      if (videoAnnBtn) videoAnnBtn.style.display = 'inline-flex';
+      if (videoAnnBtn) {
+        videoAnnBtn.style.display = 'inline-flex';
+        videoAnnBtn.title = 'Annotate whiteboard';
+      }
       if (titleIcon) {
         titleIcon.className = 'fas fa-chalkboard';
         titleIcon.style.color = '#c084fc';
@@ -4867,6 +4873,7 @@ if (metaForm) {
       if (wbLiveCanvas) wbLiveCanvas.style.display = 'none';
       if (wbLiveSceneBar) wbLiveSceneBar.style.display = 'none';
       if (window.WhiteboardLivePlayer && typeof window.WhiteboardLivePlayer.stop === 'function') window.WhiteboardLivePlayer.stop();
+      if (window.CastLivePlayer && typeof window.CastLivePlayer.stop === 'function') window.CastLivePlayer.stop();
       if (window.VideoAnnotations && typeof window.VideoAnnotations.setMediaElement === 'function') window.VideoAnnotations.setMediaElement(null);
       if (videoPlayer) videoPlayer.style.display = 'block';
       if (videoContainer) videoContainer.style.display = 'flex';
@@ -4888,7 +4895,10 @@ if (metaForm) {
       if (fcQuizHistBtnVid) fcQuizHistBtnVid.style.display = 'none';
       if (fcEditorToolbarVid) fcEditorToolbarVid.style.display = 'none';
       const videoAnnBtn = document.getElementById('video-annotate-toggle-btn');
-      if (videoAnnBtn) videoAnnBtn.style.display = 'inline-flex';
+      if (videoAnnBtn) {
+        videoAnnBtn.style.display = 'inline-flex';
+        videoAnnBtn.title = 'Annotate video';
+      }
       if (window.VideoAnnotations && typeof window.VideoAnnotations.loadForRecording === 'function') {
         window.VideoAnnotations.loadForRecording(id);
       }
@@ -4969,14 +4979,10 @@ if (metaForm) {
       }
     } else {
       if (mdContainer) mdContainer.style.display = 'none';
-      if (videoContainer) videoContainer.style.display = 'none';
       if (fcContainer) fcContainer.style.display = 'none';
       if (wbLiveCanvas) wbLiveCanvas.style.display = 'none';
       if (wbLiveSceneBar) wbLiveSceneBar.style.display = 'none';
       if (window.WhiteboardLivePlayer && typeof window.WhiteboardLivePlayer.stop === 'function') window.WhiteboardLivePlayer.stop();
-      if (window.VideoAnnotations && typeof window.VideoAnnotations.setMediaElement === 'function') window.VideoAnnotations.setMediaElement(null);
-      if (videoPlayer) { videoPlayer.style.display = 'block'; videoPlayer.pause(); videoPlayer.src = ''; }
-      if (demoContainer) demoContainer.style.display = 'flex';
       if (mdSettingsWrapper) mdSettingsWrapper.style.display = 'none';
       if (mdSettingsDivider) mdSettingsDivider.style.display = 'none';
       if (mdInsertImgBtn) mdInsertImgBtn.title = 'Import recording / walkthrough';
@@ -4986,6 +4992,8 @@ if (metaForm) {
       if (mdGitWrapper) mdGitWrapper.style.display = 'none';
       const mdTabEditCast = document.getElementById('md-tab-edit');
       if (mdTabEditCast) mdTabEditCast.style.display = 'none';
+      const mdTabViewCast = document.getElementById('md-tab-preview');
+      if (mdTabViewCast) mdTabViewCast.style.display = 'none';
       const fcTabEditCast = document.getElementById('fc-tab-edit');
       const fcQuizBtnCast = document.getElementById('btn-quiz');
       const fcQuizHistBtnCast = document.getElementById('btn-quiz-history');
@@ -4994,27 +5002,50 @@ if (metaForm) {
       if (fcQuizBtnCast) fcQuizBtnCast.style.display = 'none';
       if (fcQuizHistBtnCast) fcQuizHistBtnCast.style.display = 'none';
       if (fcEditorToolbarCast) fcEditorToolbarCast.style.display = 'none';
-      const videoAnnBtn = document.getElementById('video-annotate-toggle-btn');
-      if (videoAnnBtn) videoAnnBtn.style.display = 'none';
-      const videoSettingsMenu = document.getElementById('video-settings-menu');
-      if (videoSettingsMenu) videoSettingsMenu.style.display = 'none';
-      if (window.VideoAnnotations && typeof window.VideoAnnotations.clear === 'function') {
-        window.VideoAnnotations.clear();
-      }
       if (titleIcon) {
         titleIcon.className = 'fas fa-play-circle w3-text-green';
         titleIcon.style.color = '';
       }
-      if (typeof AsciinemaPlayer !== 'undefined' && typeof AsciinemaPlayer.create === 'function') {
-        player = AsciinemaPlayer.create(src, demoDiv, { fit: 'both', autoplay: autoPlay, autoPlay: autoPlay });
-        if (autoPlay && player && typeof player.play === 'function') {
-          try {
-            const p = player.play();
-            if (p && typeof p.catch === 'function') p.catch(() => {});
-          } catch (e) {}
+
+      if (window.CastLivePlayer && typeof window.CastLivePlayer.loadStep === 'function') {
+        if (demoContainer) demoContainer.style.display = 'none';
+        if (videoPlayer) { videoPlayer.pause(); videoPlayer.src = ''; videoPlayer.style.display = 'none'; }
+        if (videoContainer) videoContainer.style.display = 'flex';
+        const videoAnnBtn = document.getElementById('video-annotate-toggle-btn');
+        if (videoAnnBtn) {
+          videoAnnBtn.style.display = 'inline-flex';
+          videoAnnBtn.title = 'Annotate terminal cast';
         }
+        if (window.VideoAnnotations && typeof window.VideoAnnotations.setMediaElement === 'function' && window.CastLivePlayer.mediaAdapter) {
+          window.VideoAnnotations.setMediaElement(window.CastLivePlayer.mediaAdapter);
+        }
+        if (window.VideoAnnotations && typeof window.VideoAnnotations.loadForRecording === 'function') {
+          window.VideoAnnotations.loadForRecording(id);
+        }
+        window.CastLivePlayer.loadStep(src, id, { autoPlay: !!autoPlay });
       } else {
-        titleEl.querySelector('span').textContent = 'Asciinema player not loaded';
+        if (videoContainer) videoContainer.style.display = 'none';
+        if (window.VideoAnnotations && typeof window.VideoAnnotations.setMediaElement === 'function') window.VideoAnnotations.setMediaElement(null);
+        if (videoPlayer) { videoPlayer.style.display = 'block'; videoPlayer.pause(); videoPlayer.src = ''; }
+        if (demoContainer) demoContainer.style.display = 'flex';
+        const videoAnnBtn = document.getElementById('video-annotate-toggle-btn');
+        if (videoAnnBtn) videoAnnBtn.style.display = 'none';
+        const videoSettingsMenu = document.getElementById('video-settings-menu');
+        if (videoSettingsMenu) videoSettingsMenu.style.display = 'none';
+        if (window.VideoAnnotations && typeof window.VideoAnnotations.clear === 'function') {
+          window.VideoAnnotations.clear();
+        }
+        if (typeof AsciinemaPlayer !== 'undefined' && typeof AsciinemaPlayer.create === 'function') {
+          player = AsciinemaPlayer.create(src, demoDiv, { fit: 'both', autoplay: autoPlay, autoPlay: autoPlay });
+          if (autoPlay && player && typeof player.play === 'function') {
+            try {
+              const p = player.play();
+              if (p && typeof p.catch === 'function') p.catch(() => {});
+            } catch (e) {}
+          }
+        } else {
+          titleEl.querySelector('span').textContent = 'Asciinema player not loaded';
+        }
       }
     }
   }

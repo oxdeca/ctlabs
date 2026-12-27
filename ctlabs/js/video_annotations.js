@@ -536,24 +536,35 @@
     const sh = stageEl.clientHeight;
     if (!sw || !sh) return;
 
-    const vw = videoEl.videoWidth || sw;
-    const vh = videoEl.videoHeight || sh;
-    const stageRatio = sw / sh;
-    const videoRatio = vw / vh;
-
     let rw, rh, rx, ry;
-    if (stageRatio > videoRatio) {
-      // Pillarbox (black bars left and right)
-      rh = sh;
-      rw = rh * videoRatio;
-      ry = 0;
-      rx = (sw - rw) / 2;
+    const customRect = (typeof videoEl.getContentRect === 'function')
+      ? videoEl.getContentRect(stageEl.getBoundingClientRect())
+      : null;
+
+    if (customRect && customRect.width > 10 && customRect.height > 10) {
+      rx = customRect.left;
+      ry = customRect.top;
+      rw = customRect.width;
+      rh = customRect.height;
     } else {
-      // Letterbox (black bars top and bottom)
-      rw = sw;
-      rh = rw / videoRatio;
-      rx = 0;
-      ry = (sh - rh) / 2;
+      const vw = videoEl.videoWidth || sw;
+      const vh = videoEl.videoHeight || sh;
+      const stageRatio = sw / sh;
+      const videoRatio = vw / vh;
+
+      if (stageRatio > videoRatio) {
+        // Pillarbox (black bars left and right)
+        rh = sh;
+        rw = rh * videoRatio;
+        ry = 0;
+        rx = (sw - rw) / 2;
+      } else {
+        // Letterbox (black bars top and bottom)
+        rw = sw;
+        rh = rw / videoRatio;
+        rx = 0;
+        ry = (sh - rh) / 2;
+      }
     }
 
     const rLeft = Math.round(rx);
@@ -568,6 +579,16 @@
     overlayEl.style.top = `${rTop}px`;
     overlayEl.style.width = `${rWidth}px`;
     overlayEl.style.height = `${rHeight}px`;
+  }
+
+  function isStageBackgroundTarget(target) {
+    if (!target) return false;
+    if (target === stageEl || target === videoEl || target === overlayEl || target === domEl || target === svgEl) {
+      return true;
+    }
+    if (target.id === 'wb-live-canvas' || target.id === 'cast-live-mount') return true;
+    if (typeof target.closest === 'function' && target.closest('#cast-live-mount')) return true;
+    return false;
   }
 
   // Convert mouse client coordinates to percentage within the active video overlay
@@ -2881,7 +2902,14 @@
           }
         }
         if (ttsCaptionEl) ttsCaptionEl.checked = (ann.showCaption !== false);
-        if (ttsDuckEl) ttsDuckEl.checked = (ann.duckVideo !== false);
+        if (ttsDuckEl) {
+          ttsDuckEl.checked = (ann.duckVideo !== false);
+          const duckLabel = ttsDuckEl.closest('label');
+          if (duckLabel) {
+            const isNativeVideo = !nativeVideoEl || videoEl === nativeVideoEl;
+            duckLabel.style.display = isNativeVideo ? 'inline-flex' : 'none';
+          }
+        }
       }
     }
 
@@ -3170,7 +3198,7 @@
     if (!activeTool || activeTool === 'select') return;
 
     // Only start drawing on the video stage / overlay background
-    if (e.target !== overlayEl && e.target !== svgEl && e.target !== domEl && e.target !== stageEl && e.target !== videoEl) {
+    if (!isStageBackgroundTarget(e.target)) {
       return;
     }
 
@@ -4786,7 +4814,7 @@
     // Clicking stage deselects when in select mode and clicking blank space
     stageEl.addEventListener('mousedown', (e) => {
       if (!isEditMode) return;
-      if (activeTool === 'select' && (e.target === stageEl || e.target === videoEl || e.target === overlayEl || e.target === domEl || e.target === svgEl)) {
+      if (activeTool === 'select' && isStageBackgroundTarget(e.target)) {
         selectedId = null;
         render();
       }

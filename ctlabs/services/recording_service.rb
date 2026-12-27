@@ -3080,6 +3080,12 @@ class RecordingService
         term_text = strip_ansi_for_search(chunks.join)
         sections << ['Terminal', term_text] unless term_text.strip.empty?
       end
+      cast_anns = Array(item[:annotations]).filter_map do |a|
+        next unless a.is_a?(Hash)
+        parts = %w[title body text label note stepTitle].map { |k| a[k].to_s.strip }.reject(&:empty?)
+        parts.join(' — ') unless parts.empty?
+      end.join("\n")
+      sections << ['Annotations', cast_anns] unless cast_anns.empty?
     end
 
     sections << ['Metadata', extra_meta.join(' ')] unless extra_meta.empty?
