@@ -745,7 +745,7 @@ class RecordingsController < BaseController
       elsif filename.end_with?(RecordingService::EXT)
         data = File.binread(f[:tempfile].path)
         orig_base = File.basename(f[:filename].to_s, '.*').strip
-        data = RecordingService.ensure_asciicast_v2(data, title: orig_base.tr('_-', ' ').strip)
+        data = RecordingService.ensure_asciicast_v3(data, title: orig_base.tr('_-', ' ').strip)
         node = RecordingService.node_from_cast(data) ||
                RecordingService.node_from_id(orig_base)
         clean_base = RecordingService.title_slug(orig_base, 'recording')

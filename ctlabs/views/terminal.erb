@@ -4027,9 +4027,10 @@
         fitAddon.fit();
       };
 
-      // Client-side recording state (asciicast v2)
+      // Client-side recording state (asciicast v3)
       let recording = false;
       let recStartTime = 0;
+      let recLastEventTime = 0;
       let recLines = [];
       let recCols = term.cols;
       let recRows = term.rows;
@@ -4113,8 +4114,11 @@
         }
       });
 
-      function recNow() {
-        return (performance.now() - recStartTime) / 1000.0;
+      function recDelta() {
+        const now = performance.now();
+        const dt = Math.max(0, (now - recLastEventTime) / 1000.0);
+        recLastEventTime = now;
+        return Math.round(dt * 1e6) / 1e6;
       }
 
       function formatTime(seconds) {
@@ -4191,27 +4195,31 @@
           if (recBtn.disabled) return;
           if (!recording) {
             recStartTime = performance.now();
+            recLastEventTime = recStartTime;
             recCols = term.cols;
             recRows = term.rows;
             recLines = [];
             recLines.push(JSON.stringify({
-              version: 2,
-              width: recCols,
-              height: recRows,
+              version: 3,
+              term: {
+                cols: recCols,
+                rows: recRows,
+                type: 'xterm-256color',
+                theme: {
+                  fg: '#ffffff',
+                  bg: '#300a24',
+                  palette: '#2e3436:#cc0000:#4e9a06:#c4a000:#3465a4:#75507b:#06989a:#d3d3d3:#555753:#ef2929:#8ae234:#fce94f:#729fcf:#ad7fa8:#34e2e2:#eeeeec'
+                }
+              },
               timestamp: Math.floor(Date.now() / 1000),
               title: nodeName + ' - ' + new Date().toISOString(),
               env: { TERM: 'xterm-256color', SHELL: '/bin/bash' },
-              ctlabs: { node: nodeName, recorder: 'ctlabs' },
-              theme: {
-                fg: '#ffffff',
-                bg: '#300a24',
-                palette: '#2e3436:#cc0000:#4e9a06:#c4a000:#3465a4:#75507b:#06989a:#d3d3d3:#555753:#ef2929:#8ae234:#fce94f:#729fcf:#ad7fa8:#34e2e2:#eeeeec'
-              }
+              ctlabs: { node: nodeName, recorder: 'ctlabs' }
             }));
 
             const screenSnapshot = serializeAddon.serialize();
             if (screenSnapshot) {
-              recLines.push(JSON.stringify([recNow(), 'o', screenSnapshot]));
+              recLines.push(JSON.stringify([recDelta(), 'o', screenSnapshot]));
             }
 
             recording = true;
@@ -4255,11 +4263,11 @@
         if (recording) {
           resetIdleTimer();
           if (typeof data === 'string') {
-            recLines.push(JSON.stringify([recNow(), 'o', data]));
+            recLines.push(JSON.stringify([recDelta(), 'o', data]));
           } else if (data instanceof Uint8Array) {
             try {
               const s = new TextDecoder().decode(data);
-              recLines.push(JSON.stringify([recNow(), 'o', s]));
+              recLines.push(JSON.stringify([recDelta(), 'o', s]));
             } catch(e) {}
           }
         }
@@ -4358,7 +4366,7 @@
       term.onResize(size => {
         if (!size || size.cols <= 0 || size.rows <= 0) return;
         if (recording) {
-          recLines.push(JSON.stringify([recNow(), 'r', size.cols + 'x' + size.rows]));
+          recLines.push(JSON.stringify([recDelta(), 'r', size.cols + 'x' + size.rows]));
           recCols = size.cols;
           recRows = size.rows;
           resetIdleTimer();

@@ -2396,6 +2396,9 @@ if (metaForm) {
       } else if (activeDataType === 'whiteboard') {
         e.preventDefault();
         openExportWhiteboardModal();
+      } else if (activeDataType === 'cast') {
+        e.preventDefault();
+        openExportCastModal();
       }
     });
   }
@@ -2584,6 +2587,161 @@ if (metaForm) {
 
   if (cancelExportWbBtn) cancelExportWbBtn.addEventListener('click', closeExportWbModal);
   if (closeExportWbX) closeExportWbX.addEventListener('click', closeExportWbModal);
+
+  // --- Export Terminal Cast Modal ---
+  const exportCastModal = document.getElementById('export-cast-modal');
+  const exportCastTitleSpan = document.getElementById('export-cast-title-span');
+  const exportCastFilename = document.getElementById('export-cast-filename');
+  const exportCastFilenameHint = document.getElementById('export-cast-filename-hint');
+  const exportCastVideoOpts = document.getElementById('export-cast-video-opts');
+  const exportCastAnnChk = document.getElementById('export-cast-include-annotations');
+  const exportCastAnnLabel = document.getElementById('export-cast-ann-label');
+  const exportCastSpeedSel = document.getElementById('export-cast-speed');
+  const exportCastProgressWrap = document.getElementById('export-cast-progress-wrap');
+  const exportCastProgressText = document.getElementById('export-cast-progress-text');
+  const exportCastProgressPct = document.getElementById('export-cast-progress-pct');
+  const exportCastProgressBar = document.getElementById('export-cast-progress-bar');
+  const confirmExportCastBtn = document.getElementById('confirm-export-cast-btn');
+  const cancelExportCastBtn = document.getElementById('cancel-export-cast-btn');
+  const closeExportCastX = document.getElementById('close-export-cast-x');
+  let castExportAbortCtrl = null;
+
+  function syncExportCastFilenameExt() {
+    if (!exportCastFilename) return;
+    const sel = document.querySelector('input[name="export-cast-format"]:checked');
+    const fmt = sel ? sel.value : 'webm_download';
+    const ext = fmt === 'raw' ? '.cast' : '.webm';
+    const cur = exportCastFilename.value.trim().replace(/\.(webm|cast)$/i, '');
+    if (cur) exportCastFilename.value = cur + ext;
+    if (exportCastFilenameHint) {
+      exportCastFilenameHint.innerHTML = `The <code>${ext}</code> extension will be added automatically if omitted.`;
+    }
+    if (exportCastVideoOpts) {
+      exportCastVideoOpts.style.display = (fmt === 'raw') ? 'none' : 'flex';
+    }
+  }
+
+  document.querySelectorAll('input[name="export-cast-format"]').forEach(r => {
+    r.addEventListener('change', syncExportCastFilenameExt);
+  });
+
+  function openExportCastModal() {
+    if (!exportCastModal || !activeId) return;
+    const activeBtn = document.querySelector(`.rec-item[data-id="${CSS.escape(activeId)}"]`);
+    const title = activeBtn ? (activeBtn.getAttribute('data-title') || activeId) : activeId;
+    if (exportCastTitleSpan) exportCastTitleSpan.textContent = title;
+
+    let defaultName = title.toLowerCase().replace(/[^a-z0-9_.-]+/g, '_').replace(/^_+|_+$/g, '');
+    if (!defaultName) defaultName = activeId;
+
+    const dlRadio = document.querySelector('input[name="export-cast-format"][value="webm_download"]');
+    if (dlRadio) dlRadio.checked = true;
+    if (exportCastFilename) exportCastFilename.value = defaultName;
+    syncExportCastFilenameExt();
+
+    const anns = (window.VideoAnnotations && typeof window.VideoAnnotations.getAnnotations === 'function')
+      ? window.VideoAnnotations.getAnnotations()
+      : [];
+    const annCount = anns.length;
+    const ttsCount = anns.filter(a => a.type === 'tts' && String(a.text || '').trim().length > 0).length;
+    if (exportCastAnnChk) {
+      exportCastAnnChk.checked = annCount > 0;
+      exportCastAnnChk.disabled = annCount === 0;
+    }
+    if (exportCastAnnLabel) {
+      if (annCount > 0) {
+        const ttsNote = ttsCount > 0 ? ` (incl. ${ttsCount} TTS)` : '';
+        exportCastAnnLabel.textContent = `Burn in ${annCount} timeline annotation${annCount === 1 ? '' : 's'}${ttsNote}`;
+      } else {
+        exportCastAnnLabel.textContent = 'Burn in timeline annotations & TTS (none added)';
+      }
+    }
+    if (exportCastSpeedSel) {
+      const curSpd = (window.CastLivePlayer && window.CastLivePlayer.mediaAdapter && window.CastLivePlayer.mediaAdapter.playbackRate) || 1;
+      const spdStr = String(curSpd);
+      if (Array.from(exportCastSpeedSel.options).some(o => o.value === spdStr)) {
+        exportCastSpeedSel.value = spdStr;
+      } else {
+        exportCastSpeedSel.value = '1';
+      }
+    }
+    if (exportCastProgressWrap) exportCastProgressWrap.style.display = 'none';
+    if (confirmExportCastBtn) confirmExportCastBtn.disabled = false;
+    exportCastModal.style.display = 'block';
+  }
+  window.openExportCastModal = openExportCastModal;
+
+  function closeExportCastModal() {
+    if (castExportAbortCtrl) {
+      castExportAbortCtrl.abort();
+      castExportAbortCtrl = null;
+    }
+    if (exportCastModal) exportCastModal.style.display = 'none';
+  }
+
+  if (cancelExportCastBtn) cancelExportCastBtn.addEventListener('click', closeExportCastModal);
+  if (closeExportCastX) closeExportCastX.addEventListener('click', closeExportCastModal);
+
+  if (confirmExportCastBtn) {
+    confirmExportCastBtn.addEventListener('click', async () => {
+      if (!activeId) return;
+      const filename = exportCastFilename ? exportCastFilename.value.trim() : '';
+      const sel = document.querySelector('input[name="export-cast-format"]:checked');
+      const fmt = sel ? sel.value : 'webm_download';
+
+      if (fmt === 'raw') {
+        let url = `/recordings/${encodeURIComponent(activeId)}?download=1`;
+        if (filename) url += `&filename=${encodeURIComponent(filename.replace(/\.cast$/i, ''))}`;
+        window.location.href = url;
+        closeExportCastModal();
+        return;
+      }
+
+      if (!window.CastLivePlayer || typeof window.CastLivePlayer.exportVideo !== 'function') {
+        alert('Terminal cast WebM export is not available.');
+        return;
+      }
+
+      confirmExportCastBtn.disabled = true;
+      if (exportCastProgressWrap) exportCastProgressWrap.style.display = 'block';
+      if (exportCastProgressBar) exportCastProgressBar.style.width = '0%';
+      if (exportCastProgressPct) exportCastProgressPct.textContent = '0%';
+      if (exportCastProgressText) exportCastProgressText.textContent = 'Initializing terminal cast export...';
+
+      const exportSpeed = exportCastSpeedSel ? (parseFloat(exportCastSpeedSel.value) || 1) : 1;
+      castExportAbortCtrl = new AbortController();
+      try {
+        await window.CastLivePlayer.exportVideo({
+          mode: fmt === 'webm_notebook' ? 'notebook' : 'download',
+          filename: filename || activeId,
+          includeAnnotations: exportCastAnnChk ? exportCastAnnChk.checked : false,
+          speed: exportSpeed,
+          signal: castExportAbortCtrl.signal,
+          onStatus: (msg) => {
+            if (exportCastProgressText && msg) exportCastProgressText.textContent = msg;
+          },
+          onProgress: (pct, cur, dur) => {
+            if (exportCastProgressBar) exportCastProgressBar.style.width = `${pct}%`;
+            if (exportCastProgressPct) exportCastProgressPct.textContent = `${pct}%`;
+            if (exportCastProgressText) {
+              const fmtTime = (window.VideoAnnotations && window.VideoAnnotations.formatTime) ? window.VideoAnnotations.formatTime : (s => `${s.toFixed(1)}s`);
+              exportCastProgressText.textContent = fmt === 'webm_notebook' && pct >= 100
+                ? 'Uploading video to notebook...'
+                : `Rendering terminal video (${fmtTime(cur)} / ${fmtTime(dur)})...`;
+            }
+          }
+        });
+        castExportAbortCtrl = null;
+        closeExportCastModal();
+      } catch (err) {
+        castExportAbortCtrl = null;
+        confirmExportCastBtn.disabled = false;
+        if (err && err.message !== 'Export cancelled') {
+          alert('Terminal cast video export failed: ' + err.message);
+        }
+      }
+    });
+  }
 
   if (confirmExportWbBtn) {
     confirmExportWbBtn.addEventListener('click', async () => {

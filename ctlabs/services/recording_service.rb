@@ -1,14 +1,14 @@
 # -----------------------------------------------------------------------------
 # File        : ctlabs/services/recording_service.rb
-# Description : Asciicast (v2) storage for terminal walkthrough recordings
+# Description : Asciicast (v3 / legacy v1/v2) storage for terminal walkthrough recordings
 # License     : MIT License
 # -----------------------------------------------------------------------------
 #
-# A recording is a plain asciicast v2 file: one JSON header line followed by
-# newline-delimited events `[time, "o", data]` (output) and `[time, "r",
-# "COLSxROWS"]` (resize). That is exactly what the vendored asciinema player
-# reads, and the files remain portable to `asciinema play` / `asciinema cat`
-# outside the web UI.
+# New terminal recordings use asciicast v3: one JSON header line (`version: 3`,
+# `term: { cols, rows, type }`) followed by newline-delimited events
+# `[interval, "o", data]` (output) and `[interval, "r", "COLSxROWS"]` (resize)
+# with relative interval timestamps. Legacy v1/v2 `.cast` files remain fully
+# supported for playback, metadata, search, and PDF export.
 #
 # Recordings live OUTSIDE the public/ tree and are served by
 # RecordingsController, so they are behind the same basic-auth as every other
@@ -1333,7 +1333,7 @@ class RecordingService
             .uniq
   end
 
-  # Opens a recording, writes the asciicast v2 header and returns [id, io].
+  # Opens a recording, writes the asciicast v3 header and returns [id, io].
   # The caller owns the io and must close it when recording stops.
   def self.open(node:, cols: nil, rows: nil, title: nil, walkthrough: nil)
     ensure_dir
@@ -1349,9 +1349,12 @@ class RecordingService
     io   = File.open(path, 'wb')
 
     header = {
-      'version'   => 2,
-      'width'     => positive_int(cols, 120),
-      'height'    => positive_int(rows, 40),
+      'version'   => 3,
+      'term'      => {
+        'cols' => positive_int(cols, 120),
+        'rows' => positive_int(rows, 40),
+        'type' => 'xterm-256color'
+      },
       'timestamp' => Time.now.to_i,
       'title'     => title.to_s.empty? ? node.to_s : title.to_s,
       'command'   => 'ctlabs web terminal',
@@ -1636,19 +1639,61 @@ class RecordingService
       node:       header.dig('ctlabs', 'node') || node_from_id(id),
       title:      header['title'].to_s,
       type:       :cast,
-      cols:       header['width'],
-      rows:       header['height'],
+      cols:       header.dig('term', 'cols') || header['width'],
+      rows:       header.dig('term', 'rows') || header['height'],
       created_at: created_at,
-      duration:   last_event_time(path, size),
+      duration:   cast_duration(path, size, header),
       size:       size,
       status:     status,
       tags:       normalize_tags(raw_tags)
     }
   end
 
-  # Duration is the timestamp of the last event. Only the tail is read, so
-  # listing a library of multi-megabyte casts stays cheap; a partially-read
-  # first line simply fails to parse and is skipped.
+  # Computes total duration in seconds for asciicast v1, v2, and v3 files.
+  # - v3 stores relative interval deltas in event[0], so intervals are summed.
+  # - v2 stores absolute timestamps in event[0], so only the tail is read.
+  # - v1 stores stdout deltas or a top-level duration.
+  def self.cast_duration(path, size, header = nil)
+    return 0.0 if size.to_i <= 0
+
+    hdr = header
+    if hdr.nil?
+      first = File.open(path, 'rb') { |f| f.gets } rescue nil
+      hdr = (first ? JSON.parse(first) : {}) rescue {}
+    end
+    hdr = {} unless hdr.is_a?(Hash)
+
+    ver = hdr['version'].to_i
+    if ver == 3
+      total = 0.0
+      File.foreach(path, encoding: 'UTF-8', invalid: :replace, undef: :replace).with_index do |line, idx|
+        next if idx == 0
+        s = line.lstrip
+        next unless s.start_with?('[')
+        if (m = s.match(/\A\[\s*(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*,/))
+          val = m[1].to_f
+          total += val if val > 0
+        end
+      end
+      return total.round(3) if total > 0
+      return hdr['duration'].to_f if hdr['duration'].is_a?(Numeric)
+      return 0.0
+    elsif ver == 1
+      return hdr['duration'].to_f if hdr['duration'].is_a?(Numeric) && hdr['duration'].to_f > 0
+      if hdr['stdout'].is_a?(Array)
+        return hdr['stdout'].sum { |ev| ev.is_a?(Array) && ev[0].is_a?(Numeric) ? ev[0].to_f : 0.0 }.round(3)
+      end
+      return 0.0
+    end
+
+    last_event_time(path, size)
+  rescue StandardError
+    0.0
+  end
+
+  # Duration for asciicast v2 is the timestamp of the last event. Only the tail
+  # is read, so listing a library of multi-megabyte casts stays cheap; a
+  # partially-read first line simply fails to parse and is skipped.
   def self.last_event_time(path, size)
     return 0.0 if size.to_i <= 0
 
@@ -1697,8 +1742,8 @@ class RecordingService
   # Ensures terminal data is valid asciicast format (v1, v2, v3, etc.).
   # If data is already an asciicast file (JSON header with version), returns it unchanged.
   # If data is a raw terminal transcript/typescript (e.g. from `script` command),
-  # wraps it into asciicast v2 JSON lines so asciinema-player can play it.
-  def self.ensure_asciicast_v2(data, title: nil)
+  # wraps it into asciicast v3 JSON lines so asciinema-player can play it.
+  def self.ensure_asciicast_v3(data, title: nil)
     raw = data.to_s
     first_non_empty = raw.lines.map(&:strip).reject(&:empty?).first.to_s
     begin
@@ -1724,22 +1769,28 @@ class RecordingService
     end
 
     header = {
-      version: 2,
-      width: 120,
-      height: 36,
+      version: 3,
+      term: {
+        cols: 120,
+        rows: 36,
+        type: 'xterm-256color'
+      },
       timestamp: start_ts,
       title: title.to_s.strip.empty? ? 'Terminal Recording' : title.to_s.strip,
       env: { 'TERM' => 'xterm-256color' }
     }
 
     out = [JSON.generate(header)]
-    elapsed = 0.0
-    lines.each do |line|
+    lines.each_with_index do |line, idx|
       text = line.chomp("\r\n").chomp("\n") + "\r\n"
-      out << JSON.generate([elapsed.round(3), 'o', text])
-      elapsed += 0.05
+      interval = idx.zero? ? 0.0 : 0.05
+      out << JSON.generate([interval, 'o', text])
     end
     out.join("\n") + "\n"
+  end
+
+  def self.ensure_asciicast_v2(data, title: nil)
+    ensure_asciicast_v3(data, title: title)
   end
 
   def self.delete(id, walkthrough: nil)
@@ -2108,25 +2159,41 @@ class RecordingService
       }
     end
 
-    # Terminal cast (.cast / asciinema v2)
+    # Terminal cast (.cast / asciicast v1, v2, v3)
     header = {}
     events_count = 0
     last_time = 0.0
-    File.foreach(path, encoding: 'UTF-8').with_index do |line, idx|
+    summed_time = 0.0
+    cast_ver = nil
+    File.foreach(path, encoding: 'UTF-8', invalid: :replace, undef: :replace).with_index do |line, idx|
       stripped = line.strip
-      next if stripped.empty?
+      next if stripped.empty? || stripped.start_with?('#')
       if idx == 0
         parsed_hdr = (JSON.parse(stripped) rescue {})
         header = parsed_hdr if parsed_hdr.is_a?(Hash)
+        cast_ver = header['version'].to_i
       else
-        events_count += 1
         arr = (JSON.parse(stripped) rescue nil)
-        last_time = arr[0].to_f if arr.is_a?(Array) && arr[0].is_a?(Numeric)
+        if arr.is_a?(Array) && arr[0].is_a?(Numeric)
+          events_count += 1
+          val = arr[0].to_f
+          last_time = val
+          summed_time += val if val > 0
+        end
       end
     end
 
+    computed_dur = if cast_ver == 3
+                     summed_time
+                   elsif cast_ver == 1 && header['stdout'].is_a?(Array)
+                     events_count = header['stdout'].length
+                     header['duration'].to_f > 0 ? header['duration'].to_f : header['stdout'].sum { |ev| ev.is_a?(Array) && ev[0].is_a?(Numeric) ? ev[0].to_f : 0.0 }
+                   else
+                     last_time
+                   end
+
     dur = meta['duration'].to_f
-    dur = last_time if dur <= 0 && last_time > 0
+    dur = computed_dur if dur <= 0 && computed_dur > 0
     env = header['env'].is_a?(Hash) ? header['env'] : {}
 
     {
@@ -2137,13 +2204,13 @@ class RecordingService
       size_bytes: size_bytes,
       size_label: format_bytes(size_bytes),
       cast_version: header['version'],
-      cols: header['width'],
-      rows: header['height'],
+      cols: header.dig('term', 'cols') || header['width'],
+      rows: header.dig('term', 'rows') || header['height'],
       events_count: events_count,
       duration: dur > 0 ? dur.round(2) : nil,
       duration_label: dur > 0 ? duration_label(dur) : 'Unknown',
       shell: env['SHELL'],
-      term: env['TERM'],
+      term: header.dig('term', 'type') || env['TERM'],
       recorded_at: header['timestamp'] ? Time.at(header['timestamp'].to_i).utc.iso8601 : nil,
       modified_at: File.mtime(path).iso8601
     }
@@ -4834,14 +4901,22 @@ class RecordingService
     { ok: false, error: "PDF generation error: #{e.message}" }
   end
 
-  # Extracts readable terminal text from asciicast v2 file by stripping ANSI control codes
+  # Extracts readable terminal text from asciicast (v1/v2/v3) file by stripping ANSI control codes
   def self.extract_cast_terminal_text(path, max_lines: 80)
     return '' unless File.file?(path)
     raw_output = +""
-    File.foreach(path).with_index do |line, idx|
-      next if idx == 0 # line 0 is JSON header
+    File.foreach(path, encoding: 'UTF-8', invalid: :replace, undef: :replace).with_index do |line, idx|
+      stripped = line.lstrip
+      next if stripped.empty? || stripped.start_with?('#')
+      if idx == 0
+        hdr = (JSON.parse(stripped) rescue nil)
+        if hdr.is_a?(Hash) && hdr['version'].to_i == 1 && hdr['stdout'].is_a?(Array)
+          hdr['stdout'].each { |ev| raw_output << ev[1].to_s if ev.is_a?(Array) && ev.size >= 2 }
+        end
+        next
+      end
       begin
-        event = JSON.parse(line)
+        event = JSON.parse(stripped)
         raw_output << event[2].to_s if event.is_a?(Array) && event[1] == 'o'
       rescue StandardError
       end

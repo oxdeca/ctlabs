@@ -87,7 +87,9 @@ module CastRenderer
       hdr['stdout'].each { |ev| events << ['o', ev[1].to_s] if ev.is_a?(Array) && ev.size >= 2 }
     else
       lines[1..].each do |ln|
-        ev = JSON.parse(ln) rescue nil
+        stripped = ln.lstrip
+        next if stripped.empty? || stripped.start_with?('#')
+        ev = JSON.parse(stripped) rescue nil
         next unless ev.is_a?(Array) && ev.size >= 3
 
         kind = ev[1].to_s

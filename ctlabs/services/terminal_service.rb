@@ -1088,8 +1088,11 @@ class TerminalService
       begin
         sess[:rec_mutex].synchronize do
           if sess[:rec_io] && !sess[:rec_io].closed?
-            t = Process.clock_gettime(Process::CLOCK_MONOTONIC) - sess[:rec_started].to_f
-            sess[:rec_io].write(JSON.generate([t.round(6), kind, data]) + "\n")
+            now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+            prev = sess[:rec_last_ts] || sess[:rec_started] || now
+            dt = [now - prev.to_f, 0.0].max
+            sess[:rec_last_ts] = now
+            sess[:rec_io].write(JSON.generate([dt.round(6), kind, data]) + "\n")
             sess[:rec_io].flush
           end
         end
@@ -1102,9 +1105,11 @@ class TerminalService
       sess[:rec_mutex].synchronize do
         next if sess[:rec_io]
         id, io_handle = RecordingService.open(node: node_name, cols: cols, rows: rows)
+        now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         sess[:rec_io]      = io_handle
         sess[:rec_id]      = id
-        sess[:rec_started] = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        sess[:rec_started] = now
+        sess[:rec_last_ts] = now
       end
       sess[:rec_id]
     end
@@ -1122,6 +1127,7 @@ class TerminalService
         sess[:rec_io]      = nil
         sess[:rec_id]      = nil
         sess[:rec_started] = nil
+        sess[:rec_last_ts] = nil
       end
       [id, duration]
     end

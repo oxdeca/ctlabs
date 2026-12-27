@@ -2182,6 +2182,109 @@
       </div>
     </div>
 
+    <!-- Export Terminal Cast Modal -->
+    <div id="export-cast-modal" class="w3-modal" style="z-index: 9999;">
+      <div class="w3-modal-content w3-round-large w3-card-4" style="background-color: #1e293b; color: #f8fafc; max-width: 480px;">
+        <header class="w3-container" style="background-color: #0f172a; border-top-left-radius: 8px; border-top-right-radius: 8px; padding: 12px 16px; border-bottom: 1px solid #334155; display: flex; justify-content: space-between; align-items: center;">
+          <h3 style="margin: 0; font-size: 1.1em; font-weight: 600; color: #34d399; display: flex; align-items: center; gap: 8px;">
+            <i class="fas fa-terminal"></i> Export Terminal Cast
+          </h3>
+          <span id="close-export-cast-x" class="w3-button w3-display-topright w3-hover-red" style="cursor: pointer; background: transparent; color: #94a3b8; font-size: 1.2em; padding: 10px 16px; border-top-right-radius: 8px;">&times;</span>
+        </header>
+        <div style="padding: 18px 16px; margin: 0;">
+          <p style="color: #cbd5e1; font-size: 0.9em; margin-top: 0; margin-bottom: 14px; line-height: 1.5;">
+            Export <strong id="export-cast-title-span"></strong>:
+          </p>
+
+          <div style="margin-bottom: 14px;">
+            <label for="export-cast-filename" style="display: block; color: #f8fafc; font-size: 0.85em; font-weight: 600; margin-bottom: 6px;">
+              Export File Name
+            </label>
+            <input type="text" id="export-cast-filename" style="width: 100%; box-sizing: border-box; background: #0f172a; border: 1px solid #475569; color: #f8fafc; padding: 8px 12px; border-radius: 4px; font-size: 0.9em;" placeholder="terminal_cast.webm" required />
+            <span id="export-cast-filename-hint" style="display: block; color: #94a3b8; font-size: 0.8em; margin-top: 5px;">
+              The <code>.webm</code> extension will be added automatically if omitted.
+            </span>
+          </div>
+
+          <div style="background: #0f172a; border: 1px solid #334155; border-radius: 6px; padding: 12px 14px; margin-bottom: 14px;">
+            <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer; margin-bottom: 12px;">
+              <input type="radio" name="export-cast-format" value="webm_download" checked style="margin-top: 3px; cursor: pointer;" />
+              <div>
+                <div style="color: #38bdf8; font-weight: 600; font-size: 0.88em; display: flex; align-items: center; gap: 6px;">
+                  <i class="fas fa-film"></i> Export as Video (.webm) &mdash; Download
+                </div>
+                <div style="color: #94a3b8; font-size: 0.8em; margin-top: 2px;">
+                  Renders the terminal recording (with annotations &amp; TTS narration if enabled) into a standalone <code>.webm</code> video and downloads it locally.
+                </div>
+              </div>
+            </label>
+
+            <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer; margin-bottom: 12px;">
+              <input type="radio" name="export-cast-format" value="webm_notebook" style="margin-top: 3px; cursor: pointer;" />
+              <div>
+                <div style="color: #10b981; font-weight: 600; font-size: 0.88em; display: flex; align-items: center; gap: 6px;">
+                  <i class="fas fa-plus-circle"></i> Export as Video (.webm) &mdash; Save to Notebook
+                </div>
+                <div style="color: #94a3b8; font-size: 0.8em; margin-top: 2px;">
+                  Renders the terminal recording with annotations &amp; TTS narration and saves it as a <code>.webm</code> video step in this notebook.
+                </div>
+              </div>
+            </label>
+
+            <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer; margin-bottom: 0;">
+              <input type="radio" name="export-cast-format" value="raw" style="margin-top: 3px; cursor: pointer;" />
+              <div>
+                <div style="color: #34d399; font-weight: 600; font-size: 0.88em; display: flex; align-items: center; gap: 6px;">
+                  <i class="fas fa-file-code"></i> Raw Terminal Cast Source (.cast)
+                </div>
+                <div style="color: #94a3b8; font-size: 0.8em; margin-top: 2px;">
+                  Downloads the lightweight asciinema <code>.cast</code> file untouched.
+                </div>
+              </div>
+            </label>
+          </div>
+
+          <div id="export-cast-video-opts" style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px;">
+            <label style="display: flex; align-items: center; gap: 8px; font-size: 0.84em; color: #cbd5e1; cursor: pointer; user-select: none;">
+              <input type="checkbox" id="export-cast-include-annotations" checked style="cursor: pointer; accent-color: #38bdf8;" />
+              <span id="export-cast-ann-label">Burn in timeline annotations &amp; TTS</span>
+            </label>
+
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 0.84em; color: #cbd5e1;">
+              <label for="export-cast-speed" style="display: inline-flex; align-items: center; gap: 6px;">
+                <i class="fas fa-tachometer-alt" style="color: #94a3b8;"></i> Playback Speed
+              </label>
+              <select id="export-cast-speed" style="background: #0f172a; border: 1px solid #475569; border-radius: 4px; color: #f8fafc; padding: 4px 10px; font-size: 0.95em; cursor: pointer; outline: none;">
+                <option value="0.5">0.5x</option>
+                <option value="0.75">0.75x</option>
+                <option value="1" selected>1.0x (Normal)</option>
+                <option value="1.25">1.25x</option>
+                <option value="1.5">1.5x</option>
+                <option value="2">2.0x</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="export-cast-progress-wrap" style="display: none; margin-bottom: 14px;">
+            <div style="display: flex; justify-content: space-between; font-size: 0.8em; color: #cbd5e1; margin-bottom: 5px;">
+              <span id="export-cast-progress-text">Rendering terminal cast video...</span>
+              <span id="export-cast-progress-pct" style="font-family: monospace; color: #38bdf8;">0%</span>
+            </div>
+            <div style="width: 100%; height: 8px; background: #0f172a; border: 1px solid #334155; border-radius: 4px; overflow: hidden;">
+              <div id="export-cast-progress-bar" style="width: 0%; height: 100%; background: linear-gradient(90deg, #10b981, #38bdf8); transition: width 0.1s linear;"></div>
+            </div>
+          </div>
+
+          <div style="display: flex; justify-content: flex-end; gap: 8px;">
+            <button type="button" id="cancel-export-cast-btn" class="w3-button w3-round" style="background: #475569; color: #f8fafc; font-size: 0.85em; padding: 6px 14px;">Cancel</button>
+            <button type="button" id="confirm-export-cast-btn" class="w3-button w3-round" style="background: #0284c7; color: #ffffff; font-size: 0.85em; padding: 6px 16px; font-weight: 600; display: flex; align-items: center; gap: 6px;">
+              <i class="fas fa-download"></i> Export
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- Duplicate Import Warning & Rename Modal -->
     <div id="duplicate-import-modal" class="w3-modal" style="z-index: 10000;">
       <div class="w3-modal-content w3-round-large w3-card-4" style="background-color: #1e293b; color: #f8fafc; max-width: 500px;">
