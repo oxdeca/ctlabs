@@ -1035,33 +1035,6 @@ scenes: {
   };
 
   const BOARD_STYLES = {
-    whiteboard: {
-      bg: '#ffffff',
-      border: '#e2e8f0',
-      grid: null,
-      d2Theme: '0',
-      captionBg: 'rgba(15, 23, 42, 0.88)',
-      captionFg: '#f8fafc',
-      penBody: '#1e293b',
-      penAccent: '#0284c7',
-      penTip: '#0f172a',
-      badgeBg: 'rgba(15, 23, 42, 0.08)',
-      badgeFg: '#475569'
-    },
-    dotgrid: {
-      bg: '#fbfdff',
-      border: '#cbd5e1',
-      grid: 'dots',
-      dotColor: '#cbd5e1',
-      d2Theme: '0',
-      captionBg: 'rgba(15, 23, 42, 0.88)',
-      captionFg: '#f8fafc',
-      penBody: '#1e293b',
-      penAccent: '#2563eb',
-      penTip: '#0f172a',
-      badgeBg: 'rgba(15, 23, 42, 0.08)',
-      badgeFg: '#475569'
-    },
     slate: {
       bg: '#1e293b',
       border: '#334155',
@@ -1076,20 +1049,118 @@ scenes: {
       badgeBg: 'rgba(15, 23, 42, 0.65)',
       badgeFg: '#cbd5e1'
     },
+    nord: {
+      bg: '#2e3440',
+      border: '#4c566a',
+      grid: 'lines',
+      lineColor: 'rgba(136, 192, 208, 0.08)',
+      d2Theme: 'nord',
+      captionBg: 'rgba(36, 41, 51, 0.92)',
+      captionFg: '#eceff4',
+      penBody: '#e5e9f0',
+      penAccent: '#88c0d0',
+      penTip: '#88c0d0',
+      badgeBg: 'rgba(59, 66, 82, 0.78)',
+      badgeFg: '#88c0d0'
+    },
+    dracula: {
+      bg: '#282a36',
+      border: '#6272a4',
+      grid: 'lines',
+      lineColor: 'rgba(189, 147, 249, 0.08)',
+      d2Theme: 'dracula',
+      captionBg: 'rgba(33, 34, 44, 0.92)',
+      captionFg: '#f8f8f2',
+      penBody: '#f8f8f2',
+      penAccent: '#bd93f9',
+      penTip: '#ff79c6',
+      badgeBg: 'rgba(33, 34, 44, 0.78)',
+      badgeFg: '#bd93f9'
+    },
+    amber: {
+      bg: '#1c1917',
+      border: '#78716c',
+      grid: 'lines',
+      lineColor: 'rgba(245, 158, 11, 0.08)',
+      d2Theme: 'amber',
+      captionBg: 'rgba(28, 25, 23, 0.92)',
+      captionFg: '#fef3c7',
+      penBody: '#f5f5f4',
+      penAccent: '#f59e0b',
+      penTip: '#fbbf24',
+      badgeBg: 'rgba(41, 37, 36, 0.80)',
+      badgeFg: '#fbbf24'
+    },
+    emerald: {
+      bg: '#022c22',
+      border: '#059669',
+      grid: 'lines',
+      lineColor: 'rgba(16, 185, 129, 0.09)',
+      d2Theme: 'emerald',
+      captionBg: 'rgba(2, 44, 34, 0.92)',
+      captionFg: '#ecfdf5',
+      penBody: '#ecfdf5',
+      penAccent: '#10b981',
+      penTip: '#34d399',
+      badgeBg: 'rgba(6, 78, 59, 0.78)',
+      badgeFg: '#6ee7b7'
+    },
     chalkboard: {
       bg: '#152921',
       border: '#2c4a3e',
       grid: null,
-      d2Theme: 'slate',
-      captionBg: 'rgba(10, 20, 16, 0.88)',
+      d2Theme: 'emerald',
+      captionBg: 'rgba(10, 20, 16, 0.90)',
       captionFg: '#f1f5f9',
       penBody: '#f8fafc',
       penAccent: '#facc15',
       penTip: '#fef9c3',
       badgeBg: 'rgba(255, 255, 255, 0.09)',
       badgeFg: '#cbd5e1'
+    },
+    whiteboard: {
+      bg: '#ffffff',
+      border: '#e2e8f0',
+      grid: null,
+      d2Theme: 'light',
+      captionBg: 'rgba(15, 23, 42, 0.88)',
+      captionFg: '#f8fafc',
+      penBody: '#1e293b',
+      penAccent: '#0284c7',
+      penTip: '#0f172a',
+      badgeBg: 'rgba(15, 23, 42, 0.08)',
+      badgeFg: '#475569'
+    },
+    dotgrid: {
+      bg: '#fbfdff',
+      border: '#cbd5e1',
+      grid: 'dots',
+      dotColor: '#cbd5e1',
+      d2Theme: 'light',
+      captionBg: 'rgba(15, 23, 42, 0.88)',
+      captionFg: '#f8fafc',
+      penBody: '#1e293b',
+      penAccent: '#2563eb',
+      penTip: '#0f172a',
+      badgeBg: 'rgba(15, 23, 42, 0.08)',
+      badgeFg: '#475569'
+    },
+    blueprint: {
+      bg: '#0c2340',
+      border: '#1d4ed8',
+      grid: 'lines',
+      lineColor: 'rgba(125, 211, 252, 0.13)',
+      d2Theme: 'slate',
+      captionBg: 'rgba(8, 22, 43, 0.92)',
+      captionFg: '#e0f2fe',
+      penBody: '#e0f2fe',
+      penAccent: '#38bdf8',
+      penTip: '#7dd3fc',
+      badgeBg: 'rgba(14, 165, 233, 0.18)',
+      badgeFg: '#7dd3fc'
     }
   };
+  BOARD_STYLES.light = BOARD_STYLES.whiteboard;
 
   function getActiveWalkthroughSlug() {
     if (window.WalkthroughConfig && window.WalkthroughConfig.activeWalkthrough) {
@@ -2134,9 +2205,10 @@ scenes: {
   }
 
   // ---- Main Studio Controller ----
-  document.addEventListener('DOMContentLoaded', () => {
+  const initWhiteboardStudio = () => {
     const modal = document.getElementById('whiteboard-animator-modal');
-    if (!modal) return;
+    if (!modal || modal._wbStudioInitialized) return;
+    modal._wbStudioInitialized = true;
 
     const triggerBtn = document.getElementById('record-whiteboard-btn');
     const closeBtn = document.getElementById('wb-close-btn');
@@ -4203,6 +4275,11 @@ scenes: {
       showSceneBadge: true
     };
     let livePlaying = false;
+    let liveShowingPoster = false;
+    let liveLoading = false;
+    let livePendingPlay = false;
+    let livePendingPlayStartTime = null;
+    let liveLoadingMsg = '';
     let liveEnded = false;
     let liveMuted = false;
     let livePlaybackRate = 1;
@@ -4349,23 +4426,46 @@ scenes: {
     const renderLiveAtTime = (t, penState = null) => {
       if (!liveCtx || !liveCanvas || liveSegments.length === 0) return;
       syncLiveCanvasResolution();
-      const seg = findSegmentAtTime(t);
+      const usePoster = liveShowingPoster && !livePlaying && t <= 0.001;
+      const seg = usePoster ? liveSegments[liveSegments.length - 1] : findSegmentAtTime(t);
       if (!seg) return;
-      const localSec = Math.max(0, t - seg.startTime);
-      const drawFrac = Math.min(1, localSec / Math.max(0.25, seg.drawDurSec));
+      const localSec = usePoster ? seg.drawDurSec : Math.max(0, t - seg.startTime);
+      const drawFrac = usePoster ? 1 : Math.min(1, localSec / Math.max(0.25, seg.drawDurSec));
       const speechDur = (seg.audioBuf && seg.audioBuf.duration > 0)
         ? seg.audioBuf.duration
         : Math.max(0.25, (seg.duration || seg.drawDurSec || 2.5) - 0.35);
-      const speechFrac = Math.min(1, localSec / Math.max(0.25, speechDur));
+      const speechFrac = usePoster ? null : Math.min(1, localSec / Math.max(0.25, speechDur));
 
       const scaleX = liveCanvas.width / 1280;
       const scaleY = liveCanvas.height / 720;
       liveCtx.save();
       liveCtx.scale(scaleX, scaleY);
       renderSceneFrame(liveCtx, 1280, 720, seg.scene, seg.idx, liveSegments.length, drawFrac, liveOpts, penState, speechFrac);
+      if (liveLoading && livePendingPlay) {
+        const msg = liveLoadingMsg || 'Preparing TTS audio...';
+        liveCtx.save();
+        liveCtx.font = '600 16px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        const tw = liveCtx.measureText(msg).width;
+        const bw = tw + 40;
+        const bh = 38;
+        const bx = (1280 - bw) / 2;
+        const by = 22;
+        liveCtx.fillStyle = 'rgba(15, 23, 42, 0.90)';
+        liveCtx.strokeStyle = 'rgba(192, 132, 252, 0.65)';
+        liveCtx.lineWidth = 1.5;
+        liveCtx.beginPath();
+        liveCtx.roundRect ? liveCtx.roundRect(bx, by, bw, bh, 19) : liveCtx.rect(bx, by, bw, bh);
+        liveCtx.fill();
+        liveCtx.stroke();
+        liveCtx.fillStyle = '#e9d5ff';
+        liveCtx.textAlign = 'center';
+        liveCtx.textBaseline = 'middle';
+        liveCtx.fillText(msg, 640, by + bh / 2);
+        liveCtx.restore();
+      }
       liveCtx.restore();
 
-      if (seg.idx !== liveActiveSceneIdx) {
+      if (!usePoster && seg.idx !== liveActiveSceneIdx) {
         renderLiveScenePills(seg.idx);
       }
     };
@@ -4471,6 +4571,8 @@ scenes: {
 
     const stopLivePlayback = () => {
       livePlaying = false;
+      livePendingPlay = false;
+      livePendingPlayStartTime = null;
       if (liveRafId) {
         cancelAnimationFrame(liveRafId);
         liveRafId = null;
@@ -4514,6 +4616,7 @@ scenes: {
         const num = Number(val);
         if (!Number.isFinite(num)) return;
         const clamped = Math.max(0, Math.min(liveTotalDuration, num));
+        liveShowingPoster = false;
         liveCurrentTime = clamped;
         liveEnded = clamped >= liveTotalDuration;
         livePenState = { ready: false, x: 0, y: 0, lift: 0 };
@@ -4551,14 +4654,26 @@ scenes: {
       get src() { return ''; },
       get currentSrc() { return ''; },
       play() {
-        if (liveSegments.length === 0) return Promise.resolve();
-        if (liveCurrentTime >= liveTotalDuration - 0.05) {
+        // Always unlock Web Audio synchronously inside the user gesture
+        ensureLiveAudioCtx();
+        if (liveLoading || liveSegments.length === 0) {
+          livePendingPlay = true;
+          livePendingPlayStartTime = (liveSegments.length === 0 || liveShowingPoster || liveEnded || liveCurrentTime >= liveTotalDuration - 0.25) ? 0 : liveCurrentTime;
+          setLiveStatus(liveLoadingMsg ? `${liveLoadingMsg} (starting soon...)` : 'Preparing TTS audio — starting soon...');
+          if (liveSegments.length > 0) {
+            renderLiveAtTime(liveCurrentTime, null);
+          }
+          return Promise.resolve();
+        }
+        if (liveShowingPoster || liveEnded || liveCurrentTime >= liveTotalDuration - 0.25) {
           liveCurrentTime = 0;
         }
+        liveShowingPoster = false;
+        livePendingPlay = false;
+        livePendingPlayStartTime = null;
         liveEnded = false;
         livePlaying = true;
         livePenState = { ready: false, x: 0, y: 0, lift: 0 };
-        ensureLiveAudioCtx();
         liveLastTickMs = performance.now();
         startAudioForTime(liveCurrentTime);
         const seg = findSegmentAtTime(liveCurrentTime);
@@ -4569,6 +4684,14 @@ scenes: {
         return Promise.resolve();
       },
       pause() {
+        if (livePendingPlay) {
+          livePendingPlay = false;
+          livePendingPlayStartTime = null;
+          setLiveStatus(liveLoadingMsg || 'Paused');
+          if (liveSegments.length > 0) renderLiveAtTime(liveCurrentTime, null);
+          emitMediaEvent('pause');
+          return;
+        }
         if (!livePlaying) return;
         stopLivePlayback();
         setLiveStatus(`Paused (Scene ${liveActiveSceneIdx + 1} / ${liveSegments.length})`);
@@ -4592,10 +4715,14 @@ scenes: {
       stopLivePlayback();
       const token = ++liveLoadToken;
       liveStepId = stepId;
+      liveLoading = true;
+      livePendingPlay = !!autoPlay;
+      livePendingPlayStartTime = autoPlay ? 0 : null;
+      liveLoadingMsg = 'Loading whiteboard...';
       liveCurrentTime = 0;
       liveEnded = false;
       setLiveError('');
-      setLiveStatus('Loading whiteboard...');
+      setLiveStatus(liveLoadingMsg);
 
       try {
         const wk = getActiveWalkthroughSlug();
@@ -4667,32 +4794,46 @@ scenes: {
 
         if (token !== liveLoadToken || liveStepId !== stepId) return;
 
-        // 1. Build initial schedule immediately so the canvas & timeline render right away
+        // 1. Build initial schedule immediately so the poster canvas & timeline (at 00:00) render right away
         rebuildLiveSchedule(null);
-        liveCurrentTime = autoPlay ? 0 : Math.max(0, liveTotalDuration - 0.1);
-        renderLiveScenePills(autoPlay ? 0 : Math.max(0, liveSegments.length - 1));
-        renderLiveAtTime(liveCurrentTime, null);
+        liveCurrentTime = 0;
+        liveShowingPoster = !livePendingPlay;
+        renderLiveScenePills(0);
+        renderLiveAtTime(0, null);
         emitMediaEvent('loadedmetadata');
 
-        // 2. Synthesize & decode TTS audio buffers to populate the Audio Waveform Lane + exact timing
-        const hasNarration = liveOpts.voice !== 'none' && liveScenes.some(sc => (sc.narration || '').trim().length > 0);
+        // 2. Synthesize & decode TTS audio buffers before allowing playback to begin
+        const narratedIndices = [];
+        if (liveOpts.voice !== 'none') {
+          liveScenes.forEach((sc, idx) => {
+            if ((sc.narration || '').trim().length > 0) narratedIndices.push(idx);
+          });
+        }
+        const hasNarration = narratedIndices.length > 0;
         if (hasNarration) {
-          setLiveStatus('Loading TTS audio track...');
+          liveLoadingMsg = `Preparing TTS audio (1/${narratedIndices.length})...`;
+          setLiveStatus(liveLoadingMsg);
+          if (livePendingPlay) renderLiveAtTime(liveCurrentTime, null);
+
           const AudioCtxClass = window.AudioContext || window.webkitAudioContext;
           const decodeCtx = AudioCtxClass ? new AudioCtxClass() : null;
           const audioBuffers = new Array(liveScenes.length).fill(null);
           try {
-            for (let i = 0; i < liveScenes.length; i++) {
+            for (let n = 0; n < narratedIndices.length; n++) {
+              const i = narratedIndices[n];
               if (token !== liveLoadToken || liveStepId !== stepId) {
                 if (decodeCtx) try { decodeCtx.close(); } catch (_) {}
                 return;
               }
               const txt = (liveScenes[i].narration || '').trim();
-              if (!txt) continue;
               const ttsKey = `${liveOpts.voice}|${liveOpts.rate}|${txt}`;
               if (liveTtsAudioCache.has(ttsKey)) {
                 audioBuffers[i] = liveTtsAudioCache.get(ttsKey);
               } else if (decodeCtx) {
+                liveLoadingMsg = `Preparing TTS audio (${n + 1}/${narratedIndices.length})...`;
+                setLiveStatus(livePendingPlay ? `${liveLoadingMsg} (starting soon...)` : liveLoadingMsg);
+                if (livePendingPlay) renderLiveAtTime(liveCurrentTime, null);
+
                 const ab = await fetchTtsAudioBytes(txt, liveOpts.voice, liveOpts.rate);
                 if (token !== liveLoadToken || liveStepId !== stepId) {
                   try { decodeCtx.close(); } catch (_) {}
@@ -4710,32 +4851,37 @@ scenes: {
           }
 
           if (token !== liveLoadToken || liveStepId !== stepId) return;
-          const wasAtEnd = !livePlaying && liveCurrentTime >= liveTotalDuration - 0.2;
           rebuildLiveSchedule(audioBuffers);
-          if (wasAtEnd && !autoPlay) {
-            liveCurrentTime = Math.max(0, liveTotalDuration - 0.1);
-          } else {
-            liveCurrentTime = Math.min(liveCurrentTime, liveTotalDuration);
-          }
+          liveCurrentTime = Math.min(liveCurrentTime, liveTotalDuration);
           const peaks = buildStitchedAudioPeaks();
           if (window.VideoAnnotations && typeof window.VideoAnnotations.setAudioPeaks === 'function') {
             window.VideoAnnotations.setAudioPeaks(stepId, peaks);
           }
-          renderLiveScenePills(findSegmentAtTime(liveCurrentTime) ? findSegmentAtTime(liveCurrentTime).idx : 0);
-          renderLiveAtTime(liveCurrentTime, null);
+          renderLiveScenePills(liveShowingPoster ? 0 : (findSegmentAtTime(liveCurrentTime) ? findSegmentAtTime(liveCurrentTime).idx : 0));
           emitMediaEvent('loadedmetadata');
         } else if (window.VideoAnnotations && typeof window.VideoAnnotations.setAudioPeaks === 'function') {
           window.VideoAnnotations.setAudioPeaks(stepId, null);
         }
 
         if (token !== liveLoadToken || liveStepId !== stepId) return;
-        if (autoPlay) {
+        liveLoading = false;
+        liveLoadingMsg = '';
+        if (livePendingPlay) {
+          const startAt = (livePendingPlayStartTime !== null) ? livePendingPlayStartTime : 0;
+          livePendingPlay = false;
+          livePendingPlayStartTime = null;
+          liveCurrentTime = Math.max(0, Math.min(liveTotalDuration, startAt));
           mediaAdapter.play();
         } else {
+          renderLiveAtTime(liveCurrentTime, null);
           setLiveStatus(`${liveSegments.length} scene${liveSegments.length === 1 ? '' : 's'} ready`);
         }
       } catch (err) {
         if (token !== liveLoadToken || liveStepId !== stepId) return;
+        liveLoading = false;
+        livePendingPlay = false;
+        livePendingPlayStartTime = null;
+        liveLoadingMsg = '';
         setLiveError(err.message || 'Failed to load whiteboard');
         setLiveStatus('Error', true);
       }
@@ -5061,5 +5207,11 @@ scenes: {
       exportVideo: exportLiveVideo,
       stop: stopLivePlayback
     };
-  });
+  };
+
+  if (document.getElementById('whiteboard-animator-modal')) {
+    initWhiteboardStudio();
+  } else {
+    document.addEventListener('DOMContentLoaded', initWhiteboardStudio);
+  }
 })();

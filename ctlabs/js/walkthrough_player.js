@@ -5766,11 +5766,18 @@ if (metaForm) {
     } catch (e) {}
   }
   initialItem = initialItem || document.querySelector('.rec-item:not(.folder-item)') || null;
-  if (initialItem) {
-    selectRecording(initialItem);
-    initialItem.scrollIntoView({ block: 'nearest' });
+  const selectInitialRecording = () => {
+    if (initialItem) {
+      selectRecording(initialItem);
+      initialItem.scrollIntoView({ block: 'nearest' });
+    } else {
+      updateStepNav();
+    }
+  };
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', selectInitialRecording, { once: true });
   } else {
-    updateStepNav();
+    selectInitialRecording();
   }
 
   // --- Sidebar Resize & Collapse/Expand ---

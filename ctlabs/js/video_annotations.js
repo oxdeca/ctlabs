@@ -44,6 +44,7 @@
   let toggleBtnEl = null;
   let trayEl = null;
   let chipsEl = null;
+  let tlStartBtnEl = null;
   let tlPlayBtnEl = null;
   let tlPlayIconEl = null;
   let tlBackBtnEl = null;
@@ -3679,6 +3680,7 @@
     toggleBtnEl = document.getElementById('video-annotate-toggle-btn');
     trayEl = document.getElementById('video-annotations-tray');
     chipsEl = document.getElementById('video-annotations-chips');
+    tlStartBtnEl = document.getElementById('video-tl-start-btn');
     tlPlayBtnEl = document.getElementById('video-tl-play-btn');
     tlPlayIconEl = document.getElementById('video-tl-play-icon');
     tlBackBtnEl = document.getElementById('video-tl-back-btn');
@@ -4594,6 +4596,14 @@
     }, true);
 
     // Timeline transport buttons
+    if (tlStartBtnEl) {
+      tlStartBtnEl.addEventListener('click', () => {
+        if (!videoEl) return;
+        safeSeek(0);
+        flushPendingSeek(true);
+      });
+    }
+
     if (tlPlayBtnEl) {
       tlPlayBtnEl.addEventListener('click', () => {
         togglePlayPause();
