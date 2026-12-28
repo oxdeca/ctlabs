@@ -1122,7 +1122,19 @@ class RecordingsController < BaseController
     end
 
     content_type res[:content_type]
-    headers 'X-TTS-Engine' => res[:engine].to_s, 'X-TTS-Cached' => (res[:cached] ? '1' : '0')
+    resp_headers = {
+      'X-TTS-Engine' => res[:engine].to_s,
+      'X-TTS-Cached' => (res[:cached] ? '1' : '0')
+    }
+    if res[:duration].is_a?(Numeric) && res[:duration] > 0
+      resp_headers['X-TTS-Duration'] = res[:duration].round(3).to_s
+    end
+    if res[:timings].is_a?(Array) && !res[:timings].empty?
+      compact = res[:timings].map { |t| [t['s'] || t[:s], t['e'] || t[:e], t['pe'] || t[:pe]] }
+      timings_json = JSON.generate(compact)
+      resp_headers['X-TTS-Timings'] = timings_json if timings_json.bytesize <= 4096
+    end
+    headers resp_headers
     res[:data]
   rescue StandardError => e
     content_type :json

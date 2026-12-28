@@ -1948,63 +1948,166 @@ scenes: {
     ctx.restore();
   }
 
-  function estimateWordSyllables(word) {
-    const clean = String(word || '').replace(/[^a-zA-Z0-9]/g, '');
-    if (!clean) return 1;
-    // Acronyms & numbers are typically spoken character/digit by character
-    if (/^[A-Z0-9]{2,6}$/.test(clean)) return Math.max(1.5, clean.length * 1.15);
-    const lower = clean.toLowerCase().replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, '').replace(/^y/, '');
-    const groups = lower.match(/[aeiouy]{1,2}/g);
-    return Math.max(1, groups ? groups.length : 1);
+  const WB_TTS_ABBREV_RE = /\b(?:e\.g|i\.e|vs|etc|dr|mr|mrs|ms|prof|sr|jr|st|no|fig|approx|min|max)\.$/i;
+  const WB_TTS_MAX_CHUNK_CHARS = 360;
+  const wbTtsTimingsMap = new Map();
+
+  function splitWbLineIntoSentences(line) {
+    const rawParts = String(line || '').split(/(?<=[.!?…])\s+/).map(s => s.trim()).filter(Boolean);
+    if (rawParts.length <= 1) return rawParts;
+    const merged = [];
+    rawParts.forEach((part) => {
+      if (merged.length > 0 && WB_TTS_ABBREV_RE.test(merged[merged.length - 1])) {
+        merged[merged.length - 1] = `${merged[merged.length - 1]} ${part}`;
+      } else {
+        merged.push(part);
+      }
+    });
+    const finalParts = [];
+    merged.forEach((s) => {
+      if (s.length <= WB_TTS_MAX_CHUNK_CHARS) {
+        finalParts.push(s);
+      } else {
+        const clauses = s.split(/(?<=[,;:])\s+/).map(c => c.trim()).filter(Boolean);
+        let buf = '';
+        clauses.forEach((c) => {
+          if (buf && buf.length + 1 + c.length > WB_TTS_MAX_CHUNK_CHARS) {
+            finalParts.push(buf);
+            buf = c;
+          } else {
+            buf = buf ? `${buf} ${c}` : c;
+          }
+        });
+        if (buf) finalParts.push(buf);
+      }
+    });
+    return finalParts;
   }
 
-  function buildCaptionWordTimings(captionText) {
+  function estimateWordSyllables(word) {
+    const raw = String(word || '').replace(/^[`'"(\[{]+|[`'".,!?;:\])}]$/g, '');
+    if (!raw) return 1;
+    if (/^\d+(?:\.\d+){1,3}(?:\/\d+)?$/.test(raw)) {
+      const digits = (raw.match(/\d/g) || []).length;
+      const dots = (raw.match(/[./]/g) || []).length;
+      return Math.max(2.5, digits * 1.65 + dots * 1.2);
+    }
+    if (/[\/_\-:]/.test(raw) && raw.length > 4) {
+      const parts = raw.split(/[\/_\-:]+/).filter(Boolean);
+      if (parts.length > 1) {
+        return parts.reduce((sum, p) => sum + estimateWordSyllables(p), 0) + (parts.length - 1) * 0.9;
+      }
+    }
+    const clean = raw.replace(/[^a-zA-Z0-9]/g, '');
+    if (!clean) return 1;
+    if (/^\d+$/.test(clean)) return Math.max(1.5, clean.length * 1.8);
+    if (/^[A-Z0-9]{2,6}$/.test(clean)) return Math.max(2.0, clean.length * 1.45);
+    const lower = clean.toLowerCase().replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, '').replace(/^y/, '');
+    const groups = lower.match(/[aeiouy]{1,2}/g);
+    if (!groups || groups.length === 0) return Math.max(2.0, clean.length * 0.85);
+    return Math.max(1, groups.length);
+  }
+
+  function buildCaptionWordTimings(captionText, serverTimings = null, totalDurSec = 0) {
     const raw = String(captionText || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
     if (!raw) return [];
 
+    const chunks = [];
     const tokens = [];
-    const paras = raw.split(/\n{2,}/);
+    const paras = raw.split(/\n{2,}/).map(p => p.trim()).filter(Boolean);
     let idx = 0;
 
     paras.forEach((para, pIdx) => {
-      const lines = para.split('\n');
+      const lines = para.split('\n').map(l => l.trim()).filter(Boolean);
       lines.forEach((line, lIdx) => {
-        const words = line.trim().split(/\s+/).filter(Boolean);
-        words.forEach((w, wIdx) => {
-          const isLastWordInLine = (wIdx === words.length - 1);
+        const sents = splitWbLineIntoSentences(line);
+        sents.forEach((sent, sIdx) => {
+          const words = sent.split(/\s+/).filter(Boolean);
+          if (words.length === 0) return;
+          const isLastSentInLine = (sIdx === sents.length - 1);
           const isLastLineInPara = (lIdx === lines.length - 1);
           const isLastPara = (pIdx === paras.length - 1);
+          const isLastOverall = isLastSentInLine && isLastLineInPara && isLastPara;
 
-          let weight = Math.max(1.2, estimateWordSyllables(w) + Math.min(2.5, w.length * 0.12));
-          if (/[,;:]$/.test(w)) weight += 1.7;
-          else if (/[.!?…]$/.test(w)) weight += 3.6;
-          if (/[\)\]\}]/.test(w)) weight += 1.0;
+          const chunkTokens = [];
+          words.forEach((w, wIdx) => {
+            const isLastWordInSent = (wIdx === words.length - 1);
+            let weight = Math.max(1.2, estimateWordSyllables(w) + Math.min(2.5, w.length * 0.12));
+            if (/[,;:]$/.test(w)) weight += 1.5;
+            else if (/[.!?…]$/.test(w)) weight += 2.2;
+            if (/[\)\]\}]/.test(w)) weight += 0.9;
 
-          if (isLastWordInLine && !(isLastLineInPara && isLastPara)) {
-            weight += isLastLineInPara ? 5.2 : 3.0;
-          }
-
-          tokens.push({
-            idx: idx++,
-            text: w,
-            weight,
-            breakAfter: isLastWordInLine && !(isLastLineInPara && isLastPara)
+            const tok = {
+              idx: idx++,
+              text: w,
+              weight,
+              breakAfter: isLastWordInSent && isLastSentInLine && !(isLastLineInPara && isLastPara)
+            };
+            chunkTokens.push(tok);
+            tokens.push(tok);
           });
+
+          const trailingPauseWeight = isLastOverall ? 0 : (isLastSentInLine ? (isLastLineInPara ? 4.8 : 2.8) : 1.8);
+          chunks.push({ tokens: chunkTokens, trailingPauseWeight });
         });
       });
     });
 
-    const totalWeight = tokens.reduce((sum, t) => sum + t.weight, 0) || 1;
+    if (tokens.length === 0) return [];
+
+    if (Array.isArray(serverTimings) && serverTimings.length === chunks.length) {
+      const lastEntry = serverTimings[serverTimings.length - 1];
+      const maxTime = Math.max(
+        0.25,
+        totalDurSec || 0,
+        (Array.isArray(lastEntry) ? Number(lastEntry[2] || lastEntry[1]) : 0) || 0
+      );
+      chunks.forEach((ch, cIdx) => {
+        const entry = serverTimings[cIdx];
+        const s = Math.max(0, Number(entry[0]) || 0);
+        const e = Math.max(s + 0.05, Number(entry[1]) || s + 0.05);
+        const pe = Math.max(e, Number(entry[2]) || e);
+        const speechSpan = e - s;
+        const chunkWeight = ch.tokens.reduce((sum, t) => sum + t.weight, 0) || 1;
+        let acc = 0;
+        ch.tokens.forEach((t, tIdx) => {
+          const tStart = s + (acc / chunkWeight) * speechSpan;
+          acc += t.weight;
+          const tEnd = (tIdx === ch.tokens.length - 1) ? pe : (s + (acc / chunkWeight) * speechSpan);
+          t.startSec = tStart;
+          t.endSec = tEnd;
+          t.startFrac = Math.min(1, tStart / maxTime);
+          t.endFrac = Math.min(1, tEnd / maxTime);
+        });
+      });
+      return tokens;
+    }
+
+    let totalWeight = 0;
+    chunks.forEach((ch) => {
+      ch.tokens.forEach((t) => { totalWeight += t.weight; });
+      totalWeight += ch.trailingPauseWeight;
+    });
+    if (totalWeight <= 0) totalWeight = 1;
+
+    const effDur = totalDurSec > 0 ? totalDurSec : 1;
     let acc = 0;
-    tokens.forEach((t) => {
-      t.startFrac = acc / totalWeight;
-      acc += t.weight;
-      t.endFrac = acc / totalWeight;
+    chunks.forEach((ch) => {
+      ch.tokens.forEach((t, tIdx) => {
+        const startF = acc / totalWeight;
+        acc += t.weight;
+        if (tIdx === ch.tokens.length - 1) acc += ch.trailingPauseWeight;
+        const endF = acc / totalWeight;
+        t.startFrac = startF;
+        t.endFrac = endF;
+        t.startSec = startF * effDur;
+        t.endSec = endF * effDur;
+      });
     });
     return tokens;
   }
 
-  function drawOverlayHud(ctx, W, H, stepIdx, totalSteps, captionText, showCaptions, style, showSceneBadge = true, speechFrac = null) {
+  function drawOverlayHud(ctx, W, H, stepIdx, totalSteps, captionText, showCaptions, style, showSceneBadge = true, speechFrac = null, speechMeta = null) {
     // Top-right subtle scene indicator (optional)
     if (showSceneBadge && totalSteps > 1) {
       const label = `Scene ${stepIdx + 1} / ${totalSteps}`;
@@ -2026,14 +2129,15 @@ scenes: {
     }
 
     if (!showCaptions || !captionText) return;
-    const tokens = buildCaptionWordTimings(captionText);
+    const serverTimings = (speechMeta && Array.isArray(speechMeta.timings)) ? speechMeta.timings : null;
+    const speechDur = (speechMeta && speechMeta.speechDur > 0) ? speechMeta.speechDur : 0;
+    const tokens = buildCaptionWordTimings(captionText, serverTimings, speechDur);
     if (tokens.length === 0) return;
 
     ctx.save();
     const baseFont = '500 20px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-    const boldFont = '700 20px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
     ctx.font = baseFont;
-    const maxTextW = W - 150;
+    const maxTextW = Math.min(W - 140, 880);
     const spaceW = ctx.measureText(' ').width;
 
     // Wrap token objects into lines preserving explicit newlines
@@ -2062,9 +2166,26 @@ scenes: {
     }
 
     // Determine currently spoken word & active 2-line rolling page
-    const isTrackingSpeech = (typeof speechFrac === 'number' && isFinite(speechFrac));
+    const speechSec = (speechMeta && typeof speechMeta.speechSec === 'number' && isFinite(speechMeta.speechSec)) ? speechMeta.speechSec : null;
+    const isTrackingSpeech = (speechSec !== null) || (typeof speechFrac === 'number' && isFinite(speechFrac));
     let activeWordIdx = -1;
-    if (isTrackingSpeech) {
+    if (speechSec !== null && speechDur > 0 && typeof tokens[0].startSec === 'number') {
+      if (speechSec >= speechDur - 0.01) {
+        activeWordIdx = tokens.length;
+      } else {
+        const hit = tokens.find(t => speechSec >= t.startSec && speechSec < t.endSec);
+        if (hit) {
+          activeWordIdx = hit.idx;
+        } else {
+          let lastBefore = 0;
+          for (let i = 0; i < tokens.length; i++) {
+            if (tokens[i].startSec <= speechSec) lastBefore = i;
+            else break;
+          }
+          activeWordIdx = lastBefore;
+        }
+      }
+    } else if (typeof speechFrac === 'number' && isFinite(speechFrac)) {
       if (speechFrac >= 0.998) {
         activeWordIdx = tokens.length; // Finished speaking: show final page cleanly
       } else {
@@ -2077,7 +2198,7 @@ scenes: {
     let visibleLines = wrappedLines;
     let pageIdx = 0;
     let totalPages = 1;
-    const maxLinesPerPage = isTrackingSpeech ? 2 : 3;
+    const maxLinesPerPage = 1;
 
     if (wrappedLines.length > maxLinesPerPage) {
       totalPages = Math.ceil(wrappedLines.length / maxLinesPerPage);
@@ -2095,11 +2216,11 @@ scenes: {
 
     const lineH = 28;
     const maxW = Math.max(...visibleLines.map(ln => ln.width), 80);
-    const padX = 26;
-    const padY = 10;
-    const pageBadgeExtra = totalPages > 1 ? 38 : 0;
+    const padX = 24;
+    const padY = 9;
+    const pageBadgeExtra = totalPages > 1 ? 46 : 0;
     const boxW = Math.min(W - 56, maxW + padX * 2 + pageBadgeExtra);
-    const boxH = visibleLines.length * lineH + padY * 2;
+    const boxH = lineH + padY * 2;
     const boxX = (W - boxW) / 2;
     const boxY = H - boxH - 16;
 
@@ -2113,33 +2234,32 @@ scenes: {
     ctx.lineWidth = 1;
     ctx.stroke();
 
-    // Optional compact page badge when caption spans multiple 2-line pages
+    // Optional compact page badge when caption spans multiple single-line pages
     if (totalPages > 1) {
       ctx.save();
       ctx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, monospace';
       ctx.fillStyle = 'rgba(148, 163, 184, 0.85)';
       ctx.textAlign = 'right';
-      ctx.textBaseline = 'top';
-      ctx.fillText(`${pageIdx + 1}/${totalPages}`, boxX + boxW - 10, boxY + 7);
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${pageIdx + 1}/${totalPages}`, boxX + boxW - 14, boxY + boxH / 2);
       ctx.restore();
     }
 
-    const textCenterX = boxX + (boxW - (totalPages > 1 ? 14 : 0)) / 2;
+    const textCenterX = boxX + (boxW - (totalPages > 1 ? 26 : 0)) / 2;
     ctx.font = baseFont;
     ctx.fillStyle = style.captionFg;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    visibleLines.forEach((ln, lineRowIdx) => {
-      const cy = boxY + padY + lineH * (lineRowIdx + 0.5);
-      const lineStr = ln.tokens.map(t => t.text).join(' ');
-      ctx.fillText(lineStr, textCenterX, cy);
-    });
+    if (visibleLines.length > 0) {
+      const lineStr = visibleLines[0].tokens.map(t => t.text).join(' ');
+      ctx.fillText(lineStr, textCenterX, boxY + boxH / 2);
+    }
 
     ctx.restore();
   }
 
-  function renderSceneFrame(ctx, W, H, scene, stepIdx, totalSteps, drawFrac, opts, penState = null, speechFrac = null) {
+  function renderSceneFrame(ctx, W, H, scene, stepIdx, totalSteps, drawFrac, opts, penState = null, speechFrac = null, speechMeta = null) {
     const style = BOARD_STYLES[opts.boardStyle] || BOARD_STYLES.whiteboard;
     drawBoardBackground(ctx, W, H, style);
     if (!scene || !scene.primitives) return;
@@ -2201,7 +2321,7 @@ scenes: {
       drawMarkerPen(ctx, drawTip, style);
     }
     const showSceneBadge = opts.showSceneBadge !== false;
-    drawOverlayHud(ctx, W, H, stepIdx, totalSteps, scene.narration, showCaptions, style, showSceneBadge, speechFrac);
+    drawOverlayHud(ctx, W, H, stepIdx, totalSteps, scene.narration, showCaptions, style, showSceneBadge, speechFrac, speechMeta);
   }
 
   // ---- Main Studio Controller ----
@@ -2713,10 +2833,11 @@ scenes: {
     };
 
     const fetchTtsAudioBytes = async (text, voice, rate) => {
+      const cleanText = String(text || '').trim();
       const resp = await fetch('/recordings/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, voice, rate })
+        body: JSON.stringify({ text: cleanText, voice, rate })
       });
       if (!resp.ok) {
         let msg = `TTS HTTP ${resp.status}`;
@@ -2725,6 +2846,15 @@ scenes: {
           if (j && j.error) msg = j.error;
         } catch (_) {}
         throw new Error(msg);
+      }
+      const hdrTimings = resp.headers.get('X-TTS-Timings');
+      if (hdrTimings) {
+        try {
+          const parsed = JSON.parse(hdrTimings);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            wbTtsTimingsMap.set(`${voice}|${rate}|${cleanText}`, parsed);
+          }
+        } catch (_) {}
       }
       return await resp.arrayBuffer();
     };
@@ -3123,7 +3253,9 @@ scenes: {
             const drawFrac = Math.min(1, elapsedSec / Math.max(0.25, drawDurSec));
             const speechDur = buf ? Math.max(0.25, buf.duration) : Math.max(0.25, sceneDurSec - 0.35);
             const speechFrac = Math.min(1, elapsedSec / speechDur);
-            renderSceneFrame(ctx, canvas.width, canvas.height, sc, idx, compiledScenes.length, drawFrac, opts, penState, speechFrac);
+            const tKey = `${opts.voice}|${opts.rate}|${(sc.narration || '').trim()}`;
+            const speechMeta = { speechSec: Math.min(speechDur, elapsedSec), speechDur, timings: wbTtsTimingsMap.get(tKey) || null };
+            renderSceneFrame(ctx, canvas.width, canvas.height, sc, idx, compiledScenes.length, drawFrac, opts, penState, speechFrac, speechMeta);
             if (elapsedSec >= sceneDurSec) {
               resolve();
             } else {
@@ -4435,12 +4567,14 @@ scenes: {
         ? seg.audioBuf.duration
         : Math.max(0.25, (seg.duration || seg.drawDurSec || 2.5) - 0.35);
       const speechFrac = usePoster ? null : Math.min(1, localSec / Math.max(0.25, speechDur));
+      const tKey = `${liveOpts.voice}|${liveOpts.rate}|${(seg.scene && seg.scene.narration || '').trim()}`;
+      const speechMeta = usePoster ? null : { speechSec: Math.min(speechDur, localSec), speechDur, timings: wbTtsTimingsMap.get(tKey) || null };
 
       const scaleX = liveCanvas.width / 1280;
       const scaleY = liveCanvas.height / 720;
       liveCtx.save();
       liveCtx.scale(scaleX, scaleY);
-      renderSceneFrame(liveCtx, 1280, 720, seg.scene, seg.idx, liveSegments.length, drawFrac, liveOpts, penState, speechFrac);
+      renderSceneFrame(liveCtx, 1280, 720, seg.scene, seg.idx, liveSegments.length, drawFrac, liveOpts, penState, speechFrac, speechMeta);
       if (liveLoading && livePendingPlay) {
         const msg = liveLoadingMsg || 'Preparing TTS audio...';
         liveCtx.save();

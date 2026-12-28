@@ -27,8 +27,43 @@ IDLE_TIMEOUT_SEC = int(os.environ.get("KOKORO_IDLE_SEC", "600"))
 MAX_CHUNK_CHARS = 360
 
 
+ABBREV_RE = re.compile(r"\b(?:e\.g|i\.e|vs|etc|dr|mr|mrs|ms|prof|sr|jr|st|no|fig|approx|min|max)\.$", re.IGNORECASE)
+
+
+def split_line_into_sentences(line: str):
+    """Split a line into sentences at [.!?…] + whitespace boundaries without breaking IPs, decimals, or abbreviations."""
+    raw_parts = [s.strip() for s in re.split(r"(?<=[.!?…])\s+", line) if s.strip()]
+    if len(raw_parts) <= 1:
+        return raw_parts
+
+    merged = []
+    for part in raw_parts:
+        if merged and ABBREV_RE.search(merged[-1]):
+            merged[-1] = f"{merged[-1]} {part}"
+        else:
+            merged.append(part)
+
+    # Enforce MAX_CHUNK_CHARS safety cap for extraordinarily long single sentences
+    final_parts = []
+    for s in merged:
+        if len(s) <= MAX_CHUNK_CHARS:
+            final_parts.append(s)
+        else:
+            clauses = [c.strip() for c in re.split(r"(?<=[,;:])\s+", s) if c.strip()]
+            buf = ""
+            for c in clauses:
+                if buf and len(buf) + 1 + len(c) > MAX_CHUNK_CHARS:
+                    final_parts.append(buf)
+                    buf = c
+                else:
+                    buf = f"{buf} {c}".strip() if buf else c
+            if buf:
+                final_parts.append(buf)
+    return final_parts
+
+
 def split_into_chunks(text: str):
-    """Split text into (chunk_text, trailing_pause_sec) tuples preserving paragraph & line stops."""
+    """Split text into (chunk_text, trailing_pause_sec) tuples preserving paragraph, line, and sentence stops."""
     raw = text.replace("\r\n", "\n").replace("\r", "\n").strip()
     if not raw:
         return []
@@ -39,22 +74,7 @@ def split_into_chunks(text: str):
     for p_idx, para in enumerate(paragraphs):
         lines = [ln.strip() for ln in para.split("\n") if ln.strip()]
         for l_idx, line in enumerate(lines):
-            # Split very long lines along sentence boundaries so Kokoro stays well below phoneme cap
-            if len(line) <= MAX_CHUNK_CHARS:
-                sub_parts = [line]
-            else:
-                sents = [s.strip() for s in re.split(r"(?<=[.!?;:])\s+", line) if s.strip()]
-                sub_parts = []
-                buf = ""
-                for s in sents:
-                    if buf and len(buf) + 1 + len(s) > MAX_CHUNK_CHARS:
-                        sub_parts.append(buf)
-                        buf = s
-                    else:
-                        buf = f"{buf} {s}".strip() if buf else s
-                if buf:
-                    sub_parts.append(buf)
-
+            sub_parts = split_line_into_sentences(line)
             for s_idx, part in enumerate(sub_parts):
                 is_last_in_line = (s_idx == len(sub_parts) - 1)
                 is_last_line = (l_idx == len(lines) - 1)
@@ -67,7 +87,7 @@ def split_into_chunks(text: str):
                 elif is_last_in_line:
                     pause = 0.36
                 else:
-                    pause = 0.28
+                    pause = 0.25
                 out.append((part, pause))
     return out
 
@@ -79,17 +99,30 @@ def synthesize_to_wav(kokoro, text: str, voice: str, speed: float, lang: str, ou
 
     speed_clamped = max(0.6, min(1.8, float(speed)))
     segments = []
+    timings = []
     sr = 24000
+    sample_cursor = 0
 
     for part, pause_sec in chunks:
         samples, sample_rate = kokoro.create(part, voice=voice, speed=speed_clamped, lang=lang)
         sr = int(sample_rate)
         if samples is not None and len(samples) > 0:
-            segments.append(np.asarray(samples, dtype=np.float32))
+            arr = np.asarray(samples, dtype=np.float32)
+            start_sec = sample_cursor / sr
+            segments.append(arr)
+            sample_cursor += len(arr)
+            speech_end_sec = sample_cursor / sr
             if pause_sec > 0:
                 pause_samples = int(round((pause_sec / speed_clamped) * sr))
                 if pause_samples > 0:
                     segments.append(np.zeros(pause_samples, dtype=np.float32))
+                    sample_cursor += pause_samples
+            pause_end_sec = sample_cursor / sr
+            timings.append({
+                "s": round(start_sec, 3),
+                "e": round(speech_end_sec, 3),
+                "pe": round(pause_end_sec, 3),
+            })
 
     if not segments:
         raise RuntimeError("Kokoro produced empty audio")
@@ -103,6 +136,9 @@ def synthesize_to_wav(kokoro, text: str, voice: str, speed: float, lang: str, ou
         wf.setsampwidth(2)
         wf.setframerate(sr)
         wf.writeframes(pcm16.tobytes())
+
+    duration_sec = round(sample_cursor / sr, 3)
+    return {"duration": duration_sec, "timings": timings}
 
 
 def run_server():
@@ -157,7 +193,7 @@ def run_server():
                         break
                 try:
                     req = json.loads(data.decode("utf-8").strip())
-                    synthesize_to_wav(
+                    meta = synthesize_to_wav(
                         kokoro,
                         text=req.get("text", ""),
                         voice=req.get("voice", "am_michael"),
@@ -165,7 +201,11 @@ def run_server():
                         lang=req.get("lang", "en-us"),
                         out_file=req["out_file"],
                     )
-                    resp = {"ok": True}
+                    timings_file = req.get("timings_file", "")
+                    if timings_file:
+                        with open(timings_file, "w", encoding="utf-8") as tf:
+                            json.dump(meta, tf)
+                    resp = {"ok": True, "v": 2, "duration": meta["duration"], "timings": meta["timings"]}
                 except Exception as exc:
                     resp = {"ok": False, "error": str(exc)}
                 try:
@@ -248,6 +288,7 @@ def main():
     parser.add_argument("--speed", type=float, default=1.0)
     parser.add_argument("--lang", default="en-us")
     parser.add_argument("--output", dest="out_file", default="")
+    parser.add_argument("--timings", dest="timings_file", default="")
     parser.add_argument("--direct", action="store_true", help="Skip worker and run in-process")
     args = parser.parse_args()
 
@@ -269,6 +310,7 @@ def main():
         "speed": args.speed,
         "lang": args.lang,
         "out_file": args.out_file,
+        "timings_file": args.timings_file,
     }
 
     if not args.direct and ensure_worker_and_synth(payload):
@@ -277,7 +319,10 @@ def main():
     # Direct in-process fallback
     from kokoro_onnx import Kokoro
     kokoro = Kokoro(MODEL_PATH, VOICES_PATH)
-    synthesize_to_wav(kokoro, text, args.voice, args.speed, args.lang, args.out_file)
+    meta = synthesize_to_wav(kokoro, text, args.voice, args.speed, args.lang, args.out_file)
+    if args.timings_file:
+        with open(args.timings_file, "w", encoding="utf-8") as tf:
+            json.dump(meta, tf)
 
 
 if __name__ == "__main__":

@@ -10,6 +10,7 @@ require 'open3'
 require 'tmpdir'
 require 'fileutils'
 require 'digest'
+require 'json'
 
 class TtsService
   MAX_TEXT_CHARS  = 4000
@@ -209,28 +210,57 @@ class TtsService
     pct = rate.to_i.clamp(-40, 60)
     speed = (1.0 + pct / 100.0).round(2).clamp(0.6, 1.6)
 
-    key = Digest::SHA256.hexdigest("kokoro|v1|#{kv}|#{lang}|#{speed}|#{text}")[0, 32]
+    key = Digest::SHA256.hexdigest("kokoro|v2|#{kv}|#{lang}|#{speed}|#{text}")[0, 32]
     cache_path = File.join(CACHE_DIR, "tts_#{key}.wav")
+    timings_cache_path = File.join(CACHE_DIR, "tts_#{key}.json")
     if File.file?(cache_path) && File.size(cache_path) > 0
-      return { ok: true, data: File.binread(cache_path), content_type: 'audio/wav', engine: 'kokoro', cached: true }
+      meta = nil
+      if File.file?(timings_cache_path)
+        meta = (JSON.parse(File.read(timings_cache_path)) rescue nil)
+      end
+      return {
+        ok: true,
+        data: File.binread(cache_path),
+        content_type: 'audio/wav',
+        engine: 'kokoro',
+        cached: true,
+        duration: meta && meta['duration'],
+        timings: meta && meta['timings']
+      }
     end
 
     Dir.mktmpdir('ctlabs-kokoro') do |dir|
       out_file = File.join(dir, 'speech.wav')
+      timings_file = File.join(dir, 'timings.json')
       cmd = [
         KOKORO_PYTHON, KOKORO_SCRIPT,
         '--voice', kv,
         '--speed', speed.to_s,
         '--lang', lang,
-        '--output', out_file
+        '--output', out_file,
+        '--timings', timings_file
       ]
       _stdout, stderr, status = run_with_timeout(cmd, stdin_data: text)
 
       if status && status.success? && File.file?(out_file) && File.size(out_file) > 0
         bytes = File.binread(out_file)
+        meta = nil
+        if File.file?(timings_file)
+          raw_meta = File.read(timings_file)
+          meta = (JSON.parse(raw_meta) rescue nil)
+          File.write(timings_cache_path, raw_meta) rescue nil
+        end
         File.binwrite(cache_path, bytes) rescue nil
         prune_cache!
-        return { ok: true, data: bytes, content_type: 'audio/wav', engine: 'kokoro', cached: false }
+        return {
+          ok: true,
+          data: bytes,
+          content_type: 'audio/wav',
+          engine: 'kokoro',
+          cached: false,
+          duration: meta && meta['duration'],
+          timings: meta && meta['timings']
+        }
       end
 
       return { ok: false, error: stderr.to_s.strip[0, 400] }
@@ -292,12 +322,16 @@ class TtsService
   private_class_method :run_with_timeout
 
   def self.prune_cache!
-    files = Dir.glob(File.join(CACHE_DIR, 'tts_*.*'))
+    files = Dir.glob(File.join(CACHE_DIR, 'tts_*.{wav,mp3}'))
     return if files.size <= MAX_CACHE_FILES
 
     files.sort_by { |f| File.mtime(f) rescue Time.at(0) }
          .first(files.size - MAX_CACHE_FILES)
-         .each { |f| File.delete(f) rescue nil }
+         .each do |f|
+           File.delete(f) rescue nil
+           sidecar = f.sub(/\.(?:wav|mp3)\z/, '.json')
+           File.delete(sidecar) if File.file?(sidecar) rescue nil
+         end
   end
   private_class_method :prune_cache!
 end

@@ -908,7 +908,11 @@
                     <input type="checkbox" id="video-ann-tts-duck" checked style="cursor: pointer; accent-color: #c084fc;" />
                     <span>Duck video audio</span>
                   </label>
-                  <div style="margin-left: auto; display: inline-flex; align-items: center; gap: 6px;">
+                  <div style="margin-left: auto; display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                    <span id="video-ann-tts-status" style="display: none; height: 24px; padding: 0 8px; border-radius: 4px; font-size: 0.75em; font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; align-items: center; gap: 5px; white-space: nowrap;"></span>
+                    <button type="button" id="video-ann-tts-start0-btn" title="Shift TTS start earlier so more of the narration fits within the clip" style="display: none; height: 26px; padding: 0 8px; border-radius: 4px; border: 1px solid rgba(245, 158, 11, 0.55); background: rgba(245, 158, 11, 0.15); color: #fcd34d; font-size: 0.75em; font-weight: 600; cursor: pointer; align-items: center; gap: 4px; white-space: nowrap;">
+                      <i class="fas fa-step-backward"></i> <span>Move Earlier</span>
+                    </button>
                     <button type="button" id="video-ann-tts-test-btn" title="Synthesize, preview voice, and auto-fit segment duration (Ctrl+Enter)" style="height: 26px; padding: 0 10px; border-radius: 4px; border: 1px solid #a855f7; background: rgba(168, 85, 247, 0.2); color: #e9d5ff; font-size: 0.78em; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;">
                       <i class="fas fa-volume-up"></i> <span>Test &amp; Fit</span>
                     </button>
