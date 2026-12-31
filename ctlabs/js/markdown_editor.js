@@ -7123,10 +7123,13 @@ order_items.product_id -> products.id: "N:1"`,
 
     if (mdD2AnimateBtn) {
       mdD2AnimateBtn.addEventListener('click', () => {
-        const src = getGraphvizCode ? getGraphvizCode() : (mdGraphvizSource ? mdGraphvizSource.value : '');
-        const title = (mdGraphvizNameInput && mdGraphvizNameInput.value.trim()) || 'Whiteboard Explainer';
+        const src = (typeof getGraphvizEditorValue === 'function')
+          ? getGraphvizEditorValue()
+          : (mdGraphvizSource ? mdGraphvizSource.value : '');
+        const title = (mdGraphvizName && mdGraphvizName.value.trim()) || 'Whiteboard Explainer';
+        const layout = (mdD2Layout && mdD2Layout.value) || 'tala';
         if (window.WhiteboardAnimator && typeof window.WhiteboardAnimator.open === 'function') {
-          window.WhiteboardAnimator.open({ title, source: src });
+          window.WhiteboardAnimator.open({ title, source: src, config: { layout } });
         }
       });
     }
