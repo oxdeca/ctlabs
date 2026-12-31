@@ -311,7 +311,16 @@ class RecordingService
   DIAGRAM_EXTS        = ['.svg', '.png'].freeze
   DOT_EXT             = '.dot'
   D2_EXT              = '.d2'
-  DIAGRAM_SOURCE_EXTS = [DOT_EXT, D2_EXT].freeze
+  MMD_EXT             = '.mmd'
+  DIAGRAM_SOURCE_EXTS = [DOT_EXT, D2_EXT, MMD_EXT].freeze
+
+  def self.diagram_kind_for_ext(ext)
+    case ext.to_s.downcase
+    when D2_EXT  then 'd2'
+    when MMD_EXT then 'mermaid'
+    else 'dot'
+    end
+  end
   IMAGE_REF_RE    = %r{(?<![\w.-])images/([a-zA-Z0-9_.-]+)}
   MANIFEST        = '_walkthrough.json'
   LEGACY_MANIFEST = '_walkthroughs.json'
@@ -736,11 +745,11 @@ class RecordingService
     ext = '.svg' unless DIAGRAM_EXTS.include?(ext)
     src_ext = DIAGRAM_SOURCE_EXTS.include?(source_ext.to_s.downcase) ? source_ext.to_s.downcase : DOT_EXT
 
-    clean_base = base.to_s.strip.sub(/\.(svg|png|dot|d2|jpe?g|webp)\z/i, '')
+    clean_base = base.to_s.strip.sub(/\.(svg|png|dot|d2|mmd|jpe?g|webp)\z/i, '')
     clean_base = '' unless diagram_base_valid?(clean_base)
 
     if clean_base.empty?
-      clean_base = File.basename(original_name.to_s).sub(/\.(svg|png|dot|d2|jpe?g|webp)\z/i, '').gsub(/[^a-zA-Z0-9_.-]+/, '_').strip[0, 60]
+      clean_base = File.basename(original_name.to_s).sub(/\.(svg|png|dot|d2|mmd|jpe?g|webp)\z/i, '').gsub(/[^a-zA-Z0-9_.-]+/, '_').strip[0, 60]
       clean_base = 'diagram' if clean_base.empty? || !diagram_base_valid?(clean_base)
     end
 
@@ -752,7 +761,17 @@ class RecordingService
     data = rendered.respond_to?(:read) ? rendered.read : rendered.to_s
     File.binwrite(target, data)
     File.chmod(0644, target) rescue nil
-    File.write(File.join(target_dir, "#{clean_base}#{src_ext}"), source.to_s, mode: 'wb') unless source.nil?
+    removed_sidecars = []
+    unless source.nil?
+      File.write(File.join(target_dir, "#{clean_base}#{src_ext}"), source.to_s, mode: 'wb')
+      (DIAGRAM_SOURCE_EXTS - [src_ext]).each do |other_ext|
+        stale = File.join(target_dir, "#{clean_base}#{other_ext}")
+        if File.file?(stale)
+          File.delete(stale) rescue nil
+          removed_sidecars << stale
+        end
+      end
+    end
 
     if walkthrough.to_s.strip.empty?
       begin
@@ -769,9 +788,10 @@ class RecordingService
     src_target = File.join(target_dir, "#{clean_base}#{src_ext}")
     commit_files = [target]
     commit_files << src_target if File.file?(src_target)
+    commit_files.concat(removed_sidecars)
     RecordingGitService.commit("Save diagram '#{clean_base}'#{walkthrough ? " in '#{walkthrough}'" : ''}", files: commit_files, slug: walkthrough) rescue nil
 
-    { 'filename' => filename, 'base' => clean_base, 'kind' => (src_ext == D2_EXT ? 'd2' : 'dot') }
+    { 'filename' => filename, 'base' => clean_base, 'kind' => diagram_kind_for_ext(src_ext) }
   end
 
   def self.diagram_sources(slug)
@@ -796,7 +816,7 @@ class RecordingService
 
         entries << {
           'base'       => base,
-          'kind'       => (src_ext == D2_EXT ? 'd2' : 'dot'),
+          'kind'       => diagram_kind_for_ext(src_ext),
           'filename'   => image,
           'url'        => image ? "/recordings/images/#{image}" : nil,
           'updated_at' => File.mtime(path).to_i
@@ -816,7 +836,7 @@ class RecordingService
       if File.file?(path)
         return {
           source: File.read(path, encoding: 'UTF-8'),
-          kind:   (src_ext == D2_EXT ? 'd2' : 'dot')
+          kind:   diagram_kind_for_ext(src_ext)
         }
       end
     end
@@ -899,6 +919,8 @@ class RecordingService
       updated = content.gsub("#{old_clean}.svg", "#{new_clean}.svg")
                        .gsub("#{old_clean}.png", "#{new_clean}.png")
                        .gsub("#{old_clean}#{DOT_EXT}", "#{new_clean}#{DOT_EXT}")
+                       .gsub("#{old_clean}#{D2_EXT}", "#{new_clean}#{D2_EXT}")
+                       .gsub("#{old_clean}#{MMD_EXT}", "#{new_clean}#{MMD_EXT}")
       File.write(note_path, updated, encoding: 'UTF-8') if updated != content
     end
 
@@ -995,8 +1017,10 @@ class RecordingService
       end
 
       sidecar_base = File.basename(name, File.extname(name))
-      has_dot = File.file?(File.join(scoped_dir, "#{sidecar_base}#{DOT_EXT}")) ||
-                File.file?(File.join(global_dir, "#{sidecar_base}#{DOT_EXT}"))
+      has_diagram_src = DIAGRAM_SOURCE_EXTS.any? do |src_ext|
+        File.file?(File.join(scoped_dir, "#{sidecar_base}#{src_ext}")) ||
+          File.file?(File.join(global_dir, "#{sidecar_base}#{src_ext}"))
+      end
 
       {
         'filename'     => name,
@@ -1006,8 +1030,8 @@ class RecordingService
         'missing'      => !in_scoped && !in_global,
         'used'         => used_by.any?,
         'used_by'      => used_by,
-        'diagram'      => has_dot,
-        'diagram_base' => (has_dot ? sidecar_base : nil)
+        'diagram'      => has_diagram_src,
+        'diagram_base' => (has_diagram_src ? sidecar_base : nil)
       }
     end
   end
@@ -1032,16 +1056,22 @@ class RecordingService
 
     File.delete(path)
 
-    sidecar_base   = File.basename(clean, File.extname(clean))
-    scoped_sidecar = File.join(ensure_images_dir(key), "#{sidecar_base}#{DOT_EXT}")
-    File.delete(scoped_sidecar) if File.file?(scoped_sidecar)
+    sidecar_base = File.basename(clean, File.extname(clean))
+    deleted_sidecars = []
+    DIAGRAM_SOURCE_EXTS.each do |src_ext|
+      scoped_sidecar = File.join(ensure_images_dir(key), "#{sidecar_base}#{src_ext}")
+      if File.file?(scoped_sidecar)
+        File.delete(scoped_sidecar)
+        deleted_sidecars << scoped_sidecar
+      end
 
-    unless other_sets_reference_image?(clean, except_slug: key)
-      global_sidecar = File.join(images_dir, "#{sidecar_base}#{DOT_EXT}")
-      File.delete(global_sidecar) if File.file?(global_sidecar)
+      unless other_sets_reference_image?(clean, except_slug: key)
+        global_sidecar = File.join(images_dir, "#{sidecar_base}#{src_ext}")
+        File.delete(global_sidecar) if File.file?(global_sidecar)
+      end
     end
 
-    RecordingGitService.commit("Delete image '#{clean}' from '#{key}'", files: [path, scoped_sidecar], slug: key) rescue nil
+    RecordingGitService.commit("Delete image '#{clean}' from '#{key}'", files: [path] + deleted_sidecars, slug: key) rescue nil
 
     true
   rescue SystemCallError
@@ -4278,14 +4308,16 @@ class RecordingService
           FileUtils.cp(src_img, dest_img)
         end
 
-        dot_name = "#{File.basename(img_name, '.*')}.dot"
-        src_dot = File.join(src_img_dir, dot_name)
-        dest_dot = File.join(dest_img_dir, dot_name)
-        if File.file?(src_dot)
-          if move_img && !File.exist?(dest_dot)
-            FileUtils.mv(src_dot, dest_dot)
-          elsif !File.exist?(dest_dot)
-            FileUtils.cp(src_dot, dest_dot)
+        DIAGRAM_SOURCE_EXTS.each do |src_ext|
+          src_name = "#{File.basename(img_name, '.*')}#{src_ext}"
+          src_sidecar = File.join(src_img_dir, src_name)
+          dest_sidecar = File.join(dest_img_dir, src_name)
+          next unless File.file?(src_sidecar)
+
+          if move_img && !File.exist?(dest_sidecar)
+            FileUtils.mv(src_sidecar, dest_sidecar)
+          elsif !File.exist?(dest_sidecar)
+            FileUtils.cp(src_sidecar, dest_sidecar)
           end
         end
       end

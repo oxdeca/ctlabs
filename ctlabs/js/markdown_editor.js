@@ -33,12 +33,17 @@
   const mdGraphvizNewBtn = document.getElementById('md-graphviz-new-btn');
   const mdGraphvizNewModal = document.getElementById('md-graphviz-new-modal');
   const mdGraphvizNewNameInput = document.getElementById('md-graphviz-new-name-input');
+  const mdGraphvizNewKindDot = document.getElementById('md-graphviz-new-kind-dot');
+  const mdGraphvizNewKindD2 = document.getElementById('md-graphviz-new-kind-d2');
+  const mdGraphvizNewKindMermaid = document.getElementById('md-graphviz-new-kind-mermaid');
   const mdGraphvizNewTemplateSelect = document.getElementById('md-graphviz-new-template-select');
   const mdGraphvizNewThemeSelect = document.getElementById('md-graphviz-new-theme-select');
   const mdGraphvizNewEngineSelect = document.getElementById('md-graphviz-new-engine-select');
   const mdGraphvizNewDotEngineWrap = document.getElementById('md-graphviz-new-dot-engine-wrap');
   const mdGraphvizNewD2LayoutWrap = document.getElementById('md-graphviz-new-d2-layout-wrap');
   const mdGraphvizNewD2LayoutSelect = document.getElementById('md-graphviz-new-d2-layout-select');
+  const mdGraphvizNewMermaidLookWrap = document.getElementById('md-graphviz-new-mermaid-look-wrap');
+  const mdGraphvizNewMermaidLookSelect = document.getElementById('md-graphviz-new-mermaid-look-select');
   const mdGraphvizNewModalCreate = document.getElementById('md-graphviz-new-modal-create');
   const mdGraphvizNewModalCancel = document.getElementById('md-graphviz-new-modal-cancel');
   const mdGraphvizNewModalClose = document.getElementById('md-graphviz-new-modal-close');
@@ -67,9 +72,13 @@
   const mdGraphvizDotHeaderLabel = document.getElementById('md-graphviz-dot-header-label');
   const mdDiagramKindDot = document.getElementById('md-diagram-kind-dot');
   const mdDiagramKindD2 = document.getElementById('md-diagram-kind-d2');
+  const mdDiagramKindMermaid = document.getElementById('md-diagram-kind-mermaid');
   const mdD2BlocksWrapper = document.getElementById('md-d2-blocks-wrapper');
   const mdD2BlocksBtn = document.getElementById('md-d2-blocks-btn');
   const mdD2BlocksMenu = document.getElementById('md-d2-blocks-menu');
+  const mdMermaidBlocksWrapper = document.getElementById('md-mermaid-blocks-wrapper');
+  const mdMermaidBlocksBtn = document.getElementById('md-mermaid-blocks-btn');
+  const mdMermaidBlocksMenu = document.getElementById('md-mermaid-blocks-menu');
   const mdD2IconsWrapper = document.getElementById('md-d2-icons-wrapper');
   const mdD2IconsBtn = document.getElementById('md-d2-icons-btn');
   const mdD2IconsMenu = document.getElementById('md-d2-icons-menu');
@@ -86,8 +95,11 @@
   const mdGvEmojiFooterPreview = document.getElementById('md-gv-emoji-footer-preview');
   const mdD2Layout = document.getElementById('md-d2-layout');
   const mdD2Theme = document.getElementById('md-d2-theme');
+  const mdMermaidTheme = document.getElementById('md-mermaid-theme');
+  const mdMermaidLook = document.getElementById('md-mermaid-look');
   const mdGraphvizEngineGroup = document.getElementById('md-graphviz-engine-group');
   const mdD2SettingsGroup = document.getElementById('md-d2-settings-group');
+  const mdMermaidSettingsGroup = document.getElementById('md-mermaid-settings-group');
   const mdGraphvizModalTitleText = document.getElementById('md-graphviz-modal-title-text');
   let mdDiagramKind = 'dot';
   const mdGraphvizBlocksBtn = document.getElementById('md-graphviz-blocks-btn');
@@ -3254,7 +3266,7 @@
   }
 
   function setGraphvizActiveTab(tab) {
-    if (tab === 'dot') {
+    if (tab === 'dot' && mdDiagramKind !== 'mermaid') {
       mdGraphvizActiveTab = 'dot';
     } else if (tab === 'ascii' && mdDiagramKind === 'd2') {
       mdGraphvizActiveTab = 'ascii';
@@ -4202,8 +4214,10 @@
   function updateGraphvizOpenList(list) {
     if (!mdGraphvizOpenList) return;
     mdGraphvizOpenList.innerHTML = '';
-    const bases = Array.isArray(list) ? list.map(item => item && item.base).filter(Boolean) : Array.from(cachedDiagramBases || []);
-    if (!bases || bases.length === 0) {
+    const items = Array.isArray(list)
+      ? list.filter(item => item && item.base)
+      : Array.from(cachedDiagramBases || []).map(base => ({ base, kind: 'dot' }));
+    if (!items || items.length === 0) {
       const empty = document.createElement('div');
       empty.style.padding = '10px 14px';
       empty.style.color = '#64748b';
@@ -4212,7 +4226,14 @@
       mdGraphvizOpenList.appendChild(empty);
       return;
     }
-    bases.forEach(base => {
+    const kindBadgeColors = {
+      dot: { label: 'DOT', bg: '#0c4a6e', color: '#7dd3fc' },
+      d2: { label: 'D2', bg: '#3b0764', color: '#d8b4fe' },
+      mermaid: { label: 'MMD', bg: '#064e3b', color: '#6ee7b7' }
+    };
+    items.forEach(item => {
+      const base = item.base;
+      const badge = kindBadgeColors[item.kind] || kindBadgeColors.dot;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'md-gv-open-item';
@@ -4229,7 +4250,7 @@
       btn.style.fontSize = '0.84em';
       btn.style.fontFamily = 'monospace';
       btn.style.transition = 'background 0.15s, color 0.15s';
-      btn.innerHTML = `<span style="display:flex;align-items:center;gap:8px;"><i class="fas fa-file-code" style="color:#38bdf8;"></i><span>${base}.svg</span></span><i class="fas fa-chevron-right" style="font-size:0.75em;color:#64748b;"></i>`;
+      btn.innerHTML = `<span style="display:flex;align-items:center;gap:8px;min-width:0;"><i class="fas fa-file-code" style="color:#38bdf8;flex-shrink:0;"></i><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(base)}.svg</span></span><span style="display:inline-flex;align-items:center;gap:6px;flex-shrink:0;"><span style="font-size:0.68em;padding:1px 5px;border-radius:3px;background:${badge.bg};color:${badge.color};font-weight:700;">${badge.label}</span><i class="fas fa-chevron-right" style="font-size:0.75em;color:#64748b;"></i></span>`;
       btn.onmouseover = () => { btn.style.background = '#1e293b'; btn.style.color = '#38bdf8'; };
       btn.onmouseout = () => { btn.style.background = 'transparent'; btn.style.color = '#e2e8f0'; };
       btn.onclick = () => {
@@ -4371,28 +4392,902 @@
 <%= database("db", name: "Database", engine: "PostgreSQL") %>
 
 <%= link("svc_a", "svc_b", label: "HTTPS") %>
-<%= link("svc_b", "db", label: "SQL") %>`
+<%= link("svc_b", "db", label: "SQL") %>`,
+    d2_enterprise: `<%= d2_header("Enterprise Multi-Tier Architecture", direction: "down", theme: :slate, sketch: false) %>
+
+<%= cloud("wan", name: "Internet / WAN", subtitle: "External Users") %>
+<%= firewall("fw", name: "Perimeter Firewall", subtitle: "WAF + IPS") %>
+
+<% container("dmz", label: "DMZ Subnet (10.10.1.0/24)", dashed: true) do %>
+  <%= loadbalancer("lb", name: "HA Load Balancer", subtitle: "TLS Termination") %>
+  <%= server("proxy1", name: "Reverse Proxy 1", subtitle: "Nginx") %>
+  <%= server("proxy2", name: "Reverse Proxy 2", subtitle: "Nginx") %>
+  <%= links("lb", "proxy1", "proxy2") %>
+<% end %>
+
+<% container("app", label: "Application Tier (10.10.2.0/24)", dashed: true) do %>
+  <%= server("app1", name: "App Server 1", subtitle: "Ruby / API") %>
+  <%= server("app2", name: "App Server 2", subtitle: "Ruby / API") %>
+  <%= database("redis", name: "Redis Cluster", engine: "Session Cache") %>
+  <%= link("app1", "redis") %>
+  <%= link("app2", "redis") %>
+<% end %>
+
+<% container("data", label: "Data Tier (10.10.3.0/24)", dashed: true) do %>
+  <%= database("pg_primary", name: "PostgreSQL Primary", engine: "Read / Write") %>
+  <%= database("pg_standby", name: "PostgreSQL Standby", engine: "Sync Replica") %>
+  <%= link("pg_primary", "pg_standby", label: "WAL Stream", dashed: true, animated: true) %>
+<% end %>
+
+<%= chain("wan", "fw", "dmz.lb") %>
+<%= link("dmz.proxy1", "app.app1", label: "HTTP") %>
+<%= link("dmz.proxy2", "app.app2", label: "HTTP") %>
+<%= link("app.app1", "data.pg_primary", label: "SQL") %>
+<%= link("app.app2", "data.pg_primary", label: "SQL") %>`,
+    d2_cloud_vpc: `<%= d2_header("Cloud VPC & Multi-AZ Subnets", direction: "down", theme: :nord, sketch: false) %>
+
+<%= cloud("igw", name: "Internet Gateway", subtitle: "Public Ingress") %>
+
+<% container("vpc", label: "Production VPC (10.0.0.0/16)", dashed: true) do %>
+  <% container("pub", label: "Public Subnet (10.0.1.0/24)") do %>
+    <%= loadbalancer("alb", name: "Application LB", subtitle: ":443 HTTPS") %>
+    <%= gateway("nat", name: "NAT Gateway", subtitle: "Egress") %>
+    <%= host("bastion", name: "Bastion Host", subtitle: "SSH / SSM") %>
+  <% end %>
+
+  <% container("priv", label: "Private App Subnet (10.0.10.0/24)") do %>
+    <%= server("svc1", name: "App Node AZ-a", subtitle: "ECS / VM") %>
+    <%= server("svc2", name: "App Node AZ-b", subtitle: "ECS / VM") %>
+  <% end %>
+
+  <% container("dbsub", label: "Database Subnet (10.0.20.0/24)") do %>
+    <%= database("aurora_w", name: "Aurora Writer", engine: "AZ-a") %>
+    <%= database("aurora_r", name: "Aurora Reader", engine: "AZ-b") %>
+    <%= link("aurora_w", "aurora_r", label: "Storage Sync", dashed: true) %>
+  <% end %>
+
+  <%= links("pub.alb", "priv.svc1", "priv.svc2", label: "Target Group") %>
+  <%= link("priv.svc1", "pub.nat", label: "Outbound", dashed: true) %>
+  <%= link("pub.bastion", "priv.svc1", label: "SSH", dashed: true) %>
+  <%= link("priv.svc1", "dbsub.aurora_w", label: "Write") %>
+  <%= link("priv.svc2", "dbsub.aurora_r", label: "Read") %>
+<% end %>
+
+<%= link("igw", "vpc.pub.alb", label: "HTTPS") %>`,
+    d2_k8s: `<%= d2_header("Kubernetes Cluster Architecture", direction: "down", theme: :slate, sketch: false) %>
+
+<%= client("user", name: "Clients", subtitle: "HTTPS") %>
+
+<% container("cluster", label: "Kubernetes Cluster", dashed: true) do %>
+  <% container("cp", label: "Control Plane") do %>
+    <%= server("apiserver", name: "kube-apiserver", subtitle: "Control API") %>
+    <%= database("etcd", name: "etcd", engine: "Cluster State") %>
+    <%= link("apiserver", "etcd", label: "gRPC") %>
+  <% end %>
+
+  <% container("ns_ingress", label: "Namespace: ingress-nginx") do %>
+    <%= gateway("ingress", name: "Ingress Controller", subtitle: "TLS + Routing") %>
+  <% end %>
+
+  <% container("ns_app", label: "Namespace: production") do %>
+    <%= loadbalancer("svc_api", name: "Service: api-svc", subtitle: "ClusterIP :8080") %>
+    <%= k8s_pod("pod1", name: "api-pod-1", namespace: "prod") %>
+    <%= k8s_pod("pod2", name: "api-pod-2", namespace: "prod") %>
+    <%= k8s_pod("worker", name: "worker-pod", namespace: "prod") %>
+    <%= links("svc_api", "pod1", "pod2") %>
+  <% end %>
+
+  <% container("ns_data", label: "Namespace: data") do %>
+    <%= database("pg", name: "StatefulSet: postgres", engine: "PVC 100Gi") %>
+    <%= queue("nats", name: "NATS / Redis", subtitle: "Queue") %>
+  <% end %>
+
+  <%= link("ns_ingress.ingress", "ns_app.svc_api", label: "/api/*") %>
+  <%= link("ns_app.pod1", "ns_data.pg", label: "SQL") %>
+  <%= link("ns_app.pod2", "ns_data.nats", label: "Publish", animated: true) %>
+  <%= link("ns_data.nats", "ns_app.worker", label: "Consume", animated: true) %>
+  <%= link("cp.apiserver", "ns_app.pod1", label: "Watch", dashed: true) %>
+<% end %>
+
+<%= link("user", "cluster.ns_ingress.ingress", label: "HTTPS") %>`,
+    d2_cicd: `<%= d2_header("Automated CI/CD Delivery Pipeline", direction: "right", theme: :emerald, sketch: false) %>
+
+<%= client("dev", name: "Developer", subtitle: "git push") %>
+
+<% container("ci", label: "CI Pipeline", dashed: true) do %>
+  <%= node("git", name: "Git Repo", subtitle: "PR / Main", shape: "package") %>
+  <%= node("test", name: "Unit & Lint", subtitle: "Parallel Jobs", shape: "step") %>
+  <%= node("scan", name: "SAST & Trivy", subtitle: "Security Gate", shape: "diamond") %>
+  <%= node("build", name: "Container Build", subtitle: "OCI Image", shape: "step") %>
+  <%= chain("git", "test", "scan", "build") %>
+<% end %>
+
+<%= database("registry", name: "Container Registry", engine: "Signed Images") %>
+
+<% container("cd", label: "CD Rollout", dashed: true) do %>
+  <%= server("staging", name: "Staging Env", subtitle: "Auto Deploy") %>
+  <%= node("approve", name: "Canary OK?", shape: "diamond") %>
+  <%= server("prod", name: "Production", subtitle: "Blue / Green") %>
+  <%= chain("staging", "approve", "prod") %>
+<% end %>
+
+<%= link("dev", "ci.git", label: "Push") %>
+<%= link("ci.build", "registry", label: "Push Tag") %>
+<%= link("registry", "cd.staging", label: "Pull") %>
+<%= link("registry", "cd.prod", label: "Promote", dashed: true) %>`,
+    d2_network: `<%= d2_header("Multi-Tier Network & DMZ Topology", direction: "down", theme: :slate, sketch: false) %>
+
+<%= cloud("isp", name: "Upstream ISP", subtitle: "BGP AS65000") %>
+<%= router("edge_rtr", name: "Edge Router", subtitle: "192.168.15.1") %>
+<%= firewall("fw", name: "Core Firewall", subtitle: "Stateful ACL + NAT") %>
+
+<% container("mgmt", label: "Management Plane (192.168.99.0/24)", dashed: true) do %>
+  <%= switch("sw0", name: "OVS Mgmt Switch", subtitle: "sw0 · VRF 99") %>
+  <%= server("ansible", name: "Ansible Controller", subtitle: "192.168.99.5") %>
+  <%= link("sw0", "ansible", label: "eth0") %>
+<% end %>
+
+<% container("data", label: "Data Plane (192.168.10.0/24)", dashed: true) do %>
+  <%= switch("sw1", name: "Core Switch", subtitle: "sw1 · VLAN 10") %>
+  <%= host("web1", name: "web01", subtitle: "192.168.10.11") %>
+  <%= host("web2", name: "web02", subtitle: "192.168.10.12") %>
+  <%= database("db1", name: "db01", engine: "192.168.10.20") %>
+  <%= links("sw1", "web1", "web2", "db1") %>
+<% end %>
+
+<%= chain("isp", "edge_rtr", "fw") %>
+<%= link("fw", "mgmt.sw0", label: "Mgmt Trunk", dashed: true) %>
+<%= link("fw", "data.sw1", label: "Data Trunk") %>`,
+    d2_microservices: `<%= d2_header("Event-Driven Microservices & Kafka", direction: "right", theme: :dracula, sketch: false) %>
+
+<%= client("clients", name: "Web / Mobile", subtitle: "REST / GraphQL") %>
+<%= gateway("gw", name: "API Gateway", subtitle: "Auth + Rate Limit") %>
+
+<% container("services", label: "Core Microservices", dashed: true) do %>
+  <%= microservice("orders", name: "Order Service") %>
+  <%= microservice("payments", name: "Payment Service") %>
+  <%= microservice("notify", name: "Notification Service") %>
+<% end %>
+
+<%= queue("kafka", name: "Apache Kafka", subtitle: "Event Bus") %>
+
+<% container("stores", label: "Polyglot Persistence", dashed: true) do %>
+  <%= database("orders_db", name: "Orders DB", engine: "PostgreSQL") %>
+  <%= database("ledger_db", name: "Ledger DB", engine: "CockroachDB") %>
+<% end %>
+
+<%= link("clients", "gw", label: "HTTPS") %>
+<%= links("gw", "services.orders", "services.payments") %>
+<%= link("services.orders", "kafka", label: "OrderCreated", animated: true) %>
+<%= link("kafka", "services.payments", label: "Charge", animated: true) %>
+<%= link("kafka", "services.notify", label: "Send Email", animated: true) %>
+<%= link("services.orders", "stores.orders_db") %>
+<%= link("services.payments", "stores.ledger_db") %>`,
+    d2_raft: `<%= d2_header("Distributed Consensus (Raft Protocol)", direction: "right", theme: :amber, sketch: false) %>
+
+<%= client("client", name: "Client", subtitle: "Write Command") %>
+
+<% container("cluster", label: "Raft Consensus Group (Term 7)", dashed: true) do %>
+  <%= server("leader", name: "Node 1 (Leader)", subtitle: "AppendEntries RPC", color: "#f59e0b") %>
+  <%= server("f1", name: "Node 2 (Follower)", subtitle: "Log Index: 42") %>
+  <%= server("f2", name: "Node 3 (Follower)", subtitle: "Log Index: 42") %>
+  <%= database("wal", name: "Replicated WAL", engine: "Quorum Commit") %>
+
+  <%= link("leader", "f1", label: "Heartbeat + Log", animated: true) %>
+  <%= link("leader", "f2", label: "Heartbeat + Log", animated: true) %>
+  <%= link("f1", "leader", label: "ACK", dashed: true) %>
+  <%= link("f2", "leader", label: "ACK", dashed: true) %>
+  <%= link("leader", "wal", label: "Commit") %>
+<% end %>
+
+<%= link("client", "cluster.leader", label: "SET k=v") %>
+<%= link("cluster.leader", "client", label: "Committed", dashed: true) %>`,
+    d2_data_pipeline: `<%= d2_header("Real-Time Data & Analytics Pipeline", direction: "right", theme: :slate, sketch: false) %>
+
+<% container("ingest", label: "Ingestion", dashed: true) do %>
+  <%= server("producers", name: "App Telemetry", subtitle: "JSON / Protobuf") %>
+  <%= queue("kafka", name: "Kafka Topics", subtitle: "Partitioned Stream") %>
+  <%= link("producers", "kafka", label: "Events", animated: true) %>
+<% end %>
+
+<% container("process", label: "Stream Processing", dashed: true) do %>
+  <%= microservice("flink", name: "Apache Flink", subtitle: "Window Aggregations") %>
+  <%= node("enrich", name: "Schema Validation", shape: "step") %>
+  <%= link("enrich", "flink") %>
+<% end %>
+
+<% container("serve", label: "Storage & BI", dashed: true) do %>
+  <%= database("lake", name: "S3 Data Lake", engine: "Parquet / Iceberg") %>
+  <%= database("olap", name: "ClickHouse OLAP", engine: "Real-Time Queries") %>
+  <%= client("dash", name: "Grafana / BI", subtitle: "Dashboards") %>
+  <%= link("olap", "dash", label: "SQL") %>
+<% end %>
+
+<%= link("ingest.kafka", "process.enrich", label: "Stream", animated: true) %>
+<%= link("process.flink", "serve.lake", label: "Batch Sink") %>
+<%= link("process.flink", "serve.olap", label: "Low-Latency Sink", animated: true) %>`,
+    d2_erd: `<%= d2_header("Relational Database Schema (ERD)", direction: "right", theme: :light, sketch: false) %>
+
+users: {
+  shape: sql_table
+  id: bigint {constraint: primary_key}
+  email: varchar(255) {constraint: unique}
+  full_name: varchar(120)
+  created_at: timestamp
+}
+
+orders: {
+  shape: sql_table
+  id: bigint {constraint: primary_key}
+  user_id: bigint {constraint: foreign_key}
+  status: varchar(32)
+  total_cents: integer
+  created_at: timestamp
+}
+
+order_items: {
+  shape: sql_table
+  id: bigint {constraint: primary_key}
+  order_id: bigint {constraint: foreign_key}
+  product_id: bigint {constraint: foreign_key}
+  quantity: integer
+}
+
+products: {
+  shape: sql_table
+  id: bigint {constraint: primary_key}
+  sku: varchar(64) {constraint: unique}
+  name: varchar(200)
+  price_cents: integer
+}
+
+orders.user_id -> users.id: "1:N"
+order_items.order_id -> orders.id: "1:N"
+order_items.product_id -> products.id: "N:1"`,
+    d2_c4: `<%= d2_header("C4 Container Architecture Overview", direction: "down", theme: :slate, sketch: false) %>
+
+<%= client("person", name: "Platform Engineer", subtitle: "[Person] Manages virtual labs") %>
+
+<% container("sys", label: "CTLABS Platform [Software System]", dashed: true) do %>
+  <%= node("web", name: "Web Workbench", subtitle: "[Sinatra + JS] Topology & Notebooks", shape: "rectangle") %>
+  <%= node("core", name: "Lab Core Engine", subtitle: "[Ruby lib/] Lifecycle, VRF & DNAT", shape: "rectangle") %>
+  <%= node("ctrl", name: "Automation Runner", subtitle: "[Ansible + Terraform] Node Provisioning", shape: "rectangle") %>
+  <%= database("fs", name: "Git & Media Store", engine: "[Filesystem / Git] Labs & Notebooks") %>
+
+  <%= link("web", "core", label: "Invokes lifecycle") %>
+  <%= link("core", "ctrl", label: "Runs playbooks") %>
+  <%= link("web", "fs", label: "Reads / Commits") %>
+<% end %>
+
+<%= cloud("engine", name: "Podman & QEMU/KVM", subtitle: "[External System] Containers & VMs") %>
+
+<%= link("person", "sys.web", label: "Uses [HTTPS]") %>
+<%= link("sys.core", "engine", label: "Starts nodes & veths") %>`,
+    d2_dynamic_loop: `<%= d2_header("Dynamic Server Farm (Ruby ERB Loop)", direction: "down", theme: :slate, sketch: false) %>
+
+<%= loadbalancer("lb", name: "Edge Load Balancer", subtitle: "HAProxy :443") %>
+
+<% container("workers", label: "Worker Pool (Generated via Loop)", dashed: true) do %>
+<% (1..4).each do |i| %>
+  <%= server("worker0#{i}", name: "worker-0#{i}", subtitle: "10.20.0.1#{i}") %>
+<% end %>
+<% end %>
+
+<%= database("db", name: "Shared Storage", engine: "PostgreSQL") %>
+
+<% (1..4).each do |i| %>
+<%= link("lb", "workers.worker0#{i}", label: "HTTP") %>
+<%= link("workers.worker0#{i}", "db", label: "SQL", dashed: true) %>
+<% end %>`,
+    d2_flowchart: `<%= d2_header("Request Processing Flowchart", direction: "down", theme: :light, sketch: false) %>
+
+<%= node("start", name: "Incoming Request", shape: "oval") %>
+<%= node("auth", name: "Valid Token?", shape: "diamond") %>
+<%= node("reject", name: "Return 401", shape: "oval", color: "#ef4444") %>
+<%= node("cache", name: "Cache Hit?", shape: "diamond") %>
+<%= node("query", name: "Query Database", shape: "step") %>
+<%= node("store", name: "Update Cache", shape: "step") %>
+<%= node("done", name: "Return 200 JSON", shape: "oval", color: "#10b981") %>
+
+<%= link("start", "auth") %>
+<%= link("auth", "reject", label: "No", dashed: true) %>
+<%= link("auth", "cache", label: "Yes") %>
+<%= link("cache", "done", label: "Hit") %>
+<%= link("cache", "query", label: "Miss") %>
+<%= chain("query", "store", "done") %>`,
+    d2_pipeline: `<%= d2_header("Data & Task Processing Pipeline", direction: "right", theme: :nord, sketch: false) %>
+
+<%= node("src", name: "Input Queue", shape: "queue") %>
+<%= node("parse", name: "1. Parse & Validate", shape: "step") %>
+<%= node("enrich", name: "2. Enrich Metadata", shape: "step") %>
+<%= node("route", name: "Priority?", shape: "diamond") %>
+<%= node("fast", name: "Fast Worker Pool", shape: "hexagon") %>
+<%= node("batch", name: "Batch Worker Pool", shape: "hexagon") %>
+<%= database("sink", name: "Output Store", engine: "Indexed Results") %>
+
+<%= chain("src", "parse", "enrich", "route") %>
+<%= link("route", "fast", label: "High", animated: true) %>
+<%= link("route", "batch", label: "Normal", dashed: true) %>
+<%= link("fast", "sink") %>
+<%= link("batch", "sink") %>`,
+    d2_state_machine: `<%= d2_header("Service Lifecycle State Machine", direction: "right", theme: :amber, sketch: false) %>
+
+<%= node("idle", name: "Stopped", shape: "oval") %>
+<%= node("boot", name: "Provisioning", shape: "rectangle") %>
+<%= node("ready", name: "Running / Healthy", shape: "rectangle", color: "#10b981") %>
+<%= node("degraded", name: "Degraded", shape: "rectangle", color: "#f59e0b") %>
+<%= node("stopping", name: "Draining", shape: "rectangle") %>
+
+<%= link("idle", "boot", label: "up") %>
+<%= link("boot", "ready", label: "healthcheck OK") %>
+<%= link("boot", "idle", label: "timeout / fail", dashed: true) %>
+<%= link("ready", "degraded", label: "probe failed") %>
+<%= link("degraded", "ready", label: "recovered", dashed: true) %>
+<%= link("ready", "stopping", label: "down") %>
+<%= link("degraded", "stopping", label: "down") %>
+<%= link("stopping", "idle", label: "cleaned up") %>`,
+    d2_mindmap: `<%= d2_header("Platform Architecture Mindmap", direction: "right", theme: :slate, sketch: true) %>
+
+<%= node("root", name: "Cloud Platform", shape: "oval", color: "#38bdf8") %>
+
+<%= node("net", name: "Networking", color: "#60a5fa") %>
+<%= node("net_dns", name: "Split DNS", shape: "callout") %>
+<%= node("net_vrf", name: "Mgmt VRF", shape: "callout") %>
+<%= node("net_bgp", name: "BGP / OVS", shape: "callout") %>
+
+<%= node("sec", name: "Security", color: "#f59e0b") %>
+<%= node("sec_ca", name: "Internal PKI", shape: "callout") %>
+<%= node("sec_vault", name: "Vault Secrets", shape: "callout") %>
+<%= node("sec_ssh", name: "Ephemeral SSH", shape: "callout") %>
+
+<%= node("ops", name: "Automation", color: "#10b981") %>
+<%= node("ops_ans", name: "Ansible Roles", shape: "callout") %>
+<%= node("ops_tf", name: "Terraform", shape: "callout") %>
+<%= node("ops_docs", name: "Notebooks", shape: "callout") %>
+
+<%= links("root", "net", "sec", "ops") %>
+<%= links("net", "net_dns", "net_vrf", "net_bgp") %>
+<%= links("sec", "sec_ca", "sec_vault", "sec_ssh") %>
+<%= links("ops", "ops_ans", "ops_tf", "ops_docs") %>`
   };
 
-  function setDiagramKind(kind) {
-    mdDiagramKind = (kind === 'd2') ? 'd2' : 'dot';
-    const isD2 = (mdDiagramKind === 'd2');
+  const MD_MERMAID_SNIPPETS = {
+    mmd_subgraph: `subgraph Cluster["Cluster / Zone"]\n  A[Service A] --> B[Service B]\nend`,
+    mmd_decision: `Check{"Valid?"}\nCheck -->|Yes| OK[Continue]\nCheck -->|No| Err[Handle Error]`,
+    mmd_database: `DB[("PostgreSQL")]`,
+    mmd_stadium: `Start(["Start"])`,
+    mmd_dashed: `A -.->|"async event"| B`,
+    mmd_thick: `A ==>|"primary path"| B`,
+    mmd_classdef: `classDef highlight fill:#0369a1,stroke:#38bdf8,stroke-width:2px,color:#ffffff\nclass NodeA highlight`,
+    mmd_seq_alt: `alt Valid Token\n  API-->>Client: 200 OK\nelse Expired\n  API-->>Client: 401 Unauthorized\nend`,
+    mmd_seq_loop: `loop Every 30s\n  Agent->>Controller: Heartbeat\nend`,
+    mmd_seq_note: `Note over Client,API: Mutual TLS (mTLS) session`,
+    mmd_state_composite: `state Running {\n  [*] --> Healthy\n  Healthy --> Degraded : High latency\n  Degraded --> Healthy : Recovered\n}`,
+    mmd_er_entity: `NODE {\n  string name PK\n  string ip\n  string plane\n}`
+  };
 
-    if (mdDiagramKindDot) {
-      mdDiagramKindDot.style.background = isD2 ? 'transparent' : '#0284c7';
-      mdDiagramKindDot.style.color = isD2 ? '#94a3b8' : '#ffffff';
-      mdDiagramKindDot.style.fontWeight = isD2 ? '500' : '600';
+  const MD_MERMAID_TEMPLATES = {
+    mmd_flowchart: `flowchart LR
+  Client(["Client Browser"]) --> Edge["Edge Reverse Proxy"]
+  Edge --> Auth{"Authenticated?"}
+  Auth -->|Yes| API["App Server"]
+  Auth -->|No| Login["SSO / Vault Login"]
+  Login -.-> Edge
+  subgraph Backend["Internal Services"]
+    API --> Cache[("Redis Cache")]
+    API --> DB[("PostgreSQL")]
+  end`,
+    mmd_sequence: `sequenceDiagram
+  autonumber
+  actor User
+  participant GW as API Gateway
+  participant Auth as Auth Service
+  participant DB as Database
+
+  User->>GW: POST /v1/orders
+  GW->>Auth: Verify JWT
+  alt Valid Token
+    Auth-->>GW: 200 Claims
+    GW->>DB: INSERT order
+    DB-->>GW: Order ID
+    GW-->>User: 201 Created
+  else Invalid / Expired
+    Auth-->>GW: 401 Unauthorized
+    GW-->>User: 401 Unauthorized
+  end`,
+    mmd_state: `stateDiagram-v2
+  [*] --> Provisioning
+  Provisioning --> Booting : Containers started
+  Booting --> Ready : Healthchecks pass
+  Ready --> Degraded : Node unreachable
+  Degraded --> Ready : Auto-recovered
+  Ready --> Stopping : lab down
+  Degraded --> Stopping : lab down
+  Stopping --> [*]`,
+    mmd_er: `erDiagram
+  LAB ||--o{ NODE : contains
+  NODE ||--o{ INTERFACE : has
+  INTERFACE }o--|| NETWORK : attaches_to
+  LAB {
+    string name PK
+    string domain
+    string status
+  }
+  NODE {
+    string hostname PK
+    string profile
+    string plane
+  }
+  INTERFACE {
+    string nic PK
+    string ip_cidr
+    string gateway
+  }
+  NETWORK {
+    string bridge PK
+    string subnet
+  }`,
+    mmd_gantt: `gantt
+  title Lab Migration Rollout
+  dateFormat YYYY-MM-DD
+  section Preparation
+    Inventory & Backups   :done, prep1, 2026-01-05, 3d
+    Provision Staging Lab :active, prep2, after prep1, 4d
+  section Execution
+    Ansible Playbook Run  :exec1, after prep2, 2d
+    DNS & Cutover         :milestone, m1, after exec1, 0d
+  section Validation
+    Smoke Tests & Signoff :val1, after m1, 3d`,
+    mmd_gitgraph: `gitGraph
+  commit id: "init"
+  branch feature/auth
+  checkout feature/auth
+  commit id: "add oidc"
+  commit id: "add tests"
+  checkout main
+  commit id: "hotfix dns"
+  merge feature/auth id: "merge auth"
+  commit id: "release v1.2" tag: "v1.2"`,
+    mmd_blank: `flowchart LR
+  Start(["Start"]) --> Process["Process"]
+  Process --> Done(["Done"])`,
+    mmd_enterprise: `flowchart TD
+  WAN(("Internet / WAN")) --> FW["Perimeter Firewall"]
+  subgraph DMZ["DMZ Subnet (10.10.1.0/24)"]
+    LB["HA Load Balancer"] --> P1["Reverse Proxy 1"]
+    LB --> P2["Reverse Proxy 2"]
+  end
+  subgraph App["Application Tier (10.10.2.0/24)"]
+    A1["App Server 1"]
+    A2["App Server 2"]
+    Redis[("Redis Cache")]
+    A1 --> Redis
+    A2 --> Redis
+  end
+  subgraph Data["Data Tier (10.10.3.0/24)"]
+    PG1[("PostgreSQL Primary")] -.->|"WAL Replication"| PG2[("PostgreSQL Standby")]
+  end
+  FW --> LB
+  P1 --> A1
+  P2 --> A2
+  A1 --> PG1
+  A2 --> PG1`,
+    mmd_cloud_vpc: `flowchart TD
+  IGW(("Internet Gateway")) --> ALB
+  subgraph VPC["Production VPC (10.0.0.0/16)"]
+    subgraph Public["Public Subnet (10.0.1.0/24)"]
+      ALB["Application LB :443"]
+      NAT["NAT Gateway"]
+      Bastion["Bastion Host"]
+    end
+    subgraph Private["Private App Subnet (10.0.10.0/24)"]
+      AppA["App Node AZ-a"]
+      AppB["App Node AZ-b"]
+    end
+    subgraph DBSub["Database Subnet (10.0.20.0/24)"]
+      Writer[("Aurora Writer AZ-a")] -.->|"Sync"| Reader[("Aurora Reader AZ-b")]
+    end
+    ALB --> AppA
+    ALB --> AppB
+    AppA -.->|"Egress"| NAT
+    Bastion -.->|"SSH"| AppA
+    AppA -->|"Write"| Writer
+    AppB -->|"Read"| Reader
+  end`,
+    mmd_k8s: `flowchart TD
+  User(["Clients (HTTPS)"]) --> Ingress
+  subgraph Cluster["Kubernetes Cluster"]
+    subgraph CP["Control Plane"]
+      API["kube-apiserver"] --> Etcd[("etcd")]
+    end
+    subgraph NS_Ing["Namespace: ingress-nginx"]
+      Ingress["Ingress Controller"]
+    end
+    subgraph NS_App["Namespace: production"]
+      Svc["Service: api-svc"] --> Pod1["api-pod-1"]
+      Svc --> Pod2["api-pod-2"]
+      Worker["worker-pod"]
+    end
+    subgraph NS_Data["Namespace: data"]
+      PG[("StatefulSet: postgres")]
+      MQ[["NATS / Redis Queue"]]
+    end
+    Ingress -->|"/api/*"| Svc
+    Pod1 --> PG
+    Pod2 --> MQ
+    MQ --> Worker
+    API -.->|"Watch"| Pod1
+  end`,
+    mmd_cicd: `flowchart LR
+  Dev(["Developer"]) -->|"git push"| Git["Git Repository"]
+  subgraph CI["CI Pipeline"]
+    Git --> Test["Unit & Lint"]
+    Test --> Scan{"SAST & Trivy OK?"}
+    Scan -->|Yes| Build["Build OCI Image"]
+    Scan -->|No| Fail(["Notify Author"])
+  end
+  Build --> Reg[("Container Registry")]
+  subgraph CD["CD Rollout"]
+    Reg --> Stage["Deploy Staging"]
+    Stage --> Gate{"Canary Healthy?"}
+    Gate -->|Yes| Prod["Promote Production"]
+    Gate -->|No| Rollback(["Auto Rollback"])
+  end`,
+    mmd_network: `flowchart TD
+  ISP(("Upstream ISP")) --> Edge["Edge Router (192.168.15.1)"]
+  Edge --> FW["Core Firewall (ACL + NAT)"]
+  subgraph Mgmt["Management Plane (192.168.99.0/24)"]
+    SW0["OVS Switch sw0 (VRF 99)"] --- Ctrl["Ansible Controller (.99.5)"]
+  end
+  subgraph Data["Data Plane (192.168.10.0/24)"]
+    SW1["Core Switch sw1 (VLAN 10)"] --- Web1["web01 (.10.11)"]
+    SW1 --- Web2["web02 (.10.12)"]
+    SW1 --- DB1[("db01 (.10.20)")]
+  end
+  FW -.->|"Mgmt Trunk"| SW0
+  FW ==>|"Data Trunk"| SW1`,
+    mmd_microservices: `flowchart LR
+  Clients(["Web / Mobile"]) -->|"HTTPS"| GW["API Gateway"]
+  subgraph Services["Core Microservices"]
+    Orders{{"Order Service"}}
+    Payments{{"Payment Service"}}
+    Notify{{"Notification Service"}}
+  end
+  Kafka[["Apache Kafka Event Bus"]]
+  subgraph Stores["Persistence"]
+    ODB[("Orders PostgreSQL")]
+    LDB[("Ledger DB")]
+  end
+  GW --> Orders
+  GW --> Payments
+  Orders ==>|"OrderCreated"| Kafka
+  Kafka ==>|"Charge"| Payments
+  Kafka -.->|"Email / Push"| Notify
+  Orders --> ODB
+  Payments --> LDB`,
+    mmd_raft: `flowchart LR
+  Client(["Client"]) -->|"SET k=v"| Leader
+  subgraph Raft["Raft Consensus Group (Term 7)"]
+    Leader["Node 1 (Leader)"] ==>|"AppendEntries"| F1["Node 2 (Follower)"]
+    Leader ==>|"AppendEntries"| F2["Node 3 (Follower)"]
+    F1 -.->|"ACK"| Leader
+    F2 -.->|"ACK"| Leader
+    Leader --> WAL[("Replicated WAL")]
+  end
+  Leader -.->|"Committed"| Client`,
+    mmd_data_pipeline: `flowchart LR
+  subgraph Ingest["Ingestion"]
+    Apps["App Telemetry"] --> Kafka[["Kafka Topics"]]
+  end
+  subgraph Process["Stream Processing"]
+    Valid["Schema Validation"] --> Flink{{"Apache Flink"}}
+  end
+  subgraph Serve["Storage & Analytics"]
+    Lake[("S3 Data Lake (Iceberg)")]
+    OLAP[("ClickHouse OLAP")]
+    BI(["Grafana / BI Dashboards"])
+    OLAP --> BI
+  end
+  Kafka ==> Valid
+  Flink -->|"Batch Sink"| Lake
+  Flink ==>|"Real-Time Sink"| OLAP`,
+    mmd_c4: `flowchart TD
+  Eng(["Platform Engineer<br/>[Person]"]) -->|"HTTPS"| Web
+  subgraph System["CTLABS Platform [Software System]"]
+    Web["Web Workbench<br/>[Container: Sinatra + JS]"]
+    Core["Lab Core Engine<br/>[Container: Ruby lib/]"]
+    Auto["Automation Runner<br/>[Container: Ansible + Terraform]"]
+    Store[("Git & Media Store<br/>[Container: Filesystem / Git]")]
+    Web -->|"Invokes lifecycle"| Core
+    Core -->|"Runs playbooks"| Auto
+    Web -->|"Reads / Commits"| Store
+  end
+  Runtime[["Podman & QEMU/KVM<br/>[External System]"]]
+  Core -->|"Starts nodes & veths"| Runtime`,
+    mmd_class: `classDiagram
+  class Lab {
+    +String name
+    +String domain
+    +up()
+    +down()
+    +inventory()
+  }
+  class Node {
+    +String hostname
+    +String profile
+    +String plane
+    +run()
+    +stop()
+  }
+  class Link {
+    +String source
+    +String target
+    +connect()
+    +disconnect()
+  }
+  Lab "1" *-- "1..*" Node : manages
+  Lab "1" *-- "0..*" Link : wires
+  Link --> Node : connects`,
+    mmd_pipeline: `flowchart LR
+  In[["Input Queue"]] --> Parse["1. Parse & Validate"]
+  Parse --> Enrich["2. Enrich Metadata"]
+  Enrich --> Prio{"Priority?"}
+  Prio ==>|"High"| Fast{{"Fast Worker Pool"}}
+  Prio -.->|"Normal"| Batch{{"Batch Worker Pool"}}
+  Fast --> Sink[("Output Store")]
+  Batch --> Sink`,
+    mmd_mindmap: `mindmap
+  root((Cloud Platform))
+    Networking
+      Split DNS
+      Mgmt VRF
+      BGP & OVS
+    Security
+      Internal PKI
+      Vault Secrets
+      Ephemeral SSH
+    Automation
+      Ansible Roles
+      Terraform
+      Notebooks`
+  };
+
+  const MD_MERMAID_THEME_PRESETS = {
+    slate: {
+      mermaidTheme: 'base',
+      bg: '#0f172a',
+      themeVariables: {
+        darkMode: true,
+        background: '#0f172a',
+        primaryColor: '#1e293b',
+        primaryTextColor: '#f8fafc',
+        primaryBorderColor: '#38bdf8',
+        secondaryColor: '#172554',
+        secondaryTextColor: '#e2e8f0',
+        secondaryBorderColor: '#60a5fa',
+        tertiaryColor: '#131d31',
+        tertiaryTextColor: '#cbd5e1',
+        tertiaryBorderColor: '#475569',
+        lineColor: '#94a3b8',
+        textColor: '#f8fafc',
+        mainBkg: '#1e293b',
+        nodeBorder: '#38bdf8',
+        clusterBkg: '#131d31',
+        clusterBorder: '#334155',
+        titleColor: '#38bdf8',
+        edgeLabelBackground: '#0f172a',
+        actorBkg: '#1e293b',
+        actorBorder: '#38bdf8',
+        actorTextColor: '#f8fafc',
+        actorLineColor: '#64748b',
+        signalColor: '#e2e8f0',
+        signalTextColor: '#f8fafc',
+        labelBoxBkgColor: '#1e293b',
+        labelBoxBorderColor: '#38bdf8',
+        labelTextColor: '#f8fafc',
+        loopTextColor: '#cbd5e1',
+        noteBkgColor: '#1e3a5f',
+        noteBorderColor: '#38bdf8',
+        noteTextColor: '#f8fafc',
+        activationBkgColor: '#334155',
+        activationBorderColor: '#38bdf8',
+        sectionBkgColor: '#1e293b',
+        altSectionBkgColor: '#131d31',
+        gridColor: '#334155',
+        taskBkgColor: '#0284c7',
+        taskBorderColor: '#38bdf8',
+        taskTextColor: '#ffffff',
+        taskTextOutsideColor: '#f8fafc',
+        activeTaskBkgColor: '#0ea5e9',
+        activeTaskBorderColor: '#7dd3fc',
+        doneTaskBkgColor: '#059669',
+        doneTaskBorderColor: '#34d399',
+        critBkgColor: '#dc2626',
+        critBorderColor: '#f87171',
+        git0: '#38bdf8',
+        git1: '#22c55e',
+        git2: '#a855f7',
+        git3: '#f59e0b',
+        git4: '#ec4899',
+        gitBranchLabel0: '#f8fafc',
+        gitBranchLabel1: '#f8fafc',
+        gitBranchLabel2: '#f8fafc',
+        commitLabelColor: '#e2e8f0',
+        commitLabelBackground: '#1e293b',
+        fontFamily: 'ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif'
+      }
+    },
+    default: { mermaidTheme: 'default', bg: '#ffffff' },
+    dark: { mermaidTheme: 'dark', bg: '#1e293b' },
+    forest: { mermaidTheme: 'forest', bg: '#ffffff' },
+    neutral: { mermaidTheme: 'neutral', bg: '#ffffff' }
+  };
+
+  let mdMermaidLoadPromise = null;
+  let mdMermaidRenderQueue = Promise.resolve();
+  let mdMermaidRenderCounter = 0;
+
+  function ensureMermaidLoaded() {
+    if (window.mermaid && typeof window.mermaid.render === 'function') {
+      return Promise.resolve(window.mermaid);
     }
-    if (mdDiagramKindD2) {
-      mdDiagramKindD2.style.background = isD2 ? '#0284c7' : 'transparent';
-      mdDiagramKindD2.style.color = isD2 ? '#ffffff' : '#94a3b8';
-      mdDiagramKindD2.style.fontWeight = isD2 ? '600' : '500';
+    if (mdMermaidLoadPromise) return mdMermaidLoadPromise;
+    mdMermaidLoadPromise = new Promise((resolve, reject) => {
+      const existing = document.querySelector('script[data-ctlabs-mermaid="1"]');
+      if (existing) {
+        existing.addEventListener('load', () => resolve(window.mermaid));
+        existing.addEventListener('error', () => {
+          mdMermaidLoadPromise = null;
+          reject(new Error('Failed to load mermaid.min.js'));
+        });
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = '/js/mermaid.min.js';
+      script.dataset.ctlabsMermaid = '1';
+      script.onload = () => {
+        if (window.mermaid && typeof window.mermaid.render === 'function') {
+          resolve(window.mermaid);
+        } else {
+          mdMermaidLoadPromise = null;
+          reject(new Error('Mermaid loaded but global API was not found'));
+        }
+      };
+      script.onerror = () => {
+        mdMermaidLoadPromise = null;
+        reject(new Error('Failed to load /js/mermaid.min.js'));
+      };
+      document.head.appendChild(script);
+    });
+    return mdMermaidLoadPromise;
+  }
+
+  function detectMermaidSourceBg(source, fallbackBg) {
+    const m = source.match(/(?:%%\{[^}]*["']?theme["']?\s*:\s*["']?([a-zA-Z]+)["']?|^---\s*[\s\S]*?theme\s*:\s*["']?([a-zA-Z]+)["']?[\s\S]*?---)/m);
+    const explicit = m ? (m[1] || m[2] || '').toLowerCase() : '';
+    if (explicit === 'default' || explicit === 'forest' || explicit === 'neutral') return '#ffffff';
+    if (explicit === 'dark') return '#1e293b';
+    return fallbackBg;
+  }
+
+  function normalizeMermaidSvg(rawSvg, bgColor) {
+    let svg = String(rawSvg || '').trim();
+    if (!svg) return svg;
+
+    // Make standalone SVG XML-safe for <img>, WeasyPrint PDF, and librsvg2 DOCX
+    svg = svg.replace(/<br\s*>/gi, '<br/>').replace(/&nbsp;/g, '&#160;');
+
+    const vbMatch = svg.match(/<svg\b[^>]*\bviewBox\s*=\s*["']\s*([\d.eE+-]+)[\s,]+([\d.eE+-]+)[\s,]+([\d.eE+-]+)[\s,]+([\d.eE+-]+)\s*["']/i);
+    let minX = 0, minY = 0, vbW = 0, vbH = 0;
+    if (vbMatch) {
+      minX = parseFloat(vbMatch[1]) || 0;
+      minY = parseFloat(vbMatch[2]) || 0;
+      vbW = parseFloat(vbMatch[3]) || 0;
+      vbH = parseFloat(vbMatch[4]) || 0;
     }
+
+    const pad = 16;
+    const outX = minX - pad;
+    const outY = minY - pad;
+    const outW = vbW > 0 ? Math.ceil(vbW + pad * 2) : 0;
+    const outH = vbH > 0 ? Math.ceil(vbH + pad * 2) : 0;
+
+    svg = svg.replace(/<svg\b([^>]*)>/i, (full, attrs) => {
+      let a = attrs;
+      if (!/\bxmlns\s*=/i.test(a)) {
+        a += ' xmlns="http://www.w3.org/2000/svg"';
+      }
+      if (/\bxlink:/i.test(svg) && !/\bxmlns:xlink\s*=/i.test(a)) {
+        a += ' xmlns:xlink="http://www.w3.org/1999/xlink"';
+      }
+      if (outW > 0 && outH > 0) {
+        a = a.replace(/\bviewBox\s*=\s*["'][^"']*["']/i, `viewBox="${outX} ${outY} ${outW} ${outH}"`);
+        if (/\bwidth\s*=/i.test(a)) {
+          a = a.replace(/\bwidth\s*=\s*["'][^"']*["']/i, `width="${outW}"`);
+        } else {
+          a += ` width="${outW}"`;
+        }
+        if (/\bheight\s*=/i.test(a)) {
+          a = a.replace(/\bheight\s*=\s*["'][^"']*["']/i, `height="${outH}"`);
+        } else {
+          a += ` height="${outH}"`;
+        }
+        // Strip max-width style so <img> zoom/pan and exports size cleanly from width/height
+        a = a.replace(/\bstyle\s*=\s*["']([^"']*)["']/i, (sm, sVal) => {
+          const cleaned = sVal.replace(/max-width\s*:\s*[^;]+;?/gi, '').trim();
+          return cleaned ? `style="${cleaned}"` : '';
+        });
+      }
+      const bgRect = (bgColor && outW > 0 && outH > 0)
+        ? `<rect x="${outX}" y="${outY}" width="${outW}" height="${outH}" fill="${bgColor}"/>`
+        : '';
+      return `<svg${a}>${bgRect}`;
+    });
+
+    return svg;
+  }
+
+  function renderMermaidToSvg(source, opts = {}) {
+    const task = async () => {
+      const mermaid = await ensureMermaidLoaded();
+      const themeKey = opts.theme || (mdMermaidTheme && mdMermaidTheme.value) || 'slate';
+      const look = opts.look || (mdMermaidLook && mdMermaidLook.value) || 'classic';
+      const preset = MD_MERMAID_THEME_PRESETS[themeKey] || MD_MERMAID_THEME_PRESETS.slate;
+
+      mermaid.initialize({
+        startOnLoad: false,
+        securityLevel: 'strict',
+        htmlLabels: false,
+        suppressErrorRendering: true,
+        theme: preset.mermaidTheme,
+        themeVariables: preset.themeVariables ? Object.assign({}, preset.themeVariables) : {},
+        look: look === 'handDrawn' ? 'handDrawn' : 'classic'
+      });
+
+      const renderId = `ctlabs_mmd_${Date.now()}_${++mdMermaidRenderCounter}`;
+      try {
+        const res = await mermaid.render(renderId, source);
+        const svgStr = (typeof res === 'string') ? res : (res && res.svg ? res.svg : '');
+        if (!svgStr) throw new Error('Mermaid produced empty SVG output');
+        const bgColor = detectMermaidSourceBg(source, preset.bg);
+        return normalizeMermaidSvg(svgStr, bgColor);
+      } finally {
+        const stray = document.getElementById(renderId);
+        if (stray && stray.parentNode) stray.parentNode.removeChild(stray);
+        const strayD = document.getElementById(`d${renderId}`);
+        if (strayD && strayD.parentNode) strayD.parentNode.removeChild(strayD);
+      }
+    };
+
+    const next = mdMermaidRenderQueue.then(task, task);
+    mdMermaidRenderQueue = next.catch(() => {});
+    return next;
+  }
+
+  function setDiagramKind(kind) {
+    mdDiagramKind = (kind === 'd2' || kind === 'mermaid') ? kind : 'dot';
+    const isDot = (mdDiagramKind === 'dot');
+    const isD2 = (mdDiagramKind === 'd2');
+    const isMermaid = (mdDiagramKind === 'mermaid');
+
+    const styleKindBtn = (btn, active) => {
+      if (!btn) return;
+      btn.style.background = active ? '#0284c7' : 'transparent';
+      btn.style.color = active ? '#ffffff' : '#94a3b8';
+      btn.style.fontWeight = active ? '600' : '500';
+    };
+    styleKindBtn(mdDiagramKindDot, isDot);
+    styleKindBtn(mdDiagramKindD2, isD2);
+    styleKindBtn(mdDiagramKindMermaid, isMermaid);
+
     if (mdGraphvizModalTitleText) {
-      mdGraphvizModalTitleText.textContent = isD2 ? 'D2 Diagram' : 'Graphviz Diagram';
+      mdGraphvizModalTitleText.textContent = isMermaid ? 'Mermaid Diagram' : (isD2 ? 'D2 Diagram' : 'Graphviz Diagram');
     }
     if (mdGraphvizTabSourceLabel) {
-      mdGraphvizTabSourceLabel.textContent = 'Source (ERB)';
+      mdGraphvizTabSourceLabel.textContent = isMermaid ? 'Source (Mermaid)' : 'Source (ERB)';
+    }
+    if (mdGraphvizTabDot) {
+      mdGraphvizTabDot.style.display = isMermaid ? 'none' : 'inline-flex';
     }
     if (mdGraphvizTabDotLabel) {
       mdGraphvizTabDotLabel.textContent = isD2 ? 'Generated D2' : 'Generated DOT';
@@ -4404,13 +5299,22 @@
       mdGraphvizDotCopyText.textContent = isD2 ? 'Copy D2' : 'Copy DOT';
     }
     if (mdGraphvizBlocksBtn) {
-      mdGraphvizBlocksBtn.style.display = isD2 ? 'none' : 'inline-flex';
+      mdGraphvizBlocksBtn.style.display = isDot ? 'inline-flex' : 'none';
+    }
+    if (!isDot && mdGraphvizBlocksMenu) {
+      mdGraphvizBlocksMenu.style.display = 'none';
     }
     if (mdD2BlocksWrapper) {
       mdD2BlocksWrapper.style.display = isD2 ? 'inline-block' : 'none';
     }
     if (!isD2 && mdD2BlocksMenu) {
       mdD2BlocksMenu.style.display = 'none';
+    }
+    if (mdMermaidBlocksWrapper) {
+      mdMermaidBlocksWrapper.style.display = isMermaid ? 'inline-block' : 'none';
+    }
+    if (!isMermaid && mdMermaidBlocksMenu) {
+      mdMermaidBlocksMenu.style.display = 'none';
     }
     if (mdD2IconsWrapper) {
       mdD2IconsWrapper.style.display = isD2 ? 'inline-block' : 'none';
@@ -4422,15 +5326,18 @@
       mdD2IconsMenu.style.display = 'none';
     }
     if (mdGraphvizEngineGroup) {
-      mdGraphvizEngineGroup.style.display = isD2 ? 'none' : 'block';
+      mdGraphvizEngineGroup.style.display = isDot ? 'block' : 'none';
     }
     if (mdD2SettingsGroup) {
       mdD2SettingsGroup.style.display = isD2 ? 'block' : 'none';
     }
+    if (mdMermaidSettingsGroup) {
+      mdMermaidSettingsGroup.style.display = isMermaid ? 'block' : 'none';
+    }
     if (mdD2TabAscii) {
       mdD2TabAscii.style.display = isD2 ? 'inline-flex' : 'none';
     }
-    if (!isD2 && mdGraphvizActiveTab === 'ascii') {
+    if ((!isD2 && mdGraphvizActiveTab === 'ascii') || (isMermaid && mdGraphvizActiveTab === 'dot')) {
       setGraphvizActiveTab('source');
     }
   }
@@ -4455,7 +5362,7 @@
     .then(res => res.json())
     .then(data => {
       if (data.ok && typeof data.source === 'string') {
-        setDiagramKind(data.kind === 'd2' ? 'd2' : 'dot');
+        setDiagramKind(data.kind === 'd2' ? 'd2' : (data.kind === 'mermaid' ? 'mermaid' : 'dot'));
         setGraphvizEditorValue(data.source);
         if (mdGraphvizName) mdGraphvizName.value = base;
         if (mdGraphvizExisting) mdGraphvizExisting.value = base;
@@ -4481,7 +5388,10 @@
     const silent = !!options.silent;
     const source = getGraphvizEditorValue();
     if (!source.trim()) {
-      if (!silent) setGraphvizError('Enter some DOT source first.');
+      if (!silent) {
+        const label = mdDiagramKind === 'mermaid' ? 'Mermaid' : (mdDiagramKind === 'd2' ? 'D2' : 'DOT');
+        setGraphvizError(`Enter some ${label} source first.`);
+      }
       return Promise.resolve(false);
     }
 
@@ -4491,6 +5401,30 @@
     if (!silent) {
       if (mdGraphvizRenderBtn) mdGraphvizRenderBtn.disabled = true;
       if (mdGraphvizStatus) mdGraphvizStatus.textContent = 'Rendering…';
+    }
+
+    if (mdDiagramKind === 'mermaid') {
+      return renderMermaidToSvg(source, {
+        theme: (mdMermaidTheme && mdMermaidTheme.value) || 'slate',
+        look: (mdMermaidLook && mdMermaidLook.value) || 'classic'
+      })
+      .then(svg => {
+        if (seq !== mdGraphvizRenderSeq) return false;
+        setGraphvizPreview(svg);
+        if (!silent && mdGraphvizStatus) mdGraphvizStatus.textContent = 'Preview ready';
+        return true;
+      })
+      .catch(err => {
+        if (seq !== mdGraphvizRenderSeq) return false;
+        const msg = (err && (err.str || err.message)) ? String(err.str || err.message) : 'Failed to render Mermaid diagram.';
+        setGraphvizError(msg);
+        if (!silent) setGraphvizPreview(null);
+        if (mdGraphvizStatus) mdGraphvizStatus.textContent = '';
+        return false;
+      })
+      .finally(() => {
+        if (!silent && mdGraphvizRenderBtn) mdGraphvizRenderBtn.disabled = false;
+      });
     }
 
     const activeWalkthrough = getActiveWalkthrough();
@@ -4553,6 +5487,40 @@
     d2_mixed_layouts: 'Combines grid map, hierarchical routing, cycle ring, and sequence diagram inside one D2 diagram.',
     d2_sequence: 'Clean API request sequence diagram in D2.',
     d2_blank: 'Minimal D2 starter diagram with net-icons.',
+    d2_enterprise: 'Enterprise multi-tier architecture in D2 with WAN, firewall, DMZ, app tier, and PostgreSQL replication.',
+    d2_cloud_vpc: 'Multi-AZ cloud VPC in D2 with public, private, and database subnets, ALB, NAT GW, and Aurora.',
+    d2_k8s: 'Kubernetes cluster architecture in D2 with Control Plane, Ingress, production pods, and data namespaces.',
+    d2_cicd: 'Automated CI/CD delivery pipeline in D2 from Git push through testing, Trivy scan, registry, and canary rollout.',
+    d2_network: 'Multi-tier network & DMZ topology in D2 separating management VRF and data plane switches.',
+    d2_microservices: 'Event-driven microservices ecosystem in D2 with API Gateway, animated Kafka event streams, and polyglot databases.',
+    d2_raft: 'Distributed Raft consensus group in D2 showing Leader election term, AppendEntries heartbeats, ACKs, and WAL.',
+    d2_data_pipeline: 'Real-time streaming analytics pipeline in D2 with Kafka, Flink, S3 Data Lake, and ClickHouse OLAP.',
+    d2_erd: 'Relational database schema in D2 using native sql_table shapes with primary and foreign keys.',
+    d2_c4: 'C4 Container architecture diagram in D2 showing person, software system boundary, containers, and external runtime.',
+    d2_dynamic_loop: 'Dynamic worker pool in D2 generated with Ruby ERB loops wired to a load balancer and shared database.',
+    d2_flowchart: 'Clean decision flowchart in D2 with ovals, diamond branch checks, and processing steps.',
+    d2_pipeline: 'Task processing pipeline in D2 with priority routing into fast and batch worker pools.',
+    d2_state_machine: 'Service lifecycle finite state machine in D2 with provisioning, healthy, degraded, and draining transitions.',
+    d2_mindmap: 'Hierarchical mindmap in D2 with sketch styling and color-coded topic branches.',
+    mmd_flowchart: 'Flowchart with decision branching, subgraph container, and database cylinders in Mermaid.',
+    mmd_sequence: 'API gateway authentication & order request sequence diagram with alt/else blocks.',
+    mmd_state: 'Lab/service lifecycle state machine (stateDiagram-v2) in Mermaid.',
+    mmd_er: 'Relational Entity-Relationship schema diagram in Mermaid.',
+    mmd_gantt: 'Project rollout & milestone Gantt timeline in Mermaid.',
+    mmd_gitgraph: 'Git branching, feature merge, and release tag diagram in Mermaid.',
+    mmd_blank: 'Minimal 3-node Mermaid flowchart starter.',
+    mmd_enterprise: 'Enterprise multi-tier architecture in Mermaid with WAN, firewall, DMZ, app tier, and database replication.',
+    mmd_cloud_vpc: 'Multi-AZ cloud VPC in Mermaid with public, private, and database subnets, ALB, NAT GW, and Aurora.',
+    mmd_k8s: 'Kubernetes cluster architecture in Mermaid with Control Plane, Ingress, production pods, and StatefulSet data tier.',
+    mmd_cicd: 'Automated CI/CD delivery pipeline in Mermaid with security gate, registry, canary approval, and rollback path.',
+    mmd_network: 'Multi-tier network topology in Mermaid separating management plane VRF and data plane VLAN switches.',
+    mmd_microservices: 'Event-driven microservices ecosystem in Mermaid with API Gateway, Kafka bus, and dedicated service databases.',
+    mmd_raft: 'Distributed Raft consensus group in Mermaid showing Leader, Followers, AppendEntries replication, and WAL.',
+    mmd_data_pipeline: 'Real-time data streaming pipeline in Mermaid from telemetry ingestion through Kafka and Flink to S3 and ClickHouse.',
+    mmd_c4: 'C4 Container architecture diagram in Mermaid showing person, software system containers, and external runtime.',
+    mmd_class: 'Object-oriented domain class diagram (classDiagram) in Mermaid showing attributes, methods, and multiplicity.',
+    mmd_pipeline: 'Task processing pipeline in Mermaid with validation, enrichment, and priority-routed worker pools.',
+    mmd_mindmap: 'Native Mermaid mindmap tree organizing platform topics into color-coded hierarchical branches.',
     lab_topo: 'Current live lab data network topology, including routers, switches, and hosts.',
     lab_mgmt_topo: 'Current live lab management network topology map.',
     lab_con: 'Current live lab data network connections and port linkages.',
@@ -4634,16 +5602,264 @@
     return MD_D2_THEME_MAP[theme] || (mdD2Theme && mdD2Theme.value) || 'slate';
   }
 
+  const MD_NEW_DIAGRAM_TEMPLATES_BY_KIND = {
+    dot: [
+      { value: '__blank__', label: 'Blank Diagram (Default starter)' },
+      {
+        group: 'Cloud & Infrastructure',
+        options: [
+          { value: 'erb_enterprise', label: 'Enterprise Multi-Tier Architecture' },
+          { value: 'erb_cloud_vpc', label: 'Cloud VPC & Subnets' },
+          { value: 'erb_k8s', label: 'Kubernetes Cluster & Namespaces' },
+          { value: 'erb_cicd', label: 'Automated CI/CD Delivery Pipeline' },
+          { value: 'erb_network', label: 'Multi-Tier Network & DMZ Topology' }
+        ]
+      },
+      {
+        group: 'Systems & Software Architecture',
+        options: [
+          { value: 'erb_microservices', label: 'Event-Driven Microservices & Kafka' },
+          { value: 'erb_raft', label: 'Distributed Consensus / Raft Protocol' },
+          { value: 'erb_data_pipeline', label: 'Big Data & Real-Time Analytics Pipeline' },
+          { value: 'erb_erd', label: 'Relational Database Schema / ERD' },
+          { value: 'erb_c4', label: 'C4 Container Architecture Overview' },
+          { value: 'erb_dynamic_loop', label: 'Dynamic Server Farm Loop (Ruby)' }
+        ]
+      },
+      {
+        group: 'Processes, Flowcharts & Lifecycle',
+        options: [
+          { value: 'erb_flowchart', label: 'Decision Flowchart & Routing' },
+          { value: 'erb_pipeline', label: 'Data & Task Pipeline' },
+          { value: 'erb_state_machine', label: 'State Transition Lifecycle & FSM' },
+          { value: 'erb_records', label: 'Memory Records & Data Structures' }
+        ]
+      },
+      {
+        group: 'Mindmaps & Brainstorming',
+        options: [
+          { value: 'erb_mindmap_tree', label: 'Mindmap — Hierarchical Tree (LR)' },
+          { value: 'erb_mindmap_radial', label: 'Mindmap — Radial Center (Twopi)' }
+        ]
+      },
+      {
+        group: 'Current Lab Maps (CTLABS)',
+        options: [
+          { value: 'lab_topo', label: 'Topology (Data Network)' },
+          { value: 'lab_mgmt_topo', label: 'Topology (Management Network)' },
+          { value: 'lab_con', label: 'Connections (Data Network)' },
+          { value: 'lab_mgmt_con', label: 'Connections (Management Network)' }
+        ]
+      }
+    ],
+    d2: [
+      { value: 'd2_blank', label: 'Blank D2 Diagram' },
+      {
+        group: 'Cloud & Infrastructure',
+        options: [
+          { value: 'd2_enterprise', label: 'Enterprise Multi-Tier Architecture' },
+          { value: 'd2_cloud_vpc', label: 'Cloud VPC & Subnets' },
+          { value: 'd2_k8s', label: 'Kubernetes Cluster & Namespaces' },
+          { value: 'd2_cicd', label: 'Automated CI/CD Delivery Pipeline' },
+          { value: 'd2_network', label: 'Multi-Tier Network & DMZ Topology' }
+        ]
+      },
+      {
+        group: 'Systems & Software Architecture',
+        options: [
+          { value: 'd2_system_design', label: 'System Design Architecture (Sketch)' },
+          { value: 'd2_microservices', label: 'Event-Driven Microservices & Kafka' },
+          { value: 'd2_raft', label: 'Distributed Consensus / Raft Protocol' },
+          { value: 'd2_data_pipeline', label: 'Real-Time Data & Analytics Pipeline' },
+          { value: 'd2_erd', label: 'Relational Database Schema / ERD' },
+          { value: 'd2_c4', label: 'C4 Container Architecture Overview' },
+          { value: 'd2_sequence', label: 'API Request Sequence' },
+          { value: 'd2_mixed_layouts', label: 'Mixed Layouts Grid (Tree + Cycle + Sequence)' },
+          { value: 'd2_dynamic_loop', label: 'Dynamic Server Farm Loop (Ruby)' }
+        ]
+      },
+      {
+        group: 'Processes, Flowcharts & Lifecycle',
+        options: [
+          { value: 'd2_flowchart', label: 'Decision Flowchart & Routing' },
+          { value: 'd2_pipeline', label: 'Data & Task Pipeline' },
+          { value: 'd2_state_machine', label: 'State Transition Lifecycle & FSM' }
+        ]
+      },
+      {
+        group: 'Mindmaps & Brainstorming',
+        options: [
+          { value: 'd2_mindmap', label: 'Mindmap — Hierarchical Tree' }
+        ]
+      }
+    ],
+    mermaid: [
+      { value: 'mmd_blank', label: 'Blank Flowchart' },
+      {
+        group: 'Cloud & Infrastructure',
+        options: [
+          { value: 'mmd_enterprise', label: 'Enterprise Multi-Tier Architecture' },
+          { value: 'mmd_cloud_vpc', label: 'Cloud VPC & Subnets' },
+          { value: 'mmd_k8s', label: 'Kubernetes Cluster & Namespaces' },
+          { value: 'mmd_cicd', label: 'Automated CI/CD Delivery Pipeline' },
+          { value: 'mmd_network', label: 'Multi-Tier Network & DMZ Topology' }
+        ]
+      },
+      {
+        group: 'Systems & Software Architecture',
+        options: [
+          { value: 'mmd_microservices', label: 'Event-Driven Microservices & Kafka' },
+          { value: 'mmd_raft', label: 'Distributed Consensus / Raft Protocol' },
+          { value: 'mmd_data_pipeline', label: 'Real-Time Data & Analytics Pipeline' },
+          { value: 'mmd_er', label: 'Relational Database Schema / ERD' },
+          { value: 'mmd_c4', label: 'C4 Container Architecture Overview' },
+          { value: 'mmd_class', label: 'Domain Class Diagram' },
+          { value: 'mmd_sequence', label: 'API Request Sequence' }
+        ]
+      },
+      {
+        group: 'Processes, Flowcharts & Lifecycle',
+        options: [
+          { value: 'mmd_flowchart', label: 'Decision Flowchart & Routing' },
+          { value: 'mmd_pipeline', label: 'Data & Task Pipeline' },
+          { value: 'mmd_state', label: 'State Transition Lifecycle & FSM' },
+          { value: 'mmd_gantt', label: 'Release / Project Timeline (Gantt)' },
+          { value: 'mmd_gitgraph', label: 'Git Branching Workflow (GitGraph)' }
+        ]
+      },
+      {
+        group: 'Mindmaps & Brainstorming',
+        options: [
+          { value: 'mmd_mindmap', label: 'Mindmap — Hierarchical Tree' }
+        ]
+      }
+    ]
+  };
+
+  const MD_NEW_DIAGRAM_THEMES_BY_KIND = {
+    dot: [
+      { value: 'auto', label: 'Auto (Template)' },
+      { value: 'slate', label: '🌌 Cyber Slate' },
+      { value: 'light', label: '📄 Clean Paper' },
+      { value: 'nord', label: '❄️ Nord Arctic' },
+      { value: 'dracula', label: '🧛 Dracula' },
+      { value: 'amber', label: '🍯 Amber Gold' },
+      { value: 'emerald', label: '🌲 Emerald Forest' }
+    ],
+    d2: [
+      { value: 'auto', label: 'Auto (Template)' },
+      { value: 'slate', label: '🌌 Cyber Slate' },
+      { value: 'light', label: '📄 Clean Paper' },
+      { value: 'nord', label: '❄️ Nord Arctic' },
+      { value: 'dracula', label: '🧛 Dracula' },
+      { value: 'amber', label: '🍯 Amber Gold' },
+      { value: 'emerald', label: '🌲 Emerald Forest' }
+    ],
+    mermaid: [
+      { value: 'slate', label: '🌌 Cyber Slate' },
+      { value: 'default', label: '📄 Clean Paper' },
+      { value: 'dark', label: '🌙 Mermaid Dark' },
+      { value: 'forest', label: '🌲 Forest' },
+      { value: 'neutral', label: '⬜ Neutral' }
+    ]
+  };
+
+  let mdNewDiagramKind = 'dot';
+
+  function setNewDiagramModalKind(kind, opts = {}) {
+    mdNewDiagramKind = (kind === 'd2' || kind === 'mermaid') ? kind : 'dot';
+    try { localStorage.setItem('ctlabs_new_diagram_kind', mdNewDiagramKind); } catch (e) {}
+
+    const styleBtn = (btn, active) => {
+      if (!btn) return;
+      btn.style.background = active ? '#0284c7' : 'transparent';
+      btn.style.color = active ? '#ffffff' : '#94a3b8';
+      btn.style.fontWeight = active ? '600' : '500';
+    };
+    styleBtn(mdGraphvizNewKindDot, mdNewDiagramKind === 'dot');
+    styleBtn(mdGraphvizNewKindD2, mdNewDiagramKind === 'd2');
+    styleBtn(mdGraphvizNewKindMermaid, mdNewDiagramKind === 'mermaid');
+
+    if (mdGraphvizNewDotEngineWrap) mdGraphvizNewDotEngineWrap.style.display = mdNewDiagramKind === 'dot' ? 'block' : 'none';
+    if (mdGraphvizNewD2LayoutWrap) mdGraphvizNewD2LayoutWrap.style.display = mdNewDiagramKind === 'd2' ? 'block' : 'none';
+    if (mdGraphvizNewMermaidLookWrap) mdGraphvizNewMermaidLookWrap.style.display = mdNewDiagramKind === 'mermaid' ? 'block' : 'none';
+
+    if (mdGraphvizNewTemplateSelect) {
+      mdGraphvizNewTemplateSelect.innerHTML = '';
+      const entries = MD_NEW_DIAGRAM_TEMPLATES_BY_KIND[mdNewDiagramKind] || MD_NEW_DIAGRAM_TEMPLATES_BY_KIND.dot;
+      entries.forEach(entry => {
+        if (entry.group && Array.isArray(entry.options)) {
+          const og = document.createElement('optgroup');
+          og.label = entry.group;
+          entry.options.forEach(o => {
+            const opt = document.createElement('option');
+            opt.value = o.value;
+            opt.textContent = o.label;
+            og.appendChild(opt);
+          });
+          mdGraphvizNewTemplateSelect.appendChild(og);
+        } else {
+          const opt = document.createElement('option');
+          opt.value = entry.value;
+          opt.textContent = entry.label;
+          mdGraphvizNewTemplateSelect.appendChild(opt);
+        }
+      });
+      mdGraphvizNewTemplateSelect.selectedIndex = 0;
+    }
+
+    if (mdGraphvizNewThemeSelect) {
+      const prevTheme = mdGraphvizNewThemeSelect.value;
+      mdGraphvizNewThemeSelect.innerHTML = '';
+      const themes = MD_NEW_DIAGRAM_THEMES_BY_KIND[mdNewDiagramKind] || MD_NEW_DIAGRAM_THEMES_BY_KIND.dot;
+      themes.forEach(t => {
+        const opt = document.createElement('option');
+        opt.value = t.value;
+        opt.textContent = t.label;
+        mdGraphvizNewThemeSelect.appendChild(opt);
+      });
+      if (mdNewDiagramKind === 'mermaid') {
+        const preferred = (mdMermaidTheme && mdMermaidTheme.value) || 'slate';
+        mdGraphvizNewThemeSelect.value = themes.some(t => t.value === preferred) ? preferred : 'slate';
+      } else if (themes.some(t => t.value === prevTheme)) {
+        mdGraphvizNewThemeSelect.value = prevTheme;
+      } else {
+        mdGraphvizNewThemeSelect.value = 'auto';
+      }
+    }
+
+    if (mdGraphvizNewEngineSelect && mdNewDiagramKind === 'dot') {
+      mdGraphvizNewEngineSelect.value = MD_GRAPHVIZ_TEMPLATE_ENGINES[mdGraphvizNewTemplateSelect ? mdGraphvizNewTemplateSelect.value : ''] || 'dot';
+    }
+
+    if (!opts.skipPreview) {
+      updateNewDiagramTemplatePreview();
+    }
+  }
+
+  function mapModalThemeToMermaidTheme(theme) {
+    if (MD_MERMAID_THEME_PRESETS[theme]) return theme;
+    if (theme === 'light') return 'default';
+    if (theme === 'emerald') return 'forest';
+    if (theme === 'dracula' || theme === 'nord' || theme === 'amber') return 'dark';
+    if (theme === 'slate') return 'slate';
+    return (mdMermaidTheme && mdMermaidTheme.value) || 'slate';
+  }
+
   function updateNewDiagramTemplatePreview() {
     if (!mdGraphvizNewModal || mdGraphvizNewModal.style.display === 'none') return;
     const tplKey = mdGraphvizNewTemplateSelect ? mdGraphvizNewTemplateSelect.value : '__blank__';
-    const isD2Tpl = tplKey.startsWith('d2_');
-    if (mdGraphvizNewDotEngineWrap) mdGraphvizNewDotEngineWrap.style.display = isD2Tpl ? 'none' : 'block';
+    const isD2Tpl = (mdNewDiagramKind === 'd2') || tplKey.startsWith('d2_');
+    const isMermaidTpl = (mdNewDiagramKind === 'mermaid') || tplKey.startsWith('mmd_');
+    if (mdGraphvizNewDotEngineWrap) mdGraphvizNewDotEngineWrap.style.display = (isD2Tpl || isMermaidTpl) ? 'none' : 'block';
     if (mdGraphvizNewD2LayoutWrap) mdGraphvizNewD2LayoutWrap.style.display = isD2Tpl ? 'block' : 'none';
+    if (mdGraphvizNewMermaidLookWrap) mdGraphvizNewMermaidLookWrap.style.display = isMermaidTpl ? 'block' : 'none';
 
-    const engine = isD2Tpl
-      ? ((mdGraphvizNewD2LayoutSelect && mdGraphvizNewD2LayoutSelect.value) || 'tala')
-      : ((mdGraphvizNewEngineSelect && mdGraphvizNewEngineSelect.value) || 'dot');
+    const engine = isMermaidTpl
+      ? ((mdGraphvizNewMermaidLookSelect && mdGraphvizNewMermaidLookSelect.value) || 'classic')
+      : (isD2Tpl
+        ? ((mdGraphvizNewD2LayoutSelect && mdGraphvizNewD2LayoutSelect.value) || 'tala')
+        : ((mdGraphvizNewEngineSelect && mdGraphvizNewEngineSelect.value) || 'dot'));
     const theme = mdGraphvizNewThemeSelect ? mdGraphvizNewThemeSelect.value : 'auto';
 
     if (mdGraphvizNewTemplateDesc) {
@@ -4660,6 +5876,21 @@
     if (mdGraphvizNewPreviewStatus) mdGraphvizNewPreviewStatus.textContent = 'Rendering...';
 
     const currentSeq = ++mdGraphvizNewTplReqSeq;
+
+    if (isMermaidTpl && MD_MERMAID_TEMPLATES[tplKey]) {
+      const mmdTheme = mapModalThemeToMermaidTheme(theme);
+      renderMermaidToSvg(MD_MERMAID_TEMPLATES[tplKey], { theme: mmdTheme, look: engine })
+        .then(svg => {
+          if (currentSeq !== mdGraphvizNewTplReqSeq) return;
+          mdGraphvizNewTplCache.set(cacheKey, svg);
+          renderTemplatePreviewSvg(svg);
+        })
+        .catch(err => {
+          if (currentSeq !== mdGraphvizNewTplReqSeq) return;
+          showTemplatePreviewError((err && (err.str || err.message)) || 'Preview failed');
+        });
+      return;
+    }
 
     const requestPreview = (source) => {
       const activeWalkthrough = getActiveWalkthrough();
@@ -4761,22 +5992,27 @@
     if (mdGraphvizNewNameInput) {
       mdGraphvizNewNameInput.value = defaultName;
     }
-    if (mdGraphvizNewTemplateSelect) {
-      mdGraphvizNewTemplateSelect.value = '__blank__';
-    }
-    if (mdGraphvizNewThemeSelect) {
-      mdGraphvizNewThemeSelect.value = 'auto';
-    }
     if (mdGraphvizNewEngineSelect && mdGraphvizEngine) {
       mdGraphvizNewEngineSelect.value = mdGraphvizEngine.value || 'dot';
     }
     if (mdGraphvizNewD2LayoutSelect && mdD2Layout) {
       mdGraphvizNewD2LayoutSelect.value = mdD2Layout.value || 'tala';
     }
+    if (mdGraphvizNewMermaidLookSelect && mdMermaidLook) {
+      mdGraphvizNewMermaidLookSelect.value = mdMermaidLook.value || 'classic';
+    }
     if (mdGraphvizNewError) {
       mdGraphvizNewError.style.display = 'none';
       mdGraphvizNewError.textContent = '';
     }
+    let initialKind = mdDiagramKind;
+    try {
+      const savedKind = localStorage.getItem('ctlabs_new_diagram_kind');
+      if (savedKind === 'dot' || savedKind === 'd2' || savedKind === 'mermaid') {
+        initialKind = savedKind;
+      }
+    } catch (e) {}
+    setNewDiagramModalKind(initialKind, { skipPreview: true });
     mdGraphvizNewModal.style.display = 'block';
     updateNewDiagramTemplatePreview();
     setTimeout(() => {
@@ -4840,6 +6076,20 @@
         d2Src = d2Src.replace(/theme:\s*:\w+/, `theme: :${theme}`);
       }
       applyCreatedDiagram(cleanName, d2Src);
+      return;
+    }
+
+    if (tplKey.startsWith('mmd_') && MD_MERMAID_TEMPLATES[tplKey]) {
+      setDiagramKind('mermaid');
+      if (mdMermaidLook && mdGraphvizNewMermaidLookSelect) {
+        mdMermaidLook.value = mdGraphvizNewMermaidLookSelect.value || 'classic';
+        try { localStorage.setItem('ctlabs_mermaid_look', mdMermaidLook.value); } catch (e) {}
+      }
+      if (mdMermaidTheme && theme && theme !== 'auto') {
+        mdMermaidTheme.value = mapModalThemeToMermaidTheme(theme);
+        try { localStorage.setItem('ctlabs_mermaid_theme', mdMermaidTheme.value); } catch (e) {}
+      }
+      applyCreatedDiagram(cleanName, MD_MERMAID_TEMPLATES[tplKey]);
       return;
     }
 
@@ -5038,7 +6288,9 @@
           const val = cmRen.getValue();
           const updated = val.replaceAll(`${base}.svg`, `${cleanName}.svg`)
                              .replaceAll(`${base}.png`, `${cleanName}.png`)
-                             .replaceAll(`${base}.dot`, `${cleanName}.dot`);
+                             .replaceAll(`${base}.dot`, `${cleanName}.dot`)
+                             .replaceAll(`${base}.d2`, `${cleanName}.d2`)
+                             .replaceAll(`${base}.mmd`, `${cleanName}.mmd`);
           if (updated !== val) {
             cmRen.setValue(updated);
           }
@@ -5055,12 +6307,28 @@
     }
 
     const isD2 = (mdDiagramKind === 'd2');
+    const isMermaid = (mdDiagramKind === 'mermaid');
     const body = new URLSearchParams();
     body.set('source', source);
     body.set('name', name);
     body.set('format', 'svg');
     body.set('walkthrough', activeWalkthrough || '');
-    if (isD2) {
+    if (isMermaid) {
+      try {
+        const renderedSvg = await renderMermaidToSvg(source, {
+          theme: (mdMermaidTheme && mdMermaidTheme.value) || 'slate',
+          look: (mdMermaidLook && mdMermaidLook.value) || 'classic'
+        });
+        body.set('svg', renderedSvg);
+      } catch (err) {
+        const msg = (err && (err.str || err.message)) ? String(err.str || err.message) : 'Failed to render Mermaid diagram.';
+        setGraphvizError(msg);
+        if (mdGraphvizStatus) mdGraphvizStatus.textContent = '';
+        if (mdGraphvizInsertBtn) mdGraphvizInsertBtn.disabled = false;
+        if (mdGraphvizSaveAsNewBtn) mdGraphvizSaveAsNewBtn.disabled = false;
+        return;
+      }
+    } else if (isD2) {
       body.set('layout', (mdD2Layout && mdD2Layout.value) || 'tala');
       body.set('theme', (mdD2Theme && mdD2Theme.value) || 'slate');
     } else {
@@ -5068,7 +6336,8 @@
     }
     if (base) body.set('base', base);
 
-    fetch(isD2 ? '/recordings/d2' : '/recordings/graphviz', {
+    const saveEndpoint = isMermaid ? '/recordings/mermaid' : (isD2 ? '/recordings/d2' : '/recordings/graphviz');
+    fetch(saveEndpoint, {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
@@ -5213,6 +6482,8 @@
     setGraphvizActiveTab('source');
     if (mdGraphvizOpenMenu) mdGraphvizOpenMenu.style.display = 'none';
     if (mdGraphvizBlocksMenu) mdGraphvizBlocksMenu.style.display = 'none';
+    if (mdD2BlocksMenu) mdD2BlocksMenu.style.display = 'none';
+    if (mdMermaidBlocksMenu) mdMermaidBlocksMenu.style.display = 'none';
     if (mdGraphvizSettingsMenu) mdGraphvizSettingsMenu.style.display = 'none';
     fetchGlobalCustomBlocks();
 
@@ -5349,6 +6620,22 @@
   }
 
   function toggleGraphvizSnippetsMenu(force) {
+    if (mdDiagramKind === 'd2') {
+      if (!mdD2BlocksMenu) return;
+      if (mdGraphvizSettingsMenu) mdGraphvizSettingsMenu.style.display = 'none';
+      const isOpen = mdD2BlocksMenu.style.display === 'block';
+      const shouldOpen = (force !== undefined) ? force : !isOpen;
+      mdD2BlocksMenu.style.display = shouldOpen ? 'block' : 'none';
+      return;
+    }
+    if (mdDiagramKind === 'mermaid') {
+      if (!mdMermaidBlocksMenu) return;
+      if (mdGraphvizSettingsMenu) mdGraphvizSettingsMenu.style.display = 'none';
+      const isOpen = mdMermaidBlocksMenu.style.display === 'block';
+      const shouldOpen = (force !== undefined) ? force : !isOpen;
+      mdMermaidBlocksMenu.style.display = shouldOpen ? 'block' : 'none';
+      return;
+    }
     if (!mdGraphvizBlocksMenu) return;
     if (mdGraphvizSettingsMenu) mdGraphvizSettingsMenu.style.display = 'none';
     const isOpen = mdGraphvizBlocksMenu.style.display === 'block';
@@ -5584,19 +6871,83 @@
         }
       });
     }
+    const isDefaultStarterForOtherKind = (src) => {
+      const t = (src || '').trim();
+      if (!t) return true;
+      if (t === MD_D2_TEMPLATES.d2_blank.trim() || t === MD_MERMAID_TEMPLATES.mmd_blank.trim()) return true;
+      const curName = (mdGraphvizName && mdGraphvizName.value.trim()) || 'diagram';
+      if (t === makeGraphvizDefaultSource(curName).trim()) return true;
+      return false;
+    };
     if (mdDiagramKindDot) {
       mdDiagramKindDot.addEventListener('click', () => {
         setDiagramKind('dot');
+        if (mdGraphvizCurrentMode === 'new' && isDefaultStarterForOtherKind(getGraphvizEditorValue())) {
+          const curName = (mdGraphvizName && mdGraphvizName.value.trim()) || 'diagram';
+          setGraphvizEditorValue(makeGraphvizDefaultSource(curName));
+        }
         if (getGraphvizEditorValue().trim()) renderGraphviz();
       });
     }
     if (mdDiagramKindD2) {
       mdDiagramKindD2.addEventListener('click', () => {
         setDiagramKind('d2');
-        if (!getGraphvizEditorValue().trim()) {
+        if (mdGraphvizCurrentMode === 'new' && isDefaultStarterForOtherKind(getGraphvizEditorValue())) {
           setGraphvizEditorValue(MD_D2_TEMPLATES.d2_blank);
         }
         renderGraphviz();
+      });
+    }
+    if (mdDiagramKindMermaid) {
+      mdDiagramKindMermaid.addEventListener('click', () => {
+        setDiagramKind('mermaid');
+        if (mdGraphvizCurrentMode === 'new' && isDefaultStarterForOtherKind(getGraphvizEditorValue())) {
+          setGraphvizEditorValue(MD_MERMAID_TEMPLATES.mmd_blank);
+        }
+        renderGraphviz();
+      });
+    }
+    try {
+      const savedMmdTheme = localStorage.getItem('ctlabs_mermaid_theme');
+      if (savedMmdTheme && mdMermaidTheme && MD_MERMAID_THEME_PRESETS[savedMmdTheme]) {
+        mdMermaidTheme.value = savedMmdTheme;
+      }
+      const savedMmdLook = localStorage.getItem('ctlabs_mermaid_look');
+      if (savedMmdLook && mdMermaidLook && (savedMmdLook === 'classic' || savedMmdLook === 'handDrawn')) {
+        mdMermaidLook.value = savedMmdLook;
+      }
+    } catch (e) {}
+    if (mdMermaidTheme) {
+      mdMermaidTheme.addEventListener('change', () => {
+        try { localStorage.setItem('ctlabs_mermaid_theme', mdMermaidTheme.value); } catch (e) {}
+        if (mdDiagramKind === 'mermaid' && getGraphvizEditorValue().trim()) renderGraphviz();
+      });
+    }
+    if (mdMermaidLook) {
+      mdMermaidLook.addEventListener('change', () => {
+        try { localStorage.setItem('ctlabs_mermaid_look', mdMermaidLook.value); } catch (e) {}
+        if (mdDiagramKind === 'mermaid' && getGraphvizEditorValue().trim()) renderGraphviz();
+      });
+    }
+    if (mdMermaidBlocksBtn && mdMermaidBlocksMenu) {
+      mdMermaidBlocksBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const isOpen = mdMermaidBlocksMenu.style.display === 'block';
+        mdMermaidBlocksMenu.style.display = isOpen ? 'none' : 'block';
+      });
+      document.addEventListener('click', (e) => {
+        if (mdMermaidBlocksMenu && !mdMermaidBlocksMenu.contains(e.target) && e.target !== mdMermaidBlocksBtn && !mdMermaidBlocksBtn.contains(e.target)) {
+          mdMermaidBlocksMenu.style.display = 'none';
+        }
+      });
+      mdMermaidBlocksMenu.addEventListener('click', (e) => {
+        const item = e.target.closest('.md-mmd-snippet-item');
+        if (!item) return;
+        e.stopPropagation();
+        const key = item.dataset.snippet;
+        const snip = MD_MERMAID_SNIPPETS[key];
+        if (snip) insertGraphvizSnippet(snip);
+        mdMermaidBlocksMenu.style.display = 'none';
       });
     }
     if (mdD2Layout) {
@@ -6056,6 +7407,15 @@
         }
       });
     }
+    if (mdGraphvizNewKindDot) {
+      mdGraphvizNewKindDot.addEventListener('click', () => setNewDiagramModalKind('dot'));
+    }
+    if (mdGraphvizNewKindD2) {
+      mdGraphvizNewKindD2.addEventListener('click', () => setNewDiagramModalKind('d2'));
+    }
+    if (mdGraphvizNewKindMermaid) {
+      mdGraphvizNewKindMermaid.addEventListener('click', () => setNewDiagramModalKind('mermaid'));
+    }
     if (mdGraphvizNewTemplateSelect) {
       mdGraphvizNewTemplateSelect.addEventListener('change', () => {
         if (mdGraphvizNewEngineSelect) {
@@ -6072,6 +7432,9 @@
     }
     if (mdGraphvizNewD2LayoutSelect) {
       mdGraphvizNewD2LayoutSelect.addEventListener('change', updateNewDiagramTemplatePreview);
+    }
+    if (mdGraphvizNewMermaidLookSelect) {
+      mdGraphvizNewMermaidLookSelect.addEventListener('change', updateNewDiagramTemplatePreview);
     }
     if (mdGraphvizEngine) {
       mdGraphvizEngine.addEventListener('change', () => {

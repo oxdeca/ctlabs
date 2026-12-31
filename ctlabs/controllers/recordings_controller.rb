@@ -244,12 +244,14 @@ class RecordingsController < BaseController
 
       images_to_add.each do |img_name, img_path|
         zipfile.add("images/#{img_name}", img_path)
-        sidecar = File.join(
-          File.dirname(img_path),
-          "#{File.basename(img_name, File.extname(img_name))}#{RecordingService::DOT_EXT}"
-        )
-        if File.file?(sidecar) && !zipfile.find_entry("images/#{File.basename(sidecar)}")
-          zipfile.add("images/#{File.basename(sidecar)}", sidecar)
+        RecordingService::DIAGRAM_SOURCE_EXTS.each do |src_ext|
+          sidecar = File.join(
+            File.dirname(img_path),
+            "#{File.basename(img_name, File.extname(img_name))}#{src_ext}"
+          )
+          if File.file?(sidecar) && !zipfile.find_entry("images/#{File.basename(sidecar)}")
+            zipfile.add("images/#{File.basename(sidecar)}", sidecar)
+          end
         end
       end
 
@@ -567,7 +569,7 @@ class RecordingsController < BaseController
             elsif ext == '.json' && !base.start_with?('_') && base != RecordingService::MANIFEST && base != 'manifest.json'
               old_id = clean_base
               pending_sidecars[old_id] = entry.get_input_stream.read
-            elsif ext == RecordingService::DOT_EXT && (entry.name.start_with?('images/') || entry.name.include?('/images/'))
+            elsif RecordingService::DIAGRAM_SOURCE_EXTS.include?(ext) && (entry.name.start_with?('images/') || entry.name.include?('/images/'))
               dot_basename = base
               dot_data = entry.get_input_stream.read
               File.binwrite(File.join(RecordingService.ensure_images_dir, dot_basename), dot_data)
@@ -1336,6 +1338,74 @@ class RecordingsController < BaseController
     { ok: false, error: e.message }.to_json
   end
 
+  post '/recordings/mermaid' do
+    content_type :json
+    source = params[:source].to_s
+    svg    = params[:svg].to_s
+    base   = params[:base].to_s.strip
+    name   = params[:name].to_s.strip
+    name   = 'diagram' if name.empty?
+
+    if source.strip.empty?
+      status 422
+      return { ok: false, error: 'Diagram source is empty' }.to_json
+    end
+    if source.bytesize > 256 * 1024
+      status 422
+      return { ok: false, error: 'Diagram source is too large' }.to_json
+    end
+    if svg.strip.empty? || !svg.include?('<svg') || !svg.include?('</svg>')
+      status 422
+      return { ok: false, error: 'Rendered Mermaid SVG is missing or invalid' }.to_json
+    end
+    if svg.bytesize > 8 * 1024 * 1024
+      status 422
+      return { ok: false, error: 'Rendered SVG is too large' }.to_json
+    end
+
+    # Ensure standalone SVG has xmlns and explicit numeric width/height for <img>, PDF, and DOCX
+    clean_svg = svg.dup
+    clean_svg.sub!(/<svg\b([^>]*)>/i) do
+      attrs = $1.dup
+      attrs << ' xmlns="http://www.w3.org/2000/svg"' unless attrs.match?(/\bxmlns\s*=/i)
+      if (vb_m = attrs.match(/\bviewBox\s*=\s*["']\s*[\d.eE+-]+[\s,]+[\d.eE+-]+[\s,]+([\d.eE+-]+)[\s,]+([\d.eE+-]+)\s*["']/i))
+        w_px = [vb_m[1].to_f.ceil, 1].max
+        h_px = [vb_m[2].to_f.ceil, 1].max
+        if attrs.match?(/\bwidth\s*=\s*["'][^"']*%[^"']*["']/i)
+          attrs.sub!(/\bwidth\s*=\s*["'][^"']*["']/i, %(width="#{w_px}"))
+        elsif !attrs.match?(/\bwidth\s*=/i)
+          attrs << %( width="#{w_px}")
+        end
+        if attrs.match?(/\bheight\s*=\s*["'][^"']*%[^"']*["']/i)
+          attrs.sub!(/\bheight\s*=\s*["'][^"']*["']/i, %(height="#{h_px}"))
+        elsif !attrs.match?(/\bheight\s*=/i)
+          attrs << %( height="#{h_px}")
+        end
+      end
+      "<svg#{attrs}>"
+    end
+
+    wk = params[:walkthrough].to_s.strip
+    wk = session[:walkthrough].to_s.strip if wk.empty?
+
+    saved = RecordingService.save_diagram(
+      clean_svg, name,
+      walkthrough: wk, source: source, format: 'svg', base: base, source_ext: RecordingService::MMD_EXT
+    )
+
+    {
+      ok:       true,
+      filename: saved['filename'],
+      base:     saved['base'],
+      kind:     saved['kind'],
+      url:      "images/#{saved['filename']}",
+      web_url:  "/recordings/images/#{saved['filename']}"
+    }.to_json
+  rescue StandardError => e
+    status 500
+    { ok: false, error: e.message }.to_json
+  end
+
   get '/recordings/images/:filename' do
     headers 'Access-Control-Allow-Origin' => '*'
     headers 'Cache-Control' => 'no-cache, must-revalidate'
@@ -1611,12 +1681,14 @@ class RecordingsController < BaseController
 
         images_to_add.each do |img_name, img_path|
           zipfile.add("images/#{img_name}", img_path)
-          sidecar = File.join(
-            File.dirname(img_path),
-            "#{File.basename(img_name, File.extname(img_name))}#{RecordingService::DOT_EXT}"
-          )
-          if File.file?(sidecar)
-            zipfile.add("images/#{File.basename(sidecar)}", sidecar)
+          RecordingService::DIAGRAM_SOURCE_EXTS.each do |src_ext|
+            sidecar = File.join(
+              File.dirname(img_path),
+              "#{File.basename(img_name, File.extname(img_name))}#{src_ext}"
+            )
+            if File.file?(sidecar) && !zipfile.find_entry("images/#{File.basename(sidecar)}")
+              zipfile.add("images/#{File.basename(sidecar)}", sidecar)
+            end
           end
         end
       end

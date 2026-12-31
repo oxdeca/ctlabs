@@ -397,3 +397,7 @@ profiles:
   ccattler:
     role : ctlabs_ccattler
     hosts: [h3]
+
+  decepticon:
+    role: ctlabs_decepticon
+    hosts: [h3,h4]

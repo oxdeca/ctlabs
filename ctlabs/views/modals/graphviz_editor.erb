@@ -26,6 +26,7 @@
           <div style="display: inline-flex; align-items: center; background: #0f172a; border: 1px solid #475569; border-radius: 5px; padding: 2px; height: 32px; box-sizing: border-box;">
             <button type="button" id="md-diagram-kind-dot" title="Graphviz DOT diagram" style="padding: 2px 10px; font-size: 0.78em; border-radius: 3px; border: none; cursor: pointer; height: 26px; background: #0284c7; color: #ffffff; font-weight: 600;">DOT</button>
             <button type="button" id="md-diagram-kind-d2" title="D2 diagram (modern &amp; sketch mode)" style="padding: 2px 10px; font-size: 0.78em; border-radius: 3px; border: none; cursor: pointer; height: 26px; background: transparent; color: #94a3b8; font-weight: 500;">D2</button>
+            <button type="button" id="md-diagram-kind-mermaid" title="Mermaid diagram (flowchart, sequence, state, ER, Gantt)" style="padding: 2px 10px; font-size: 0.78em; border-radius: 3px; border: none; cursor: pointer; height: 26px; background: transparent; color: #94a3b8; font-weight: 500;">Mermaid</button>
           </div>
 
           <div style="display: inline-flex; align-items: center; gap: 6px; flex: 1 1 300px; max-width: 520px;">
@@ -146,6 +147,34 @@
                 <i class="fas fa-chalkboard" style="color: #c084fc;"></i>
                 <span>Animate</span>
               </button>
+
+              <!-- Mermaid Snippets (Mermaid mode only) -->
+              <div id="md-mermaid-blocks-wrapper" style="position: relative; display: none;">
+                <button type="button" id="md-mermaid-blocks-btn" title="Insert Mermaid snippet" style="height: 28px; padding: 0 9px; border-radius: 4px; border: 1px solid #0284c7; background: #0369a1; color: #ffffff; font-size: 0.78em; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; font-weight: 600; transition: background 0.15s;">
+                  <i class="fas fa-cubes"></i>
+                  <span>Snippets</span>
+                  <i class="fas fa-caret-down" style="font-size: 0.75em;"></i>
+                </button>
+                <div id="md-mermaid-blocks-menu" style="display: none; position: absolute; left: 0; top: 100%; margin-top: 4px; min-width: 280px; max-height: 440px; overflow-y: auto; background: #0f172a; border: 1px solid #334155; border-radius: 6px; box-shadow: 0 10px 25px rgba(0, 0, 0, 0.6); z-index: 100; padding: 4px 0; font-size: 0.8em;">
+                  <div style="padding: 4px 10px; font-size: 0.75em; text-transform: uppercase; letter-spacing: 0.5px; color: #38bdf8; font-weight: 700; background: #1e293b;">Flowchart &amp; Nodes</div>
+                  <button type="button" class="md-mmd-snippet-item" data-snippet="mmd_subgraph" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Subgraph Container</span><code style="font-size:0.85em; color:#94a3b8;">subgraph ... end</code></button>
+                  <button type="button" class="md-mmd-snippet-item" data-snippet="mmd_decision" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Decision Diamond</span><code style="font-size:0.85em; color:#94a3b8;">A{Condition?}</code></button>
+                  <button type="button" class="md-mmd-snippet-item" data-snippet="mmd_database" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Database Cylinder</span><code style="font-size:0.85em; color:#94a3b8;">DB[(PostgreSQL)]</code></button>
+                  <button type="button" class="md-mmd-snippet-item" data-snippet="mmd_stadium" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Start / End Pill</span><code style="font-size:0.85em; color:#94a3b8;">S([Start])</code></button>
+                  <button type="button" class="md-mmd-snippet-item" data-snippet="mmd_dashed" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Dashed Labeled Link</span><code style="font-size:0.85em; color:#94a3b8;">A -. label .-&gt; B</code></button>
+                  <button type="button" class="md-mmd-snippet-item" data-snippet="mmd_thick" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Thick Highlight Link</span><code style="font-size:0.85em; color:#94a3b8;">A ==&gt;|label| B</code></button>
+                  <button type="button" class="md-mmd-snippet-item" data-snippet="mmd_classdef" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Custom Node Style</span><code style="font-size:0.85em; color:#94a3b8;">classDef ...</code></button>
+
+                  <div style="padding: 4px 10px; font-size: 0.75em; text-transform: uppercase; letter-spacing: 0.5px; color: #38bdf8; font-weight: 700; background: #1e293b; margin-top: 2px;">Sequence Diagram</div>
+                  <button type="button" class="md-mmd-snippet-item" data-snippet="mmd_seq_alt" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Alt / Else Branch</span><code style="font-size:0.85em; color:#94a3b8;">alt ... else ... end</code></button>
+                  <button type="button" class="md-mmd-snippet-item" data-snippet="mmd_seq_loop" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Loop Block</span><code style="font-size:0.85em; color:#94a3b8;">loop ... end</code></button>
+                  <button type="button" class="md-mmd-snippet-item" data-snippet="mmd_seq_note" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Sequence Note</span><code style="font-size:0.85em; color:#94a3b8;">Note over A,B: ...</code></button>
+
+                  <div style="padding: 4px 10px; font-size: 0.75em; text-transform: uppercase; letter-spacing: 0.5px; color: #38bdf8; font-weight: 700; background: #1e293b; margin-top: 2px;">State &amp; ER Diagrams</div>
+                  <button type="button" class="md-mmd-snippet-item" data-snippet="mmd_state_composite" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>Composite State</span><code style="font-size:0.85em; color:#94a3b8;">state Active { ... }</code></button>
+                  <button type="button" class="md-mmd-snippet-item" data-snippet="mmd_er_entity" style="display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 6px 12px; background: transparent; border: none; color: #cbd5e1; cursor: pointer;"><span>ER Entity Block</span><code style="font-size:0.85em; color:#94a3b8;">USER { int id PK }</code></button>
+                </div>
+              </div>
 
               <!-- Diagram Emoji Picker (Graphviz DOT & D2) -->
               <div id="md-gv-emoji-wrapper" style="position: relative; display: inline-block;">
@@ -412,6 +441,25 @@
                       <option value="0">D2 Neutral Default</option>
                     </select>
                   </div>
+                  <div id="md-mermaid-settings-group" style="display: none; padding: 6px 12px;">
+                    <div style="font-size: 0.82em; color: #cbd5e1; margin-bottom: 5px; display: flex; align-items: center; gap: 6px;">
+                      <i class="fas fa-palette" style="color: #38bdf8; width: 14px; text-align: center;"></i> Mermaid Theme
+                    </div>
+                    <select id="md-mermaid-theme" style="width: 100%; box-sizing: border-box; background: #0f172a; border: 1px solid #475569; color: #f8fafc; padding: 4px 8px; border-radius: 4px; font-size: 0.82em; cursor: pointer; margin-bottom: 8px;">
+                      <option value="slate" selected>🌌 Cyber Slate (Dark)</option>
+                      <option value="default">📄 Clean Paper (Light)</option>
+                      <option value="dark">🌙 Mermaid Dark</option>
+                      <option value="forest">🌲 Forest (Green)</option>
+                      <option value="neutral">⬜ Neutral (Minimal)</option>
+                    </select>
+                    <div style="font-size: 0.82em; color: #cbd5e1; margin-bottom: 5px; display: flex; align-items: center; gap: 6px;">
+                      <i class="fas fa-pencil-alt" style="color: #38bdf8; width: 14px; text-align: center;"></i> Mermaid Look
+                    </div>
+                    <select id="md-mermaid-look" style="width: 100%; box-sizing: border-box; background: #0f172a; border: 1px solid #475569; color: #f8fafc; padding: 4px 8px; border-radius: 4px; font-size: 0.82em; cursor: pointer;">
+                      <option value="classic" selected>Classic (Crisp)</option>
+                      <option value="handDrawn">Hand-Drawn (Sketch)</option>
+                    </select>
+                  </div>
                   <div style="padding: 6px 12px; display: flex; align-items: center; justify-content: space-between;">
                     <span style="font-size: 0.82em; color: #cbd5e1; display: flex; align-items: center; gap: 6px;">
                       <i class="fas fa-fill-drip" style="color: #38bdf8; width: 14px; text-align: center;"></i> Background
@@ -520,6 +568,17 @@
       <!-- Left Column: Settings -->
       <div style="flex: 1 1 320px; min-width: 280px; display: flex; flex-direction: column; gap: 12px;">
         <div>
+          <label style="display: block; font-size: 0.85em; font-weight: 600; color: #cbd5e1; margin-bottom: 6px;">
+            <i class="fas fa-shapes" style="color: #38bdf8;"></i> Diagram Type
+          </label>
+          <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: #0f172a; border: 1px solid #475569; border-radius: 6px; padding: 3px;">
+            <button type="button" id="md-graphviz-new-kind-dot" data-kind="dot" style="padding: 6px 8px; font-size: 0.84em; border-radius: 4px; border: none; cursor: pointer; background: #0284c7; color: #ffffff; font-weight: 600; transition: all 0.15s;">Graphviz</button>
+            <button type="button" id="md-graphviz-new-kind-d2" data-kind="d2" style="padding: 6px 8px; font-size: 0.84em; border-radius: 4px; border: none; cursor: pointer; background: transparent; color: #94a3b8; font-weight: 500; transition: all 0.15s;">D2</button>
+            <button type="button" id="md-graphviz-new-kind-mermaid" data-kind="mermaid" style="padding: 6px 8px; font-size: 0.84em; border-radius: 4px; border: none; cursor: pointer; background: transparent; color: #94a3b8; font-weight: 500; transition: all 0.15s;">Mermaid</button>
+          </div>
+        </div>
+
+        <div>
           <label for="md-graphviz-new-name-input" style="display: block; font-size: 0.85em; font-weight: 600; color: #cbd5e1; margin-bottom: 6px;">
             <i class="fas fa-tag" style="color: #38bdf8;"></i> Diagram Title
           </label>
@@ -530,90 +589,54 @@
           <label for="md-graphviz-new-template-select" style="display: block; font-size: 0.85em; font-weight: 600; color: #cbd5e1; margin-bottom: 6px;">
             <i class="fas fa-layer-group" style="color: #38bdf8;"></i> Starting Template
           </label>
-          <select id="md-graphviz-new-template-select" style="width: 100%; box-sizing: border-box; background: #0f172a; border: 1px solid #475569; border-radius: 4px; padding: 7px 10px; color: #f8fafc; font-size: 0.9em; cursor: pointer;">
-            <option value="__blank__">Blank Diagram (Default starter)</option>
-            <optgroup label="D2 Diagrams (Modern / Sketch)">
-              <option value="d2_system_design">System Design Architecture (D2 + Sketch)</option>
-              <option value="d2_mixed_layouts">Mixed Layouts Grid (Tree + Cycle + Sequence)</option>
-              <option value="d2_sequence">API Request Sequence (D2)</option>
-              <option value="d2_blank">Blank D2 Diagram</option>
-            </optgroup>
-            <optgroup label="Cloud &amp; Infrastructure">
-              <option value="erb_enterprise">Enterprise Multi-Tier Architecture (Cyber Slate)</option>
-              <option value="erb_cloud_vpc">Cloud VPC &amp; Subnets (Nord Arctic)</option>
-              <option value="erb_k8s">Kubernetes Cluster &amp; Namespaces (Cyan)</option>
-              <option value="erb_cicd">Automated CI/CD Delivery Pipeline (Emerald)</option>
-              <option value="erb_network">Multi-Tier Network &amp; DMZ Topology (Cyber Slate)</option>
-            </optgroup>
-            <optgroup label="Systems &amp; Software Architecture">
-              <option value="erb_microservices">Event-Driven Microservices &amp; Kafka (Dracula)</option>
-              <option value="erb_raft">Distributed Consensus / Raft Protocol (Amber)</option>
-              <option value="erb_data_pipeline">Big Data &amp; Real-Time Analytics Pipeline</option>
-              <option value="erb_erd">Relational Database Schema / ERD (Clean Light)</option>
-              <option value="erb_c4">C4 Container Architecture Overview</option>
-              <option value="erb_dynamic_loop">Dynamic Server Farm Loop (Ruby)</option>
-            </optgroup>
-            <optgroup label="Processes, Flowcharts &amp; Lifecycle">
-              <option value="erb_flowchart">Decision Flowchart &amp; Routing (Clean Light)</option>
-              <option value="erb_pipeline">Data &amp; Task Pipeline (Nord Arctic)</option>
-              <option value="erb_state_machine">State Transition Lifecycle &amp; FSM (Amber)</option>
-              <option value="erb_records">Memory Records &amp; Data Structures (Slate)</option>
-            </optgroup>
-            <optgroup label="Mindmaps &amp; Brainstorming">
-              <option value="erb_mindmap_tree">Mindmap — Hierarchical Tree (LR / Cyber Slate)</option>
-              <option value="erb_mindmap_radial">Mindmap — Radial Center (Twopi / Nord Arctic)</option>
-            </optgroup>
-            <optgroup label="Current Lab Maps (CTLABS)">
-              <option value="lab_topo">Topology (Data Network)</option>
-              <option value="lab_mgmt_topo">Topology (Management Network)</option>
-              <option value="lab_con">Connections (Data Network)</option>
-              <option value="lab_mgmt_con">Connections (Management Network)</option>
-            </optgroup>
-          </select>
+          <select id="md-graphviz-new-template-select" style="width: 100%; box-sizing: border-box; background: #0f172a; border: 1px solid #475569; border-radius: 4px; padding: 7px 10px; color: #f8fafc; font-size: 0.9em; cursor: pointer;"></select>
           <div id="md-graphviz-new-template-desc" style="margin-top: 6px; font-size: 0.78em; color: #94a3b8; line-height: 1.4; background: rgba(15, 23, 42, 0.5); padding: 6px 10px; border-radius: 4px; border: 1px solid #334155; min-height: 40px; box-sizing: border-box;">
             Default starter with 3 basic nodes.
           </div>
         </div>
 
-        <div>
-          <label for="md-graphviz-new-theme-select" style="display: block; font-size: 0.85em; font-weight: 600; color: #cbd5e1; margin-bottom: 6px;">
-            <i class="fas fa-palette" style="color: #38bdf8;"></i> Layout Theme
-          </label>
-          <select id="md-graphviz-new-theme-select" style="width: 100%; box-sizing: border-box; background: #0f172a; border: 1px solid #475569; border-radius: 4px; padding: 7px 10px; color: #f8fafc; font-size: 0.9em; cursor: pointer;">
-            <option value="auto" selected>Auto (from Template)</option>
-            <option value="slate">🌌 Cyber Slate (Dark Blue)</option>
-            <option value="light">📄 Clean Paper (Light)</option>
-            <option value="nord">❄️ Nord Arctic (Cyan / Frost)</option>
-            <option value="dracula">🧛 Dracula (Synthwave Purple)</option>
-            <option value="amber">🍯 Amber Gold (Warm Dark)</option>
-            <option value="emerald">🌲 Emerald Forest (Dark Green)</option>
-          </select>
-        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+          <div>
+            <label for="md-graphviz-new-theme-select" style="display: block; font-size: 0.85em; font-weight: 600; color: #cbd5e1; margin-bottom: 6px;">
+              <i class="fas fa-palette" style="color: #38bdf8;"></i> Theme
+            </label>
+            <select id="md-graphviz-new-theme-select" style="width: 100%; box-sizing: border-box; background: #0f172a; border: 1px solid #475569; border-radius: 4px; padding: 7px 10px; color: #f8fafc; font-size: 0.88em; cursor: pointer;"></select>
+          </div>
 
-        <div id="md-graphviz-new-dot-engine-wrap">
-          <label for="md-graphviz-new-engine-select" style="display: block; font-size: 0.85em; font-weight: 600; color: #cbd5e1; margin-bottom: 6px;">
-            <i class="fas fa-cogs" style="color: #38bdf8;"></i> Layout Engine
-          </label>
-          <select id="md-graphviz-new-engine-select" style="width: 100%; box-sizing: border-box; background: #0f172a; border: 1px solid #475569; border-radius: 4px; padding: 7px 10px; color: #f8fafc; font-size: 0.9em; cursor: pointer;">
-            <option value="dot" selected>dot (hierarchical)</option>
-            <option value="neato">neato (spring model)</option>
-            <option value="fdp">fdp (force-directed)</option>
-            <option value="sfdp">sfdp (large graphs)</option>
-            <option value="circo">circo (circular)</option>
-            <option value="twopi">twopi (radial)</option>
-            <option value="osage">osage (clustered)</option>
-            <option value="patchwork">patchwork (treemap)</option>
-          </select>
-        </div>
-        <div id="md-graphviz-new-d2-layout-wrap" style="display: none;">
-          <label for="md-graphviz-new-d2-layout-select" style="display: block; font-size: 0.85em; font-weight: 600; color: #cbd5e1; margin-bottom: 6px;">
-            <i class="fas fa-cogs" style="color: #38bdf8;"></i> D2 Layout Engine
-          </label>
-          <select id="md-graphviz-new-d2-layout-select" style="width: 100%; box-sizing: border-box; background: #0f172a; border: 1px solid #475569; border-radius: 4px; padding: 7px 10px; color: #f8fafc; font-size: 0.9em; cursor: pointer;">
-            <option value="tala" selected>tala (native)</option>
-            <option value="elk">elk (layered)</option>
-            <option value="dagre">dagre</option>
-          </select>
+          <div id="md-graphviz-new-dot-engine-wrap">
+            <label for="md-graphviz-new-engine-select" style="display: block; font-size: 0.85em; font-weight: 600; color: #cbd5e1; margin-bottom: 6px;">
+              <i class="fas fa-cogs" style="color: #38bdf8;"></i> Engine
+            </label>
+            <select id="md-graphviz-new-engine-select" style="width: 100%; box-sizing: border-box; background: #0f172a; border: 1px solid #475569; border-radius: 4px; padding: 7px 10px; color: #f8fafc; font-size: 0.88em; cursor: pointer;">
+              <option value="dot" selected>dot (hierarchical)</option>
+              <option value="neato">neato (spring)</option>
+              <option value="fdp">fdp (force)</option>
+              <option value="sfdp">sfdp (large)</option>
+              <option value="circo">circo (circular)</option>
+              <option value="twopi">twopi (radial)</option>
+              <option value="osage">osage (clustered)</option>
+              <option value="patchwork">patchwork (treemap)</option>
+            </select>
+          </div>
+          <div id="md-graphviz-new-d2-layout-wrap" style="display: none;">
+            <label for="md-graphviz-new-d2-layout-select" style="display: block; font-size: 0.85em; font-weight: 600; color: #cbd5e1; margin-bottom: 6px;">
+              <i class="fas fa-cogs" style="color: #38bdf8;"></i> Layout
+            </label>
+            <select id="md-graphviz-new-d2-layout-select" style="width: 100%; box-sizing: border-box; background: #0f172a; border: 1px solid #475569; border-radius: 4px; padding: 7px 10px; color: #f8fafc; font-size: 0.88em; cursor: pointer;">
+              <option value="tala" selected>tala (native)</option>
+              <option value="elk">elk (layered)</option>
+              <option value="dagre">dagre</option>
+            </select>
+          </div>
+          <div id="md-graphviz-new-mermaid-look-wrap" style="display: none;">
+            <label for="md-graphviz-new-mermaid-look-select" style="display: block; font-size: 0.85em; font-weight: 600; color: #cbd5e1; margin-bottom: 6px;">
+              <i class="fas fa-pencil-alt" style="color: #38bdf8;"></i> Look
+            </label>
+            <select id="md-graphviz-new-mermaid-look-select" style="width: 100%; box-sizing: border-box; background: #0f172a; border: 1px solid #475569; border-radius: 4px; padding: 7px 10px; color: #f8fafc; font-size: 0.88em; cursor: pointer;">
+              <option value="classic" selected>Classic (Crisp)</option>
+              <option value="handDrawn">Hand-Drawn (Sketch)</option>
+            </select>
+          </div>
         </div>
         <div id="md-graphviz-new-error" style="display: none; color: #fca5a5; background: #450a0a; border: 1px solid #7f1d1d; border-radius: 4px; padding: 6px 10px; font-size: 0.82em;"></div>
       </div>
